@@ -25,7 +25,7 @@ export function ChordSymbol({
       {accidental && <span className="text-[0.78em]">{pretty(accidental)}</span>}
       {quality && <span className="text-[0.66em] tracking-tight">{quality}</span>}
       {bass && (
-        <span className={`text-[0.7em] ${muted}`}>
+        <span className={`text-[0.7em] transition-colors duration-100 ${muted}`}>
           /{bass.slice(0, 1)}
           {bass.length > 1 && pretty(bass.slice(1))}
         </span>

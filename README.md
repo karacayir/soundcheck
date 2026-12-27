@@ -72,8 +72,8 @@ second set. CI runs the same check on every pull request.
 | Transport | [`src/features/audio/engine.ts`](src/features/audio/engine.ts) | One AudioContext, one lookahead scheduler. |
 | Voices | [`src/features/audio/synth.ts`](src/features/audio/synth.ts) | Everything is synthesised — no samples to precache. |
 | Grooves | [`src/features/audio/styles.ts`](src/features/audio/styles.ts) | Eighth-note grid per style. |
-| Design tokens | [`src/design/tokens.css`](src/design/tokens.css) | The five inks, flat surfaces, hairlines, both themes. |
-| Grain | [`src/design/grain.ts`](src/design/grain.ts) | The dithered gradient. Drawn on a canvas, no image assets. |
+| Design tokens | [`src/design/tokens.css`](src/design/tokens.css) | The five inks, quiet surfaces, both themes. |
+| Dust | [`src/design/dust/`](src/design/dust/) | One shared WebGL renderer, the clock it runs on, and everything drawn with it. |
 | Type | [`src/design/fonts.css`](src/design/fonts.css) | Geist for words, Geist Mono for data. |
 | Shell | [`src/app/Shell.tsx`](src/app/Shell.tsx) | Top bar, page heading, logo. |
 
@@ -82,7 +82,7 @@ second set. CI runs the same check on every pull request.
 **Audio is synthesised, not sampled.** The click is a lookahead-scheduled
 oscillator with no dependencies and no assets: it works on a dead connection
 the first time the app is opened. The backing band (keys, bass, drums) is built
-from the same clock. That keeps the entire offline precache at ~485 KB and
+from the same clock. That keeps the entire offline precache at ~510 KB and
 means there is only ever one clock to go out of sync.
 
 **Chord charts are one-line bar strings.** `"| Am | C F | Am | C G |"` parses in
@@ -103,16 +103,26 @@ de-obfuscate with a 50-character block permutation: swap `i ↔ 49-i` for
 `i ∈ [0,5) ∪ [10,24)`, leaving a trailing block shorter than 50 characters
 untouched). An importer is a small script away if it earns its place.
 
-**Five inks on paper.** Cream, orange, red, blue and near-black, and nothing
-else. Surfaces are flat and separated by hairlines; the only depth is grain, a
-gradient whose cells are scattered along it at random so neighbouring colours
-break up into dust. It is computed at runtime from a fixed seed, so it costs
-the offline precache nothing and looks the same on every phone. Grain opens a
-page and marks the break; it stays off the song screen, where people are
-reading. Geist sets titles large, medium and tight, and Geist Mono carries
-values: keys, tempos, counts, labels. One accent is spent only on things that
-are live or selected: blue on cream, orange at night. Every text colour clears WCAG AA,
-which is why red bands take dark text and not cream.
+**Dust carries information.** The page itself is quiet, cream or near-black,
+and strong colour only arrives as moving grains. Colour is always tempo: blue
+is slow, red is the middle, orange is fast. So the current running down the
+setlist is the energy of the night, it thins to nothing at the break, and it
+fades beside the songs you sit out. Each show's card carries the same shape as
+a waveform. On a song, dust jumps along the bottom of the screen on every beat,
+left to right through the bar, colourless until the count-in is over, which
+makes the click readable from the corner of your eye. A block of dust marks the
+sounding bar, new pages open through a ring of it from where you tapped, and
+nothing it does ever takes a tap away from you.
+
+**Dust settles.** It moves while someone is touching the app and comes to rest
+a few seconds later, after which nothing is drawn at all until the next touch
+or the next beat. An end-to-end test holds it to that. It also honours reduced
+motion, and where WebGL is missing the app simply has no dust.
+
+**Nothing has a hard edge.** Panels are a shift in tone, rules fade out at both
+ends, and text scrolls out of sight through a fade. Geist sets titles large,
+medium and tight, and Geist Mono carries values: keys, tempos, counts, labels.
+Every text colour clears WCAG AA on the surfaces it is used on.
 
 **Nothing in the interface mentions how it is stored.** No file paths, no
 format names, no "add a block to". Empty states say a person hasn't added

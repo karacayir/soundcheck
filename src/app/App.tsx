@@ -7,6 +7,7 @@ import { BandsScreen } from '@/routes/BandsScreen'
 import { Landing } from '@/routes/Landing'
 import { NotFound } from '@/routes/NotFound'
 import { PrintScreen } from '@/routes/PrintScreen'
+import { Veil } from '@/design/dust/Veil'
 import { UpdatePrompt } from './UpdatePrompt'
 
 export function App() {
@@ -30,6 +31,7 @@ export function App() {
         <Route path="*" element={<NotFound />} />
       </Routes>
       <UpdatePrompt />
+      <Veil />
     </BrowserRouter>
   )
 }

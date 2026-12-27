@@ -18,10 +18,10 @@ export function IdentityButton({ onClick }: { onClick: () => void }) {
       type="button"
       onClick={onClick}
       className={cx(
-        'group flex items-center h-10 gap-2 rounded-md pr-3 pl-3.5 transition-all',
+        'group flex items-center h-10 gap-2 rounded-full pr-3 pl-3.5 transition-all',
         'duration-200 ease-[var(--ease-smooth)] active:scale-[0.97]',
         member
-          ? 'bg-card shadow-[var(--sc-sh-sm)] hover:bg-sunk'
+          ? 'bg-sunk hover:bg-ink hover:text-bg'
           : 'bg-accent text-on-accent hover:bg-accent-hover',
       )}
     >
@@ -60,7 +60,7 @@ export function IdentitySheet({ open, onClose }: { open: boolean; onClose: () =>
               className={cx(
                 'flex flex-col items-start gap-0.5 rounded-md px-3.5 py-3 text-left transition-all',
                 'duration-200 ease-[var(--ease-smooth)] active:scale-[0.98]',
-                selected ? 'bg-accent text-on-accent' : 'bg-sunk hover:bg-card hover:shadow-[var(--sc-sh-sm)]',
+                selected ? 'bg-accent text-on-accent' : 'bg-sunk hover:bg-accent-soft',
               )}
             >
               <span className="flex w-full items-center justify-between gap-2">

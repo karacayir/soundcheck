@@ -1,8 +1,9 @@
 import { ArrowRight } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { band, concerts, roleById, setlistItems } from '@/content'
-import { GrainStrip, Page, PageHead, Swatch, TopBar } from '@/app/Shell'
+import { Page, PageAura, PageHead, TopBar } from '@/app/Shell'
 import { Chip, SectionHead, Stats } from '@/design/primitives'
+import { ShowRiver } from '@/features/setlist/ShowRiver'
 import { NotFound } from './NotFound'
 
 export function BandScreen() {
@@ -17,7 +18,7 @@ export function BandScreen() {
   return (
     <>
       <TopBar back="/bands" backLabel="Bands" title={band.name} />
-      <GrainStrip />
+      <PageAura />
 
       <Page>
         <PageHead
@@ -48,12 +49,12 @@ export function BandScreen() {
                 <Link
                   key={concert.slug}
                   to={`/bands/${band.slug}/${concert.slug}`}
-                  className="sc-card sc-card-hover group flex items-center gap-4 p-5"
+                  className="sc-card sc-card-hover group relative flex items-center gap-4 overflow-hidden p-6 pb-28"
                 >
-                  <Swatch />
-                  <div className="min-w-0 flex-1">
+                  <ShowRiver concert={concert} className="absolute inset-x-0 bottom-2 h-28 w-full" />
+                  <div className="relative min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2.5">
-                      <h3 className="m-0 text-[22px] leading-tight">{concert.title}</h3>
+                      <h3 className="m-0 text-[26px] leading-tight">{concert.title}</h3>
                       {concert.date ? <Chip>{concert.date}</Chip> : <Chip>Date to be confirmed</Chip>}
                     </div>
                     <p className="m-0 mt-0.5 text-[14px] text-ink-2">

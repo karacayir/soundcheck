@@ -11,7 +11,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { band, getConcert, rolesInSong, setlistItems } from '@/content'
 import type { SetlistItem } from '@/content/types'
-import { Dot, Page, TopBar } from '@/app/Shell'
+import { Dot, Page, PageAura, TopBar } from '@/app/Shell'
+import { BeatGlow } from '@/design/dust/BeatGlow'
+import { tempoHeat } from '@/design/dust/heat'
 import { Chip, IconButton, Num, Segmented, Stepper, cx } from '@/design/primitives'
 import {
   BarCounter,
@@ -124,9 +126,10 @@ function SongScreenBody({
   return (
     <>
       {!stage && <TopBar back={base} backLabel={concertTitle} title={song.title} />}
+      {!stage && <PageAura heat={tempoHeat(songPrefs.tempo ?? song.tempo)} spread={0.35} />}
 
-      <Page className={cx('pb-36', stage && 'pt-6')}>
-        <header className={cx(stage ? 'pb-8' : 'pt-4 pb-6')}>
+      <Page className={cx('pb-52', stage && 'pt-6')}>
+        <header className={cx(stage ? 'pb-8' : 'pt-20 pb-6 sm:pt-24')}>
           {!stage && (
             <div className="mb-2.5 flex flex-wrap items-center gap-2 font-mono text-[13px] font-medium tracking-[-0.02em] text-ink-3">
               <Num>
@@ -228,17 +231,23 @@ function SongScreenBody({
         )}
       </Page>
 
-      <nav className="safe-b fixed inset-x-0 bottom-0 z-40">
-        <div className="mx-auto max-w-[900px] px-4 pb-3">
+      <nav className="safe-b pointer-events-none fixed inset-x-0 bottom-0 z-40">
+        {/* The page fades out before it reaches the controls. */}
+        <div
+          aria-hidden
+          className="absolute inset-x-0 bottom-0 h-52 bg-linear-to-t from-bg from-40% to-transparent"
+        />
+        <BeatGlow tempo={tempo} beatsPerBar={bpb} totalBars={bars} />
+        <div className="pointer-events-auto relative mx-auto max-w-[900px] px-4 pb-3">
           {next && item.segue && (
             <div className="mb-2 flex justify-center">
-              <span className="flex items-center gap-1.5 rounded-xs bg-ink px-2 py-1 font-mono text-[12px] font-medium text-bg">
+              <span className="flex items-center gap-1.5 rounded-full bg-ink px-3 py-1 font-mono text-[12px] font-medium text-bg">
                 <CornerDownRight size={11} strokeWidth={2.25} />
                 straight into {next.song_.title}
               </span>
             </div>
           )}
-          <div className="sc-sh-lg flex items-center gap-2 rounded-lg bg-card px-2.5 py-2.5">
+          <div className="sc-sh-lg flex items-center gap-2 rounded-full bg-card px-2.5 py-2.5">
             <IconButton onClick={() => goto(prev)} disabled={!prev} aria-label="Previous song" title={prev?.song_.title}>
               <ChevronLeft size={17} strokeWidth={2.25} />
             </IconButton>
@@ -339,7 +348,7 @@ function AudioWarning() {
     <button
       type="button"
       onClick={() => void engine.unlock()}
-      className="sc-sh-lg fixed inset-x-5 bottom-28 z-50 mx-auto max-w-md rounded-lg bg-accent px-5 py-3 text-[14px] font-medium text-on-accent"
+      className="sc-sh-lg fixed inset-x-5 bottom-28 z-50 mx-auto max-w-md rounded-full bg-accent px-5 py-3 text-[14px] font-medium text-on-accent"
     >
       Sound was paused by your phone — tap to resume.
     </button>

@@ -91,7 +91,7 @@ export function SingerView({ song, autoScroll }: { song: Song; autoScroll: boole
             <div key={`${section.label}-${sectionIndex}`}>
               {section.label && (
                 <div className="mb-3 flex flex-wrap items-center gap-2">
-                  <span className="rounded-xs bg-accent-soft px-2 py-1 font-mono text-[13px] font-medium text-accent">
+                  <span className="rounded-full bg-accent-soft px-3 py-1 font-mono text-[13px] font-medium text-accent">
                     {section.label}
                   </span>
                   {cues?.map((cue) => (

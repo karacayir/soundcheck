@@ -3,10 +3,10 @@
 /* ==========================================================================
    Soundcheck — design tokens
 
-   Five inks on paper: cream, orange, red, blue, near-black. Surfaces are flat
-   and ruled with hairlines, corners are nearly square, and the only depth on
-   the page is grain (see grain.ts). Shadow is reserved for things that really
-   do float over the content: sheets and the transport.
+   Five inks: cream, orange, red, blue, near-black. The page stays quiet, in
+   cream or near-black, and the strong colours only ever arrive as dust (see
+   dust/). Nothing has a hard edge: panels are a shift in tone, rules fade out
+   at both ends, and dust thins to nothing before it stops.
 
    Light by default: no `data-theme` is stamped until someone picks one, so
    the stylesheet falls through to prefers-color-scheme.
@@ -39,12 +39,12 @@
   --font-display: var(--font-sans);
   --font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
-  --radius-xs: 2px;
-  --radius-sm: 3px;
-  --radius-md: 4px;
-  --radius-lg: 6px;
-  --radius-xl: 6px;
-  --radius-2xl: 10px;
+  --radius-xs: 8px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+  --radius-xl: 22px;
+  --radius-2xl: 32px;
 
   --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -66,10 +66,8 @@
     /* Red, a shade deeper than the ink so it holds up at 11px on cream. */
     --sc-signal: #bf271c;
 
-    --sc-sh-sm: 0 0 0 1px var(--sc-line);
-    --sc-sh-md: 0 0 0 1px var(--sc-ink);
-    --sc-sh-lg: 0 0 0 1px var(--sc-ink), 0 16px 32px -16px rgb(7 8 15 / 0.35);
-    --sc-noise-opacity: 0.16;
+    --sc-sh-lg: 0 18px 50px -18px rgb(75 45 15 / 0.4);
+    --sc-noise-opacity: 0.09;
     color-scheme: light;
   }
 
@@ -90,9 +88,7 @@
       /* Orange is already the accent here, so the second voice is blue. */
       --sc-signal: #93a6ff;
 
-      --sc-sh-sm: 0 0 0 1px var(--sc-line);
-      --sc-sh-md: 0 0 0 1px var(--sc-ink);
-      --sc-sh-lg: 0 0 0 1px rgb(255 240 220 / 0.3), 0 16px 32px -12px rgb(0 0 0 / 0.8);
+      --sc-sh-lg: 0 18px 50px -14px rgb(0 0 0 / 0.9);
       --sc-noise-opacity: 0.09;
       color-scheme: dark;
     }
@@ -114,9 +110,7 @@
     /* Orange is already the accent here, so the second voice is blue. */
     --sc-signal: #93a6ff;
 
-    --sc-sh-sm: 0 0 0 1px var(--sc-line);
-    --sc-sh-md: 0 0 0 1px var(--sc-ink);
-    --sc-sh-lg: 0 0 0 1px rgb(255 240 220 / 0.3), 0 16px 32px -12px rgb(0 0 0 / 0.8);
+    --sc-sh-lg: 0 18px 50px -14px rgb(0 0 0 / 0.9);
     --sc-noise-opacity: 0.09;
     color-scheme: dark;
   }
@@ -203,20 +197,55 @@
 }
 
 @layer components {
-  /* A flat panel. A hairline separates it from the page, never a shadow. */
+  /* A panel is a shift in tone. No outline, no shadow. */
   .sc-card {
     background: var(--sc-card);
     border-radius: var(--radius-lg);
-    box-shadow: var(--sc-sh-sm);
   }
 
-  /* Hover inks the outline in rather than lifting the card. */
   .sc-card-hover {
-    transition: box-shadow 0.18s var(--ease-smooth);
+    transition: background-color 0.35s var(--ease-smooth);
   }
 
   .sc-card-hover:hover {
-    box-shadow: var(--sc-sh-md);
+    background: color-mix(in srgb, var(--sc-card), var(--sc-sunk) 60%);
+  }
+
+  /* Every dust canvas: never in the way, never smoothed into a blur. */
+  .sc-dust {
+    display: block;
+    pointer-events: none;
+    image-rendering: pixelated;
+  }
+
+  /* Rules that fade out at both ends instead of stopping. */
+  .sc-rule {
+    background-image: linear-gradient(to right, transparent, var(--sc-line) 12% 80%, transparent);
+    background-repeat: no-repeat;
+    background-size: 100% 1px;
+  }
+
+  .sc-barline {
+    background-image: linear-gradient(to bottom, transparent, var(--sc-line) 30% 70%, transparent);
+    background-repeat: no-repeat;
+    background-position: right;
+    background-size: 1px 100%;
+  }
+
+  /* Comes together out of dust, from the bottom up. Reading the layers: solid
+     below the line, then three thinning bands of grain. Pair it with
+     `onAnimationEnd={arrived}`, which takes the mask off again. */
+  .sc-condense {
+    animation: sc-condense 420ms ease-out;
+    mask-image:
+      linear-gradient(to top, #000 var(--sc-line-at), transparent 0),
+      var(--sc-dust-75),
+      linear-gradient(to top, #000 calc(var(--sc-line-at) + 15%), transparent 0),
+      var(--sc-dust-50),
+      linear-gradient(to top, #000 calc(var(--sc-line-at) + 30%), transparent 0),
+      var(--sc-dust-25),
+      linear-gradient(to top, #000 calc(var(--sc-line-at) + 45%), transparent 0);
+    mask-composite: add, intersect, add, intersect, add, intersect, add;
   }
 
   .sc-sh-lg {
@@ -260,14 +289,18 @@
   padding-top: env(safe-area-inset-top, 0px);
 }
 
-@keyframes sc-rise {
+@property --sc-line-at {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 100%;
+}
+
+@keyframes sc-condense {
   from {
-    opacity: 0;
-    transform: translateY(10px);
+    --sc-line-at: -45%;
   }
   to {
-    opacity: 1;
-    transform: none;
+    --sc-line-at: 100%;
   }
 }
 

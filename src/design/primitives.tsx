@@ -1,8 +1,13 @@
 import { X } from 'lucide-react'
-import { useEffect, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { useEffect, type AnimationEvent, type ButtonHTMLAttributes, type ReactNode } from 'react'
 
 export function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ')
+}
+
+/** Drops the `sc-condense` mask once an element has finished arriving. */
+export function arrived(event: AnimationEvent<HTMLElement>): void {
+  if (event.animationName === 'sc-condense') event.currentTarget.classList.remove('sc-condense')
 }
 
 /* ------------------------------------------------------------------ text -- */
@@ -29,12 +34,12 @@ export function Chip({
     default: 'bg-sunk text-ink-2',
     accent: 'bg-accent-soft text-accent',
     solid: 'bg-accent text-on-accent',
-    signal: 'text-signal shadow-[inset_0_0_0_1px_currentColor]',
+    signal: 'bg-signal/12 text-signal',
   } as const
   return (
     <span
       className={cx(
-        'inline-flex h-[22px] items-center gap-1 rounded-xs px-1.5 font-mono text-[11.5px] font-medium',
+        'inline-flex h-[22px] items-center gap-1 rounded-full px-2 font-mono text-[11.5px] font-medium',
         'tracking-[-0.02em]',
         'whitespace-nowrap',
         tones[tone],
@@ -69,17 +74,16 @@ export function SectionHead({
   )
 }
 
-/** One ruled strip of figures, split by hairlines. */
+/** A row of figures, straight on the page. */
 export function Stats({ items }: { items: Array<{ label: string; value: ReactNode }> }) {
   return (
     <div
-      className="sc-card grid divide-x divide-line"
-      style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
+      className="flex flex-wrap gap-x-10 gap-y-4"
     >
       {items.map((item) => (
-        <div key={item.label} className="px-3.5 py-3">
+        <div key={item.label} >
           <div className="sc-label">{item.label}</div>
-          <div className="sc-num mt-1 text-[20px] leading-tight font-medium">{item.value}</div>
+          <div className="sc-num mt-1 text-[22px] leading-tight font-medium">{item.value}</div>
         </div>
       ))}
     </div>
@@ -111,7 +115,7 @@ export function Button({
     solid: 'bg-accent text-on-accent hover:bg-accent-hover',
     soft: active
       ? 'bg-accent-soft text-accent'
-      : 'bg-card text-ink shadow-[var(--sc-sh-sm)] hover:bg-sunk',
+      : 'bg-sunk text-ink hover:bg-ink hover:text-bg',
     quiet: active ? 'bg-sunk text-ink' : 'text-ink-2 hover:bg-sunk hover:text-ink',
   } as const
 
@@ -119,7 +123,7 @@ export function Button({
     <button
       type="button"
       className={cx(
-        'sc-tight inline-flex shrink-0 items-center justify-center rounded-md font-medium',
+        'sc-tight inline-flex shrink-0 items-center justify-center rounded-full font-medium',
         'transition-all duration-200 ease-[var(--ease-smooth)] active:scale-[0.97]',
         'disabled:pointer-events-none disabled:opacity-40',
         sizes[size],
@@ -141,13 +145,13 @@ export function IconButton({
     <button
       type="button"
       className={cx(
-        'inline-flex shrink-0 items-center justify-center rounded-md transition-all',
+        'inline-flex shrink-0 items-center justify-center rounded-full transition-all',
         'duration-200 ease-[var(--ease-smooth)] active:scale-90',
         'disabled:pointer-events-none disabled:opacity-30',
         size === 'sm' ? 'size-8' : 'size-10',
         active
           ? 'bg-accent text-on-accent'
-          : 'bg-card text-ink-2 shadow-[var(--sc-sh-sm)] hover:bg-sunk hover:text-ink',
+          : 'bg-sunk text-ink-2 hover:bg-ink hover:text-bg',
         className,
       )}
       {...rest}
@@ -155,7 +159,7 @@ export function IconButton({
   )
 }
 
-/** Segmented control: the chosen side is printed solid. */
+/** Segmented control. One thumb, which slides to wherever you tap. */
 export function Segmented<T extends string>({
   options,
   value,
@@ -167,8 +171,17 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void
   className?: string
 }) {
+  const at = options.findIndex((option) => option.value === value)
   return (
-    <div role="tablist" className={cx('flex gap-1 rounded-lg bg-sunk p-1', className)}>
+    <div role="tablist" className={cx('relative flex rounded-full bg-sunk p-1', className)}>
+      <span
+        aria-hidden
+        className="absolute inset-y-1 left-1 rounded-full bg-ink transition-transform duration-400 ease-[var(--ease-smooth)]"
+        style={{
+          width: `calc((100% - 0.5rem) / ${options.length})`,
+          transform: `translateX(${Math.max(0, at) * 100}%)`,
+        }}
+      />
       {options.map((option) => {
         const selected = option.value === value
         return (
@@ -179,10 +192,10 @@ export function Segmented<T extends string>({
             aria-selected={selected}
             onClick={() => onChange(option.value)}
             className={cx(
-              'flex h-9 flex-1 items-center justify-center gap-1.5 rounded-md text-[14px]',
-              'sc-tight font-medium transition-all duration-200 ease-[var(--ease-smooth)]',
+              'relative flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full text-[14px]',
+              'sc-tight font-medium transition-colors duration-300 ease-[var(--ease-smooth)]',
               selected
-                ? 'bg-ink text-bg'
+                ? 'text-bg'
                 : 'text-ink-3 hover:text-ink',
             )}
           >
@@ -199,7 +212,7 @@ export function Segmented<T extends string>({
 /** Accent aside, for cues and anything the band must not miss. */
 export function Callout({ children }: { children: ReactNode }) {
   return (
-    <div className="rounded-r-lg border-l-4 border-accent bg-accent-soft px-4 py-3.5 text-[15px] leading-snug font-medium text-accent">
+    <div className="rounded-lg bg-accent-soft px-5 py-3.5 text-[15px] leading-snug font-medium text-accent">
       {children}
     </div>
   )
@@ -245,7 +258,7 @@ export function Stepper({
   return (
     <div
       className={cx(
-        'inline-flex h-10 items-stretch overflow-hidden rounded-md transition-colors',
+        'inline-flex h-10 items-stretch overflow-hidden rounded-full transition-colors',
         highlight ? 'bg-accent-soft' : 'bg-sunk',
       )}
     >
@@ -301,12 +314,12 @@ export function Sheet({
         type="button"
         aria-label="Close"
         onClick={onClose}
-        className="absolute inset-0 bg-night/55"
+        className="absolute inset-0 bg-night/45 backdrop-blur-[3px]"
         style={{ animation: 'sc-fade 200ms var(--ease-smooth)' }}
       />
       <div
-        className="sc-sh-lg relative mx-auto max-h-[84vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-card sm:rounded-2xl"
-        style={{ animation: 'sc-rise 280ms var(--ease-smooth)' }}
+        onAnimationEnd={arrived}
+        className="sc-sh-lg sc-condense relative mx-auto max-h-[84vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-card sm:rounded-2xl"
       >
         <div className="sticky top-0 z-10 flex items-center justify-between bg-card px-5 pt-5 pb-3">
           <h2 className="m-0 text-[22px]">{title}</h2>

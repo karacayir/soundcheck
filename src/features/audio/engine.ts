@@ -86,6 +86,11 @@ export class AudioEngine {
     return this.ctx?.state ?? 'uninitialised'
   }
 
+  /** The clock beats are timed against, for visuals that decay between them. */
+  get audioTime(): number {
+    return this.ctx?.currentTime ?? 0
+  }
+
   setVolume(value: number): void {
     this.volume = Math.max(0, Math.min(1, value))
     if (this.master && this.ctx) {

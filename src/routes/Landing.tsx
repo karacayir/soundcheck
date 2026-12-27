@@ -1,58 +1,45 @@
 import { ArrowRight } from 'lucide-react'
-import { Fragment } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { band, concerts, songs } from '@/content'
-import { Page, Swatch, TopBar } from '@/app/Shell'
-import { Grain, GrainSeam } from '@/design/Grain'
-import type { GrainInk } from '@/design/grain'
-import { Button, Chip, Num, SectionHead, cx } from '@/design/primitives'
-import { useEffectiveTheme } from '@/features/session/prefs'
+import { Page, TopBar } from '@/app/Shell'
+import { Aura } from '@/design/dust/Aura'
+import { Figures, type Figure } from '@/design/dust/Figures'
+import { Button, Chip, SectionHead, cx } from '@/design/primitives'
+import { ShowRiver } from '@/features/setlist/ShowRiver'
 
-const FEATURES = [
+const FEATURES: Array<{ figure: Figure; title: string; body: string }> = [
   {
+    figure: 'setlist',
     title: 'Your setlist, not just the setlist',
     body: 'Say who you are once. Your songs get marked, the ones you sit out fade back, and every song opens in the view your instrument needs.',
   },
   {
+    figure: 'lyrics',
     title: 'Singers get the words',
     body: 'Lyrics at whatever size reaches your eyes from the stand, with section headings so you can find the second chorus at a glance.',
   },
   {
+    figure: 'chart',
     title: 'Players get the chart',
     body: 'Bar-by-bar chords with repeats, cues, and the transitions into and out of every song in the running order.',
   },
   {
+    figure: 'dial',
     title: 'Your key, your tempo',
     body: 'Transpose to suit the voice on the night. Every chord respells itself properly — up a semitone from A gives B♭, not A♯.',
   },
   {
+    figure: 'pulse',
     title: 'Click and a backing band',
     body: 'A count-in and a rock-solid click, plus keys, bass and drums built from the chart when you want something to rehearse against.',
   },
   {
+    figure: 'offline',
     title: 'Fine when the wifi is not',
     body: 'Everything is saved to your phone the first time you open it. Venue internet gets no say in whether you can read your own setlist.',
   },
 ]
-
-/**
- * One ink per feature, running from the bare page to its opposite.
- * The last ink holds two, so the stack ends on a solid block.
- */
-const RUN: Record<'light' | 'dark', GrainInk[]> = {
-  light: ['clear', 'orange', 'red', 'blue', 'night', 'night'],
-  dark: ['clear', 'blue', 'red', 'orange', 'paper', 'paper'],
-}
-
-/** Cream on red falls short of AA at body size, so red takes dark text. */
-const BAND: Record<GrainInk, string> = {
-  clear: '',
-  paper: 'bg-paper text-night',
-  orange: 'bg-orange text-night',
-  red: 'bg-red text-night',
-  blue: 'bg-blue text-paper',
-  night: 'bg-night text-paper',
-}
 
 export function Landing() {
   const songCount = Object.keys(songs).length
@@ -62,8 +49,14 @@ export function Landing() {
     <>
       <TopBar />
 
-      <section className="relative overflow-hidden pb-[300px] sm:pb-[340px]">
-        <Grain className="absolute inset-x-0 bottom-0 h-[300px] w-full sm:h-[440px]" />
+      {/* Pulled up under the top bar, so the cloud has no top edge either. */}
+      <section className="relative -mt-14 overflow-hidden pt-14 pb-[250px] sm:pb-[170px]">
+        <Aura
+          spread={1}
+          blob={[0.55, 0.84, 0.95, 0.22]}
+          wideBlob={[0.98, 0.6, 0.44, 0.7]}
+          className="absolute inset-0 size-full"
+        />
 
         <div className="relative mx-auto max-w-[900px] px-5 pt-8 sm:pt-14">
           <div className="sc-label flex items-center justify-between gap-4 !text-ink">
@@ -96,12 +89,6 @@ export function Landing() {
         </div>
       </section>
 
-      <Page className="!pb-0">
-        <SectionHead title="Built for the gig" className="pt-14">
-          For the twenty minutes before a show and the two hours during it.
-        </SectionHead>
-      </Page>
-
       <Features />
 
       <Page className="pt-16 pb-16">
@@ -109,12 +96,14 @@ export function Landing() {
 
         <Link
           to={`/bands/${band.slug}`}
-          className="sc-card sc-card-hover group flex items-center gap-4 p-5"
+          className="sc-card sc-card-hover group relative flex items-center gap-4 overflow-hidden p-6 pb-28"
         >
-          <Swatch />
-          <div className="min-w-0 flex-1">
+          {next && (
+            <ShowRiver concert={next} className="absolute inset-x-0 bottom-2 h-28 w-full" />
+          )}
+          <div className="relative min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h3 className="m-0 text-[22px] leading-tight">{band.name}</h3>
+              <h3 className="m-0 text-[26px] leading-tight">{band.name}</h3>
               <Chip>{band.members.length} members</Chip>
             </div>
             <p className="m-0 mt-0.5 text-[14px] text-ink-2">
@@ -132,37 +121,55 @@ export function Landing() {
   )
 }
 
-/** The features as a stack of ink bands, each scattering into the next. */
+/**
+ * Six features, one cloud. The words scroll; the dust stays put and becomes a
+ * picture of whichever one you have reached.
+ */
 function Features() {
-  const run = RUN[useEffectiveTheme()]
+  const [at, setAt] = useState(0)
+  const list = useRef<HTMLOListElement>(null)
+
+  useEffect(() => {
+    // A thin band across the reading line: whatever crosses it is current.
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) setAt(Number((entry.target as HTMLElement).dataset['at']))
+        }
+      },
+      { rootMargin: '-58% 0px -40% 0px' },
+    )
+    for (const item of list.current?.children ?? []) observer.observe(item)
+    return () => observer.disconnect()
+  }, [])
 
   return (
-    <div>
-      {FEATURES.map((feature, i) => {
-        const ink = run[i]!
-        const above = run[i - 1]
-        const seam = above !== undefined && above !== ink
-        return (
-          <Fragment key={feature.title}>
-            {/* Outside the band, so a seam that starts clear shows the page. */}
-            {seam && <GrainSeam from={above} to={ink} className="h-20 w-full" />}
-            <section className={cx(BAND[ink], i === FEATURES.length - 1 && 'pb-10')}>
-              <div
-                className={cx(
-                  'mx-auto grid max-w-[900px] gap-x-6 gap-y-2 px-5 pb-6 sm:grid-cols-[3rem_1fr_1fr]',
-                  seam ? 'pt-2' : 'pt-6',
-                )}
-              >
-                <Num className="text-[13px] font-medium sm:pt-1.5">
-                  {String(i + 1).padStart(2, '0')}
-                </Num>
-                <h3 className="m-0 text-[26px] leading-[1.1]">{feature.title}</h3>
-                <p className="m-0 text-[15.5px] leading-relaxed sm:pt-0.5">{feature.body}</p>
-              </div>
-            </section>
-          </Fragment>
-        )
-      })}
-    </div>
+    <section className="mx-auto max-w-[900px] px-5 pt-10">
+      <SectionHead title="Built for the gig" className="!mb-0">
+        For the twenty minutes before a show and the two hours during it.
+      </SectionHead>
+
+      <div className="gap-14 sm:grid sm:grid-cols-[1fr_400px]">
+        <div className="sticky top-12 z-10 -mx-5 bg-linear-to-b from-bg from-85% to-transparent pt-2 pb-8 sm:top-[22vh] sm:order-2 sm:mx-0 sm:mt-[8vh] sm:self-start sm:bg-none">
+          <Figures figure={FEATURES[at]!.figure} className="h-[230px] w-full sm:h-[320px]" />
+        </div>
+
+        <ol ref={list} className="m-0 list-none p-0 pb-[12vh] sm:pt-[8vh]">
+          {FEATURES.map((feature, i) => (
+            <li
+              key={feature.title}
+              data-at={i}
+              className={cx(
+                'flex min-h-[230px] flex-col justify-center transition-colors duration-500 sm:min-h-[300px]',
+                i === at ? 'text-ink' : 'text-ink-3',
+              )}
+            >
+              <h3 className="m-0 text-[clamp(28px,4.4vw,38px)] leading-[1.05]">{feature.title}</h3>
+              <p className="m-0 mt-3 max-w-[40ch] text-[16px] leading-relaxed">{feature.body}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
   )
 }

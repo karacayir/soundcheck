@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { Page, PageHead, TopBar } from '@/app/Shell'
-import { Grain } from '@/design/Grain'
+import { Aura } from '@/design/dust/Aura'
 import { Button } from '@/design/primitives'
 
 export function NotFound() {
@@ -22,7 +22,7 @@ export function NotFound() {
           </div>
         </PageHead>
       </Page>
-      <Grain className="h-[45vh] w-full" />
+      <Aura blob={[0.5, 0.5, 0.8, 0.5]} className="h-[50vh] w-full" />
     </>
   )
 }

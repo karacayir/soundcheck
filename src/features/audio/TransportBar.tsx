@@ -22,7 +22,7 @@ export function PlayButton({ disabled }: { disabled?: boolean }) {
       disabled={disabled}
       aria-label={playing ? 'Stop' : 'Play'}
       className={cx(
-        'inline-flex size-11 shrink-0 items-center justify-center rounded-md transition-all',
+        'inline-flex size-11 shrink-0 items-center justify-center rounded-full transition-all',
         'duration-200 ease-[var(--ease-smooth)] active:scale-90',
         'disabled:pointer-events-none disabled:opacity-30',
         playing ? 'bg-accent text-on-accent' : 'bg-ink text-bg hover:opacity-90',
@@ -99,12 +99,12 @@ export function MixerSheet({
             {CHANNELS.map((channel) => {
               const on = mixer.levels[channel.id] > 0
               return (
-                <div key={channel.id} className="flex items-center gap-3 rounded-md bg-sunk px-3 py-2.5">
+                <div key={channel.id} className="flex items-center gap-3 rounded-full bg-sunk px-3 py-2.5">
                   <button
                     type="button"
                     onClick={() => toggleChannel(channel.id)}
                     className={cx(
-                      'flex h-8 w-[4.5rem] shrink-0 items-center justify-center rounded-sm',
+                      'flex h-8 w-[4.5rem] shrink-0 items-center justify-center rounded-full',
                       'text-[13px] font-medium transition-all duration-200 ease-[var(--ease-smooth)]',
                       'active:scale-95',
                       on ? 'bg-accent text-on-accent' : 'bg-card text-ink-3 hover:text-ink',
