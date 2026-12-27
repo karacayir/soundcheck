@@ -41,8 +41,9 @@ The roster exists without accounts; an account takes over a name on it.
 - **Email:** the owner saves an address next to a name, and whoever signs in
   with that address gets it. Phone numbers work the same way in the database.
 
-Joining asks for a full name. The setlist and public pages keep the short one;
-full names live in `member_profiles`, never in `content/`, which is public.
+Joining asks for a first and last name. Signed-in band members see full names;
+everybody else sees the short one from the roster. Full names live in
+`member_profiles`, never in `content/`, which is public.
 
 Links hold a secret of which only the hash is stored, and last 14 days. The very
 first owner comes from the command line:

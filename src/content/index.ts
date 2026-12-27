@@ -1,6 +1,6 @@
 import bundled from 'virtual:soundcheck-content'
 import { createStore, safeStorage, useStore } from '@/lib/store'
-import type { Concert, Dataset, Member, Role, SetlistItem, Song } from './types'
+import type { Concert, Dataset, Member, PersonName, Role, SetlistItem, Song } from './types'
 
 /**
  * What the band plays, from three places in order of preference:
@@ -29,6 +29,8 @@ export interface Content extends Dataset {
   setlistItems: (concert: Concert) => SetlistItem[]
 }
 
+const written = (name?: PersonName) => name && `${name.first} ${name.last}`.trim()
+
 function build(dataset: Dataset): Content {
   const memberById = new Map(dataset.band.members.map((m) => [m.id, m]))
   return {
@@ -37,7 +39,7 @@ function build(dataset: Dataset): Content {
     roleById: new Map(dataset.band.roles.map((r) => [r.id, r])),
     getConcert: (slug) => dataset.concerts.find((c) => c.slug === slug),
     memberName: (id) => memberById.get(id)?.name ?? id,
-    fullName: (id) => dataset.fullNames?.[id] ?? memberById.get(id)?.name ?? id,
+    fullName: (id) => written(dataset.names?.[id]) ?? memberById.get(id)?.name ?? id,
     setlistItems: (concert) => {
       let number = 0
       return concert.setlist.map((entry, position) => {
@@ -51,7 +53,11 @@ function build(dataset: Dataset): Content {
 
 function kept(): Dataset | null {
   try {
-    const dataset = JSON.parse(safeStorage.read(KEY) ?? 'null') as Dataset | null
+    const dataset = JSON.parse(safeStorage.read(KEY) ?? 'null') as
+      | (Dataset & { fullNames?: unknown })
+      | null
+    // Where the previous version kept them; signing out would miss them there.
+    delete dataset?.fullNames
     // A copy for another band, or a damaged one, is worse than the bundled one.
     return dataset?.band?.slug === bundled.band.slug && dataset.concerts && dataset.songs
       ? dataset
@@ -87,7 +93,7 @@ export function setDataset(dataset: Dataset): void {
 export function forgetPrivate(): void {
   const songs: Record<string, Song> = {}
   for (const [id, { lyrics: _lyrics, ...song }] of Object.entries(current.songs)) songs[id] = song
-  setDataset({ ...current, songs, fullNames: {} })
+  setDataset({ ...current, songs, names: {} })
 }
 
 /** Which roles a member covers in a given song, if any. */

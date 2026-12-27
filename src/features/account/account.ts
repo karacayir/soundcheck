@@ -1,5 +1,6 @@
 import { BAND_SLUG, forgetPrivate, getContent } from '@/content'
 import { refreshContent } from '@/content/sync'
+import type { PersonName } from '@/content/types'
 import { prefsStore, setPrefs } from '@/features/session/prefs'
 import { supabase } from '@/lib/backend'
 import { createStore, useStore } from '@/lib/store'
@@ -85,10 +86,10 @@ export async function signOut(): Promise<void> {
   forgetPrivate()
 }
 
-export async function saveFullName(memberId: string, bandId: string, name: string): Promise<void> {
+export async function saveName(memberId: string, bandId: string, name: PersonName): Promise<void> {
   const { error } = await (await supabase())
     .from('member_profiles')
-    .upsert({ member_id: memberId, band_id: bandId, full_name: name.trim() })
+    .upsert({ member_id: memberId, band_id: bandId, first_name: name.first.trim(), last_name: name.last.trim() || null })
   if (error) throw error
   await refreshContent()
 }

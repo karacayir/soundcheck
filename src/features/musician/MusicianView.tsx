@@ -107,7 +107,7 @@ function Lineup({
   item: Extract<SetlistItem, { kind: 'song' }>
   memberId: string | null
 }) {
-  const { band, memberName, roleById } = useContent()
+  const { band, fullName, roleById } = useContent()
   const rows = band.roles
     .map((role) => ({ role, people: item.lineup[role.id] ?? [] }))
     .filter((row) => row.people.length > 0)
@@ -134,7 +134,7 @@ function Lineup({
                     id === memberId ? 'font-semibold text-accent' : 'font-medium',
                   )}
                 >
-                  {memberName(id)}
+                  {fullName(id)}
                   {role.id === 'vocals' && index === 0 && people.length > 1 && (
                     <Chip>lead</Chip>
                   )}

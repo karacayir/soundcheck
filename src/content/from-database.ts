@@ -133,10 +133,10 @@ export function datasetFromRows(rows: Rows, bandSlug: string): Dataset | null {
       }),
     ),
     todos: [],
-    fullNames: Object.fromEntries(
+    names: Object.fromEntries(
       mine('member_profiles').flatMap((p) => {
         const slug = memberSlug.get(p.member_id)
-        return slug ? [[slug, p.full_name as string]] : []
+        return slug ? [[slug, { first: p.first_name, last: p.last_name ?? '' }]] : []
       }),
     ),
     remote: { bandId: band.id, members: ids(members), events: ids(events), songs: ids(songs) },
