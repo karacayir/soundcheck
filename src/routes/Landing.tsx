@@ -1,11 +1,12 @@
 import { ArrowRight } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { band, concerts, songs } from '@/content'
 import { Page, TopBar } from '@/app/Shell'
 import { Aura } from '@/design/dust/Aura'
 import { Figures, type Figure } from '@/design/dust/Figures'
 import { Button, Chip, SectionHead, cx } from '@/design/primitives'
+import { itemAtLine } from '@/lib/reading'
 import { ShowRiver } from '@/features/setlist/ShowRiver'
 
 const FEATURES: Array<{ figure: Figure; title: string; body: string }> = [
@@ -123,25 +124,49 @@ export function Landing() {
 
 /**
  * Six features, one cloud. The words scroll; the dust stays put and becomes a
- * picture of whichever one you have reached.
+ * picture of whichever one you have reached, or are pointing at.
  */
 function Features() {
-  const [at, setAt] = useState(0)
+  const [reached, setReached] = useState(0)
+  const [hovered, setHovered] = useState<number | null>(null)
+  const at = hovered ?? reached
   const list = useRef<HTMLOListElement>(null)
+  const picture = useRef<HTMLDivElement>(null)
+  const mouse = useRef({ x: -1, y: -1 })
 
   useEffect(() => {
-    // A thin band across the reading line: whatever crosses it is current.
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) setAt(Number((entry.target as HTMLElement).dataset['at']))
-        }
-      },
-      { rootMargin: '-58% 0px -40% 0px' },
-    )
-    for (const item of list.current?.children ?? []) observer.observe(item)
-    return () => observer.disconnect()
+    const update = () => {
+      if (!list.current || !picture.current) return
+      const items = [...list.current.children].map((item) => item.getBoundingClientRect())
+      const cloud = picture.current.getBoundingClientRect()
+      // On a phone the cloud is pinned above the words, so the middle that
+      // counts is the middle of what is left underneath it.
+      const stacked = cloud.left < items[0]!.right && cloud.right > items[0]!.left
+      const line = ((stacked ? Math.max(0, cloud.bottom) : 0) + innerHeight) / 2
+      const middles = items.map((box) => box.top + box.height / 2)
+      setReached((current) => itemAtLine(middles, line, current))
+    }
+    const onScroll = () => {
+      setHovered(null)
+      update()
+    }
+    update()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', update)
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', update)
+    }
   }, [])
+
+  // Items sliding under a resting mouse also raise pointer events. Only a
+  // mouse that has really moved is pointing at something.
+  const onPoint = (event: PointerEvent, i: number) => {
+    const { clientX: x, clientY: y, pointerType } = event
+    const moved = x !== mouse.current.x || y !== mouse.current.y
+    mouse.current = { x, y }
+    if (moved && pointerType === 'mouse') setHovered(i)
+  }
 
   return (
     <section className="mx-auto max-w-[900px] px-5 pt-10">
@@ -150,7 +175,10 @@ function Features() {
       </SectionHead>
 
       <div className="gap-14 sm:grid sm:grid-cols-[1fr_400px]">
-        <div className="sticky top-12 z-10 -mx-5 bg-linear-to-b from-bg from-85% to-transparent pt-2 pb-8 sm:top-[22vh] sm:order-2 sm:mx-0 sm:mt-[8vh] sm:self-start sm:bg-none">
+        <div
+          ref={picture}
+          className="sticky top-12 z-10 -mx-5 bg-linear-to-b from-bg from-85% to-transparent pt-2 pb-8 sm:top-[22vh] sm:order-2 sm:mx-0 sm:mt-[8vh] sm:self-start sm:bg-none"
+        >
           <Figures figure={FEATURES[at]!.figure} className="h-[230px] w-full sm:h-[320px]" />
         </div>
 
@@ -159,6 +187,9 @@ function Features() {
             <li
               key={feature.title}
               data-at={i}
+              data-active={i === at}
+              onPointerMove={(event) => onPoint(event, i)}
+              onPointerLeave={() => setHovered(null)}
               className={cx(
                 'flex min-h-[230px] flex-col justify-center transition-colors duration-500 sm:min-h-[300px]',
                 i === at ? 'text-ink' : 'text-ink-3',
