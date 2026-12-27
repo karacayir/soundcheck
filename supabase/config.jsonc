@@ -9,10 +9,6 @@
   "auth": {
     "enable_signup": true,
     "enable_anonymous_sign_ins": false,
-    "rate_limit": {
-      // Codes per hour, for the whole project. A personal Gmail sends about 500 a day.
-      "email_sent": 100
-    },
     "email": {
       "enabled": true,
       // Must stay on. Invites are matched by email address, so an address

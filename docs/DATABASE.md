@@ -55,7 +55,7 @@ Codes need an email sender. Supabase's built-in one only writes to members of
 the Supabase project, and cannot send codes on the free plan.
 
 1. Set up SMTP in each project: **Authentication → Emails → SMTP settings**.
-2. Then apply the code email and limits from `supabase/config.jsonc`:
+2. Then apply the code email from `supabase/config.jsonc`:
 
    ```bash
    npx supabase config diff --remote=<ref>
@@ -63,6 +63,10 @@ the Supabase project, and cannot send codes on the free plan.
    ```
 
 `enable_confirmations` has to stay on: invites are matched by email address.
+
+With custom SMTP a project sends at most 30 codes an hour. Before an event that
+many guests will RSVP to, raise it under **Authentication → Rate Limits**; the
+CLI does not manage that setting. A personal Gmail sends about 500 a day.
 
 Phone codes need an SMS provider (Twilio, MessageBird or Vonage), which charges
 per message. Once one is set up under **Authentication → Providers → Phone**,
