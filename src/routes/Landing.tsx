@@ -174,15 +174,18 @@ function Features() {
         For the twenty minutes before a show and the two hours during it.
       </SectionHead>
 
-      <div className="gap-14 sm:grid sm:grid-cols-[1fr_400px]">
+      {/* Side by side, an item is as tall as the picture and nothing pads the
+          list's end, so the picture is let go level with the last item and
+          leaves with it. Space below belongs out here, in the margin. */}
+      <div className="gap-14 sm:mb-[12vh] sm:grid sm:grid-cols-[1fr_400px]">
         <div
           ref={picture}
-          className="sticky top-12 z-10 -mx-5 bg-linear-to-b from-bg from-85% to-transparent pt-2 pb-8 sm:top-[22vh] sm:order-2 sm:mx-0 sm:mt-[8vh] sm:self-start sm:bg-none"
+          className="sticky top-12 z-10 -mx-5 bg-linear-to-b from-bg from-85% to-transparent pt-2 pb-8 sm:top-[22vh] sm:order-2 sm:mx-0 sm:mt-[8vh] sm:self-start sm:bg-none sm:py-0"
         >
           <Figures figure={FEATURES[at]!.figure} className="h-[230px] w-full sm:h-[320px]" />
         </div>
 
-        <ol ref={list} className="m-0 list-none p-0 pb-[12vh] sm:pt-[8vh]">
+        <ol ref={list} className="m-0 list-none p-0 pb-[12vh] sm:pt-[8vh] sm:pb-0">
           {FEATURES.map((feature, i) => (
             <li
               key={feature.title}
@@ -191,7 +194,7 @@ function Features() {
               onPointerMove={(event) => onPoint(event, i)}
               onPointerLeave={() => setHovered(null)}
               className={cx(
-                'flex min-h-[230px] flex-col justify-center transition-colors duration-500 sm:min-h-[300px]',
+                'flex min-h-[230px] flex-col justify-center transition-colors duration-500 sm:min-h-[320px]',
                 i === at ? 'text-ink' : 'text-ink-3',
               )}
             >

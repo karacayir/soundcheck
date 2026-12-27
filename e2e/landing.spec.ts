@@ -24,6 +24,22 @@ test.describe('built for the gig', () => {
     await expect(active).toHaveAttribute('data-at', '2')
   })
 
+  test('the picture leaves level with the last feature, not below it', async ({ page }) => {
+    await page.goto('/')
+    const last = page.locator('[data-at]').last()
+    const picture = page.locator('div:has(+ ol > [data-at]) canvas')
+    const middle = async (of: typeof last) => {
+      const box = (await of.boundingBox())!
+      return box.y + box.height / 2
+    }
+
+    // Well past the point where the picture stops being pinned.
+    await bring(page, 5, 0.15)
+    await expect(last).toHaveAttribute('data-active', 'true')
+    expect(await middle(last)).toBeLessThan(200)
+    expect(Math.abs((await middle(picture)) - (await middle(last)))).toBeLessThan(4)
+  })
+
   test('pointing at a feature shows it, and scrolling takes over again', async ({ page }) => {
     await page.goto('/')
     const active = page.locator('[data-active="true"]')
