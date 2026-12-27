@@ -1,4 +1,6 @@
+import { useSyncExternalStore } from 'react'
 import { band, memberById } from '@/content'
+import { PALETTE } from '@/design/palette'
 import { createStore, safeStorage, useStore } from '@/lib/store'
 
 const KEY = 'soundcheck:prefs:v1'
@@ -62,6 +64,14 @@ function applyTheme(theme: Theme): void {
   if (typeof document === 'undefined') return
   if (theme === 'system') delete document.documentElement.dataset['theme']
   else document.documentElement.dataset['theme'] = theme
+  syncBrowserChrome(theme)
+}
+
+/** The phone's status bar should be the same paper as the page under it. */
+function syncBrowserChrome(theme: Theme): void {
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute('content', effectiveTheme(theme) === 'dark' ? PALETTE.night : PALETTE.paper)
 }
 
 export const prefsStore = createStore<Prefs>(load(), (value) => {
@@ -70,12 +80,26 @@ export const prefsStore = createStore<Prefs>(load(), (value) => {
 })
 
 applyTheme(prefsStore.get().theme)
+subscribeToSystemTheme(() => syncBrowserChrome(prefsStore.get().theme))
 
 /** What the user is actually looking at right now. */
 export function effectiveTheme(theme: Theme): 'light' | 'dark' {
   if (theme !== 'system') return theme
   if (typeof window === 'undefined' || !window.matchMedia) return 'light'
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
+
+function subscribeToSystemTheme(listener: () => void): () => void {
+  if (typeof window === 'undefined' || !window.matchMedia) return () => {}
+  const query = window.matchMedia('(prefers-color-scheme: dark)')
+  query.addEventListener('change', listener)
+  return () => query.removeEventListener('change', listener)
+}
+
+/** `effectiveTheme` that re-renders when the OS switches underneath us. */
+export function useEffectiveTheme(): 'light' | 'dark' {
+  const { theme } = usePrefs()
+  return useSyncExternalStore(subscribeToSystemTheme, () => effectiveTheme(theme))
 }
 
 export function usePrefs(): Prefs {

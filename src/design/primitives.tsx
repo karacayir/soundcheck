@@ -15,26 +15,27 @@ export function Num({ children, className }: { children: ReactNode; className?: 
   return <span className={cx('sc-num', className)}>{children}</span>
 }
 
-/** Soft pill. Replaces the old outlined mono tag. */
+/** Small mono tag. */
 export function Chip({
   children,
   tone = 'default',
   className,
 }: {
   children: ReactNode
-  tone?: 'default' | 'accent' | 'solid' | 'warm'
+  tone?: 'default' | 'accent' | 'solid' | 'signal'
   className?: string
 }) {
   const tones = {
     default: 'bg-sunk text-ink-2',
     accent: 'bg-accent-soft text-accent',
     solid: 'bg-accent text-on-accent',
-    warm: 'bg-warm/12 text-warm',
+    signal: 'text-signal shadow-[inset_0_0_0_1px_currentColor]',
   } as const
   return (
     <span
       className={cx(
-        'inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-semibold',
+        'inline-flex h-[22px] items-center gap-1 rounded-xs px-1.5 font-mono text-[11.5px] font-medium',
+        'tracking-[-0.02em]',
         'whitespace-nowrap',
         tones[tone],
         className,
@@ -60,7 +61,7 @@ export function SectionHead({
   return (
     <div className={cx('mb-4 flex items-end justify-between gap-4', className)}>
       <div className="min-w-0">
-        <h2 className="m-0 text-[19px] font-bold">{title}</h2>
+        <h2 className="m-0 text-[clamp(24px,4vw,30px)] leading-tight">{title}</h2>
         {children && <p className="m-0 mt-1 text-[14px] leading-snug text-ink-2">{children}</p>}
       </div>
       {action && <div className="shrink-0">{action}</div>}
@@ -68,17 +69,17 @@ export function SectionHead({
   )
 }
 
-/** Rounded stat tiles. Soft cards, not a ruled table. */
+/** One ruled strip of figures, split by hairlines. */
 export function Stats({ items }: { items: Array<{ label: string; value: ReactNode }> }) {
   return (
     <div
-      className="grid gap-2"
-      style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(112px, 1fr))' }}
+      className="sc-card grid divide-x divide-line"
+      style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
     >
       {items.map((item) => (
-        <div key={item.label} className="sc-card px-3.5 py-3">
-          <div className="text-[12px] font-medium text-ink-3">{item.label}</div>
-          <div className="sc-num sc-tight mt-0.5 text-[19px] font-bold">{item.value}</div>
+        <div key={item.label} className="px-3.5 py-3">
+          <div className="sc-label">{item.label}</div>
+          <div className="sc-num mt-1 text-[20px] leading-tight font-medium">{item.value}</div>
         </div>
       ))}
     </div>
@@ -107,7 +108,7 @@ export function Button({
   } as const
 
   const variants = {
-    solid: 'bg-accent text-on-accent hover:bg-accent-hover sc-sh-md',
+    solid: 'bg-accent text-on-accent hover:bg-accent-hover',
     soft: active
       ? 'bg-accent-soft text-accent'
       : 'bg-card text-ink shadow-[var(--sc-sh-sm)] hover:bg-sunk',
@@ -118,7 +119,7 @@ export function Button({
     <button
       type="button"
       className={cx(
-        'inline-flex shrink-0 items-center justify-center rounded-full font-semibold',
+        'sc-tight inline-flex shrink-0 items-center justify-center rounded-md font-medium',
         'transition-all duration-200 ease-[var(--ease-smooth)] active:scale-[0.97]',
         'disabled:pointer-events-none disabled:opacity-40',
         sizes[size],
@@ -140,7 +141,7 @@ export function IconButton({
     <button
       type="button"
       className={cx(
-        'inline-flex shrink-0 items-center justify-center rounded-full transition-all',
+        'inline-flex shrink-0 items-center justify-center rounded-md transition-all',
         'duration-200 ease-[var(--ease-smooth)] active:scale-90',
         'disabled:pointer-events-none disabled:opacity-30',
         size === 'sm' ? 'size-8' : 'size-10',
@@ -154,7 +155,7 @@ export function IconButton({
   )
 }
 
-/** Sliding-feel segmented control on a sunk track. */
+/** Segmented control: the chosen side is printed solid. */
 export function Segmented<T extends string>({
   options,
   value,
@@ -167,7 +168,7 @@ export function Segmented<T extends string>({
   className?: string
 }) {
   return (
-    <div role="tablist" className={cx('flex gap-1 rounded-full bg-sunk p-1', className)}>
+    <div role="tablist" className={cx('flex gap-1 rounded-lg bg-sunk p-1', className)}>
       {options.map((option) => {
         const selected = option.value === value
         return (
@@ -178,10 +179,10 @@ export function Segmented<T extends string>({
             aria-selected={selected}
             onClick={() => onChange(option.value)}
             className={cx(
-              'flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full text-[14px]',
-              'font-semibold transition-all duration-200 ease-[var(--ease-smooth)]',
+              'flex h-9 flex-1 items-center justify-center gap-1.5 rounded-md text-[14px]',
+              'sc-tight font-medium transition-all duration-200 ease-[var(--ease-smooth)]',
               selected
-                ? 'bg-card text-ink shadow-[var(--sc-sh-sm)]'
+                ? 'bg-ink text-bg'
                 : 'text-ink-3 hover:text-ink',
             )}
           >
@@ -195,10 +196,10 @@ export function Segmented<T extends string>({
 
 /* ---------------------------------------------------------------- blocks -- */
 
-/** Soft accent aside, for cues and anything the band must not miss. */
+/** Accent aside, for cues and anything the band must not miss. */
 export function Callout({ children }: { children: ReactNode }) {
   return (
-    <div className="rounded-lg bg-accent-soft px-4 py-3.5 text-[15px] leading-snug text-accent">
+    <div className="rounded-r-lg border-l-4 border-accent bg-accent-soft px-4 py-3.5 text-[15px] leading-snug font-medium text-accent">
       {children}
     </div>
   )
@@ -244,7 +245,7 @@ export function Stepper({
   return (
     <div
       className={cx(
-        'inline-flex h-10 items-stretch overflow-hidden rounded-full transition-colors',
+        'inline-flex h-10 items-stretch overflow-hidden rounded-md transition-colors',
         highlight ? 'bg-accent-soft' : 'bg-sunk',
       )}
     >
@@ -257,7 +258,7 @@ export function Stepper({
         disabled={!onReset}
         title={onReset ? 'Reset' : undefined}
         className={cx(
-          'sc-num flex min-w-11 items-center justify-center px-1 text-[16px] font-bold',
+          'sc-num flex min-w-11 items-center justify-center px-1 text-[16px] font-semibold',
           highlight ? 'text-accent' : 'text-ink',
           onReset ? 'hover:opacity-70' : 'cursor-default',
         )}
@@ -300,7 +301,7 @@ export function Sheet({
         type="button"
         aria-label="Close"
         onClick={onClose}
-        className="absolute inset-0 bg-ink/35 backdrop-blur-[2px]"
+        className="absolute inset-0 bg-night/55"
         style={{ animation: 'sc-fade 200ms var(--ease-smooth)' }}
       />
       <div
@@ -308,7 +309,7 @@ export function Sheet({
         style={{ animation: 'sc-rise 280ms var(--ease-smooth)' }}
       >
         <div className="sticky top-0 z-10 flex items-center justify-between bg-card px-5 pt-5 pb-3">
-          <h2 className="m-0 text-[17px] font-bold">{title}</h2>
+          <h2 className="m-0 text-[22px]">{title}</h2>
           <IconButton size="sm" onClick={onClose} aria-label="Close">
             <X size={15} strokeWidth={2.25} />
           </IconButton>

@@ -22,7 +22,7 @@ export function PlayButton({ disabled }: { disabled?: boolean }) {
       disabled={disabled}
       aria-label={playing ? 'Stop' : 'Play'}
       className={cx(
-        'inline-flex size-11 shrink-0 items-center justify-center rounded-full transition-all',
+        'inline-flex size-11 shrink-0 items-center justify-center rounded-md transition-all',
         'duration-200 ease-[var(--ease-smooth)] active:scale-90',
         'disabled:pointer-events-none disabled:opacity-30',
         playing ? 'bg-accent text-on-accent' : 'bg-ink text-bg hover:opacity-90',
@@ -53,7 +53,7 @@ export function BeatIndicator({ beatsPerBar }: { beatsPerBar: number }) {
             className={cx(
               'block rounded-full transition-all duration-100',
               on ? 'size-2' : 'size-1.5',
-              on ? (countIn ? 'bg-warm' : i === 0 ? 'bg-accent' : 'bg-ink') : 'bg-ink-3/30',
+              on ? (countIn ? 'bg-signal' : i === 0 ? 'bg-accent' : 'bg-ink') : 'bg-ink-3/30',
             )}
           />
         )
@@ -67,7 +67,7 @@ export function BarCounter({ totalBars }: { totalBars: number }) {
   if (!playing || !position) return null
   if (position.isCountIn) {
     return (
-      <span className="text-[11.5px] font-semibold whitespace-nowrap text-warm">count in</span>
+      <span className="font-mono text-[11.5px] font-medium whitespace-nowrap text-signal">count in</span>
     )
   }
   return (
@@ -99,13 +99,13 @@ export function MixerSheet({
             {CHANNELS.map((channel) => {
               const on = mixer.levels[channel.id] > 0
               return (
-                <div key={channel.id} className="flex items-center gap-3 rounded-xl bg-sunk px-3 py-2.5">
+                <div key={channel.id} className="flex items-center gap-3 rounded-md bg-sunk px-3 py-2.5">
                   <button
                     type="button"
                     onClick={() => toggleChannel(channel.id)}
                     className={cx(
-                      'flex h-8 w-[4.5rem] shrink-0 items-center justify-center rounded-full',
-                      'text-[13px] font-semibold transition-all duration-200 ease-[var(--ease-smooth)]',
+                      'flex h-8 w-[4.5rem] shrink-0 items-center justify-center rounded-sm',
+                      'text-[13px] font-medium transition-all duration-200 ease-[var(--ease-smooth)]',
                       'active:scale-95',
                       on ? 'bg-accent text-on-accent' : 'bg-card text-ink-3 hover:text-ink',
                     )}

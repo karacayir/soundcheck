@@ -128,7 +128,7 @@ function SongScreenBody({
       <Page className={cx('pb-36', stage && 'pt-6')}>
         <header className={cx(stage ? 'pb-8' : 'pt-4 pb-6')}>
           {!stage && (
-            <div className="mb-2.5 flex flex-wrap items-center gap-2 text-[13px] font-semibold text-ink-3">
+            <div className="mb-2.5 flex flex-wrap items-center gap-2 font-mono text-[13px] font-medium tracking-[-0.02em] text-ink-3">
               <Num>
                 {item.number} of {total}
               </Num>
@@ -148,7 +148,7 @@ function SongScreenBody({
           )}
 
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="sc-display m-0 text-[clamp(28px,5.4vw,44px)]">{song.title}</h1>
+            <h1 className="sc-display m-0 text-[clamp(38px,7.6vw,68px)]">{song.title}</h1>
             {myRoles.length > 0 && (
               <Chip tone="accent">
                 You:{' '}
@@ -163,7 +163,7 @@ function SongScreenBody({
             <>
               <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-4">
                 <div>
-                  <div className="mb-1.5 text-[12.5px] font-medium text-ink-3">Key</div>
+                  <div className="sc-label mb-1.5">Key</div>
                   <Stepper
                     decreaseLabel="Down a semitone"
                     increaseLabel="Up a semitone"
@@ -178,7 +178,7 @@ function SongScreenBody({
                 </div>
 
                 <div>
-                  <div className="mb-1.5 text-[12.5px] font-medium text-ink-3">Tempo</div>
+                  <div className="sc-label mb-1.5">Tempo</div>
                   <TempoControl
                     songId={song.id}
                     written={song.tempo ?? null}
@@ -188,8 +188,8 @@ function SongScreenBody({
                 </div>
 
                 <div>
-                  <div className="mb-1.5 text-[12.5px] font-medium text-ink-3">Time</div>
-                  <div className="sc-num flex h-10 items-center text-[16px] font-bold">
+                  <div className="sc-label mb-1.5">Time</div>
+                  <div className="sc-num flex h-10 items-center text-[16px] font-semibold">
                     {song.meter}
                   </div>
                 </div>
@@ -197,7 +197,7 @@ function SongScreenBody({
               </div>
 
               {transposed && (
-                <p className="sc-num mt-3 text-[13px] font-semibold text-accent">
+                <p className="sc-num mt-3 text-[13px] font-medium text-accent">
                   {song.key} → {transposedKey} ({offsetLabel(songPrefs.keyOffset)})
                 </p>
               )}
@@ -232,13 +232,13 @@ function SongScreenBody({
         <div className="mx-auto max-w-[900px] px-4 pb-3">
           {next && item.segue && (
             <div className="mb-2 flex justify-center">
-              <span className="flex items-center gap-1.5 rounded-full bg-sunk px-3 py-1 text-[12px] font-semibold text-ink-2">
+              <span className="flex items-center gap-1.5 rounded-xs bg-ink px-2 py-1 font-mono text-[12px] font-medium text-bg">
                 <CornerDownRight size={11} strokeWidth={2.25} />
                 straight into {next.song_.title}
               </span>
             </div>
           )}
-          <div className="sc-sh-lg flex items-center gap-2 rounded-full bg-card px-2.5 py-2.5">
+          <div className="sc-sh-lg flex items-center gap-2 rounded-lg bg-card px-2.5 py-2.5">
             <IconButton onClick={() => goto(prev)} disabled={!prev} aria-label="Previous song" title={prev?.song_.title}>
               <ChevronLeft size={17} strokeWidth={2.25} />
             </IconButton>
@@ -311,7 +311,7 @@ function TempoControl({
           type="button"
           onClick={tap}
           aria-label="Tap tempo"
-          className="pr-4 pl-2.5 text-[12.5px] font-semibold text-ink-3 transition-colors hover:text-ink"
+          className="pr-3.5 pl-2.5 font-mono text-[12.5px] font-medium text-ink-3 transition-colors hover:text-ink"
         >
           {taps > 0 && taps < 4 ? `tap ${taps}` : 'tap'}
         </button>
@@ -339,7 +339,7 @@ function AudioWarning() {
     <button
       type="button"
       onClick={() => void engine.unlock()}
-      className="sc-sh-lg fixed inset-x-5 bottom-28 z-50 mx-auto max-w-md rounded-full bg-accent px-5 py-3 text-[14px] font-semibold text-on-accent"
+      className="sc-sh-lg fixed inset-x-5 bottom-28 z-50 mx-auto max-w-md rounded-lg bg-accent px-5 py-3 text-[14px] font-medium text-on-accent"
     >
       Sound was paused by your phone — tap to resume.
     </button>

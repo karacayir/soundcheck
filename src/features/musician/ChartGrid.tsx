@@ -6,7 +6,7 @@ import { accidentalFor, transposeChord } from '@/features/music/transpose'
 import { ChordSymbol } from './ChordSymbol'
 
 /**
- * The bar grid. Four bars to a row on soft tiles. While the transport runs the
+ * The bar grid. Four bars to a row, ruled like a chart. While the transport runs the
  * sounding bar fills with the accent, so you can find your place from across a
  * stage without hunting.
  */
@@ -60,13 +60,13 @@ function SectionBlock({ section, activeBar }: { section: ChartSection; activeBar
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-4 pt-4 pb-3.5">
         <span
           className={cx(
-            'sc-tight text-[15px] font-bold transition-colors',
+            'sc-tight text-[18px] font-medium transition-colors',
             live ? 'text-accent' : 'text-ink',
           )}
         >
           {section.label}
         </span>
-        <Num className="text-[12.5px] text-ink-3">{section.bars.length} bars</Num>
+        <Num className="text-[12px] text-ink-3">{section.bars.length} bars</Num>
         {section.repeat > 1 && <Chip>×{section.repeat}</Chip>}
         {section.cue && (
           <span className="text-[13px] text-ink-2">{section.cue}</span>
@@ -98,7 +98,7 @@ function SectionBlock({ section, activeBar }: { section: ChartSection; activeBar
                     symbol={chord}
                     muted={isActive ? 'text-on-accent/65' : 'text-ink-3'}
                     className={cx(
-                      'sc-num sc-tight leading-none font-bold',
+                      'sc-tight leading-none font-semibold',
                       bar.chords.length > 2
                         ? 'text-[14px]'
                         : bar.chords.length > 1

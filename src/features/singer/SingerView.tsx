@@ -45,7 +45,7 @@ export function SingerView({ song, autoScroll }: { song: Song; autoScroll: boole
                   key={section.id}
                   className="sc-card flex flex-wrap items-center gap-x-2.5 gap-y-1 px-4 py-3"
                 >
-                  <span className="sc-tight text-[15px] font-bold">{section.label}</span>
+                  <span className="sc-tight text-[16px] font-medium">{section.label}</span>
                   {section.repeat > 1 && <Chip>×{section.repeat}</Chip>}
                   {section.cue && <span className="text-[13.5px] text-ink-2">{section.cue}</span>}
                 </li>
@@ -91,11 +91,11 @@ export function SingerView({ song, autoScroll }: { song: Song; autoScroll: boole
             <div key={`${section.label}-${sectionIndex}`}>
               {section.label && (
                 <div className="mb-3 flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-accent-soft px-3 py-1 text-[13px] font-bold text-accent">
+                  <span className="rounded-xs bg-accent-soft px-2 py-1 font-mono text-[13px] font-medium text-accent">
                     {section.label}
                   </span>
                   {cues?.map((cue) => (
-                    <span key={cue} className="text-[13px] font-medium text-warm">
+                    <span key={cue} className="text-[13px] font-medium text-signal">
                       {cue}
                     </span>
                   ))}
@@ -111,7 +111,7 @@ export function SingerView({ song, autoScroll }: { song: Song; autoScroll: boole
                       <span key={chunkIndex}>
                         {chunk.chord && (
                           <span
-                            className="sc-num mr-1 align-super text-[0.46em] font-bold text-accent"
+                            className="sc-num mr-1 align-super text-[0.46em] font-semibold text-accent"
                             aria-hidden
                           >
                             {chunk.chord}

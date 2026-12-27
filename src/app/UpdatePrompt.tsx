@@ -14,7 +14,7 @@ export function UpdatePrompt() {
   if (!needRefresh) return null
 
   return (
-    <div className="sc-sh-lg fixed inset-x-5 bottom-5 z-50 mx-auto flex max-w-md items-center justify-between gap-4 rounded-2xl bg-card px-5 py-4">
+    <div className="sc-sh-lg fixed inset-x-5 bottom-5 z-50 mx-auto flex max-w-md items-center justify-between gap-4 rounded-lg bg-card px-5 py-4">
       <span className="text-[14px] font-medium">A new version is ready.</span>
       <div className="flex gap-1.5">
         <Button size="sm" variant="quiet" onClick={() => setNeedRefresh(false)}>

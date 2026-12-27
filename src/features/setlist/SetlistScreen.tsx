@@ -3,7 +3,8 @@ import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { band, getConcert, memberName, roleById, rolesInSong, setlistItems } from '@/content'
 import type { SetlistItem } from '@/content/types'
-import { Dot, Page, PageHead, TopBar } from '@/app/Shell'
+import { Dot, GrainStrip, Page, PageHead, TopBar } from '@/app/Shell'
+import { GrainBand } from '@/design/Grain'
 import { Chip, Empty, IconButton, Num, SectionHead, Stats, cx } from '@/design/primitives'
 import { estimateSeconds } from '@/features/music/chart'
 import { IdentityButton, IdentitySheet } from '@/features/session/IdentityPicker'
@@ -48,6 +49,7 @@ export function SetlistScreen() {
   return (
     <>
       <TopBar back={`/bands/${band.slug}`} backLabel={band.name} title={concert.title} />
+      <GrainStrip />
 
       <Page>
         <PageHead
@@ -66,8 +68,8 @@ export function SetlistScreen() {
             <IdentityButton onClick={() => setIdentityOpen(true)} />
             {prefs.memberId && (
               <span className="text-[14.5px] text-ink-2">
-                You&rsquo;re on <span className="font-bold text-accent">{myCount}</span> of{' '}
-                <span className="font-bold text-ink">{songCount}</span>
+                You&rsquo;re on <Num className="font-semibold text-accent">{myCount}</Num> of{' '}
+                <Num className="font-semibold text-ink">{songCount}</Num>
               </span>
             )}
             <Link to={`${base}/print`} className="ml-auto">
@@ -157,7 +159,7 @@ function SongRow({
         sittingOut && 'opacity-45 hover:opacity-100',
       )}
     >
-      {iPlay && <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-accent" />}
+      {iPlay && <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-accent" />}
       {segueFromPrevious && (
         <span
           aria-hidden
@@ -170,17 +172,17 @@ function SongRow({
 
       <Num
         className={cx(
-          'w-6 shrink-0 text-right text-[13px] font-semibold',
+          'w-6 shrink-0 text-right text-[13px] font-medium',
           iPlay ? 'text-accent' : 'text-ink-3',
         )}
       >
-        {item.number}
+        {String(item.number).padStart(2, '0')}
       </Num>
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <h3 className="m-0 text-[16px] font-semibold">{song.title}</h3>
-          {item.segue && <Chip tone="warm">segue</Chip>}
+          <h3 className="m-0 text-[18px] leading-snug">{song.title}</h3>
+          {item.segue && <Chip tone="signal">segue</Chip>}
           {myRoles.length > 0 && (
             <Chip tone="accent">
               {myRoles.map((r) => roleById.get(r)?.label ?? r).join(' + ')}
@@ -195,7 +197,7 @@ function SongRow({
       </div>
 
       <div className="flex shrink-0 items-baseline gap-2">
-        <Num className="text-[14.5px] font-bold">{song.key ?? '—'}</Num>
+        <Num className="text-[14.5px] font-semibold">{song.key ?? '—'}</Num>
         <Num className="w-7 text-right text-[12.5px] text-ink-3">{song.tempo ?? ''}</Num>
       </div>
 
@@ -210,9 +212,10 @@ function SongRow({
 
 function BreakRow({ title, minutes }: { title: string; minutes?: number }) {
   return (
-    <div className="flex items-center justify-center gap-2 bg-sunk px-4 py-3">
-      <span className="text-[12.5px] font-bold text-ink-2">{title}</span>
-      {minutes && <span className="text-[12.5px] text-ink-3">{minutes} min</span>}
+    <div className="relative flex items-center justify-between gap-2 px-4 py-6 font-mono text-[13px] font-medium text-night">
+      <GrainBand className="absolute inset-0 size-full" />
+      <span className="relative">{title}</span>
+      {minutes && <span className="relative">{minutes} min</span>}
     </div>
   )
 }

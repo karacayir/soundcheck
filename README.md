@@ -72,8 +72,9 @@ second set. CI runs the same check on every pull request.
 | Transport | [`src/features/audio/engine.ts`](src/features/audio/engine.ts) | One AudioContext, one lookahead scheduler. |
 | Voices | [`src/features/audio/synth.ts`](src/features/audio/synth.ts) | Everything is synthesised — no samples to precache. |
 | Grooves | [`src/features/audio/styles.ts`](src/features/audio/styles.ts) | Eighth-note grid per style. |
-| Design tokens | [`src/design/tokens.css`](src/design/tokens.css) | Soft surfaces, generous radii, shadow instead of rule. |
-| Type | [`src/design/fonts.css`](src/design/fonts.css) | Archivo for titles, Inter for everything else. |
+| Design tokens | [`src/design/tokens.css`](src/design/tokens.css) | The five inks, flat surfaces, hairlines, both themes. |
+| Grain | [`src/design/grain.ts`](src/design/grain.ts) | The dithered gradient. Drawn on a canvas, no image assets. |
+| Type | [`src/design/fonts.css`](src/design/fonts.css) | Geist for words, Geist Mono for data. |
 | Shell | [`src/app/Shell.tsx`](src/app/Shell.tsx) | Top bar, page heading, logo. |
 
 ### Some decisions worth knowing about
@@ -81,7 +82,7 @@ second set. CI runs the same check on every pull request.
 **Audio is synthesised, not sampled.** The click is a lookahead-scheduled
 oscillator with no dependencies and no assets: it works on a dead connection
 the first time the app is opened. The backing band (keys, bass, drums) is built
-from the same clock. That keeps the entire offline precache at ~530 KB and
+from the same clock. That keeps the entire offline precache at ~485 KB and
 means there is only ever one clock to go out of sync.
 
 **Chord charts are one-line bar strings.** `"| Am | C F | Am | C G |"` parses in
@@ -102,15 +103,16 @@ de-obfuscate with a 50-character block permutation: swap `i ↔ 49-i` for
 `i ∈ [0,5) ∪ [10,24)`, leaving a trailing block shorter than 50 characters
 untouched). An importer is a small script away if it earns its place.
 
-**Soft surfaces, not ruled ones.** Depth comes from elevation rather than
-hairlines, so the app reads as a set of cards you could pick up rather than a
-table you have to parse. Archivo sets the titles and Inter carries everything
-else; Inter's tabular figures keep keys, tempos and bar counts aligned without
-needing a monospace family. Archivo sets tighter than Inter, so heading
-tracking is dialled back as the size drops — what looks crisp at 44px reads
-cramped at 16px. The single blue accent is spent only on things that are live
-or selected: the sounding bar, the songs you personally play, the running
-transport.
+**Five inks on paper.** Cream, orange, red, blue and near-black, and nothing
+else. Surfaces are flat and separated by hairlines; the only depth is grain, a
+gradient whose cells are scattered along it at random so neighbouring colours
+break up into dust. It is computed at runtime from a fixed seed, so it costs
+the offline precache nothing and looks the same on every phone. Grain opens a
+page and marks the break; it stays off the song screen, where people are
+reading. Geist sets titles large, medium and tight, and Geist Mono carries
+values: keys, tempos, counts, labels. One accent is spent only on things that
+are live or selected: blue on cream, orange at night. Every text colour clears WCAG AA,
+which is why red bands take dark text and not cream.
 
 **Nothing in the interface mentions how it is stored.** No file paths, no
 format names, no "add a block to". Empty states say a person hasn't added

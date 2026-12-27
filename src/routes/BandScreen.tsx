@@ -1,7 +1,7 @@
-import { ArrowRight, CalendarDays } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { band, concerts, roleById, setlistItems } from '@/content'
-import { Page, PageHead, TopBar } from '@/app/Shell'
+import { GrainStrip, Page, PageHead, Swatch, TopBar } from '@/app/Shell'
 import { Chip, SectionHead, Stats } from '@/design/primitives'
 import { NotFound } from './NotFound'
 
@@ -17,6 +17,7 @@ export function BandScreen() {
   return (
     <>
       <TopBar back="/bands" backLabel="Bands" title={band.name} />
+      <GrainStrip />
 
       <Page>
         <PageHead
@@ -49,12 +50,10 @@ export function BandScreen() {
                   to={`/bands/${band.slug}/${concert.slug}`}
                   className="sc-card sc-card-hover group flex items-center gap-4 p-5"
                 >
-                  <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                    <CalendarDays size={19} strokeWidth={2} />
-                  </span>
+                  <Swatch />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2.5">
-                      <h3 className="m-0 text-[18px] font-bold">{concert.title}</h3>
+                      <h3 className="m-0 text-[22px] leading-tight">{concert.title}</h3>
                       {concert.date ? <Chip>{concert.date}</Chip> : <Chip>Date to be confirmed</Chip>}
                     </div>
                     <p className="m-0 mt-0.5 text-[14px] text-ink-2">
@@ -83,7 +82,7 @@ export function BandScreen() {
           >
             {roster.map(({ role, members }) => (
               <div key={role.id} className="sc-card p-4">
-                <div className="mb-2.5 text-[13px] font-bold text-accent">
+                <div className="sc-label mb-2.5 !text-accent">
                   {roleById.get(role.id)?.label ?? role.id}
                 </div>
                 <ul className="m-0 flex list-none flex-col gap-1.5 p-0">

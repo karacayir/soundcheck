@@ -1,7 +1,7 @@
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { band, concerts, songs } from '@/content'
-import { Logo, Page, PageHead, TopBar } from '@/app/Shell'
+import { GrainStrip, Page, PageHead, Swatch, TopBar } from '@/app/Shell'
 import { Chip } from '@/design/primitives'
 
 export function BandsScreen() {
@@ -11,6 +11,7 @@ export function BandsScreen() {
   return (
     <>
       <TopBar back="/" backLabel="Home" title="Bands" />
+      <GrainStrip />
 
       <Page>
         <PageHead title="Bands" lead="Every band with a setlist here. Pick one to see its shows." />
@@ -22,10 +23,10 @@ export function BandsScreen() {
               to={`/bands/${b.slug}`}
               className="sc-card sc-card-hover group flex items-center gap-4 p-5"
             >
-              <Logo className="!size-12 !rounded-xl" />
+              <Swatch />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <h2 className="m-0 text-[19px] font-bold">{b.name}</h2>
+                  <h2 className="m-0 text-[22px] leading-tight">{b.name}</h2>
                   <Chip tone="accent">
                     {concerts.length} concert{concerts.length === 1 ? '' : 's'}
                   </Chip>
