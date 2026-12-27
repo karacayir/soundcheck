@@ -1,5 +1,5 @@
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react'
-import { band, memberName, roleById } from '@/content'
+import { useContent } from '@/content'
 import type { SetlistItem, Song } from '@/content/types'
 import { Callout, Chip, Empty, SectionHead, cx } from '@/design/primitives'
 import { ChartGrid } from './ChartGrid'
@@ -107,6 +107,7 @@ function Lineup({
   item: Extract<SetlistItem, { kind: 'song' }>
   memberId: string | null
 }) {
+  const { band, memberName, roleById } = useContent()
   const rows = band.roles
     .map((role) => ({ role, people: item.lineup[role.id] ?? [] }))
     .filter((row) => row.people.length > 0)

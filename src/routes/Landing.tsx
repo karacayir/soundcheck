@@ -1,7 +1,7 @@
 import { ArrowRight } from 'lucide-react'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { band, concerts, songs } from '@/content'
+import { useContent } from '@/content'
 import { Page, TopBar } from '@/app/Shell'
 import { Aura } from '@/design/dust/Aura'
 import { Figures, type Figure } from '@/design/dust/Figures'
@@ -43,6 +43,7 @@ const FEATURES: Array<{ figure: Figure; title: string; body: string }> = [
 ]
 
 export function Landing() {
+  const { band, concerts, songs } = useContent()
   const songCount = Object.keys(songs).length
   const next = concerts[0]
 

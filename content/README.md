@@ -1,4 +1,8 @@
-# Content — this is where you edit the songs and the setlist
+# Content — the starting copy of the songs and the setlist
+
+> **To change a song, sign in to the app and edit it there.** The app reads the
+> database now. These files are only what a phone shows on its very first visit
+> before it has reached the database, and what a new database is filled from.
 
 Everything in the app comes from the `.yaml` files in this folder. You don't
 need to know how to code: edit the files here (or straight on GitHub) and save.

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 
 test.describe('setlist', () => {
   test('shows the whole concert in order, with the break in place', async ({ page }) => {

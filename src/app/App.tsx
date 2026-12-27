@@ -1,6 +1,9 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import { band } from '@/content'
+import { BAND_SLUG } from '@/content'
+import { AccountScreen } from '@/features/account/AccountScreen'
+import { JoinScreen } from '@/features/account/JoinScreen'
 import { SetlistScreen } from '@/features/setlist/SetlistScreen'
+import { SongEditor } from '@/features/song/SongEditor'
 import { SongScreen } from '@/features/song/SongScreen'
 import { BandScreen } from '@/routes/BandScreen'
 import { BandsScreen } from '@/routes/BandsScreen'
@@ -15,19 +18,22 @@ export function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Landing />} />
+        <Route path="/account" element={<AccountScreen />} />
+        <Route path="/join" element={<JoinScreen />} />
         <Route path="/bands" element={<BandsScreen />} />
         <Route path="/bands/:bandSlug" element={<BandScreen />} />
         <Route path="/bands/:bandSlug/:concertSlug" element={<SetlistScreen />} />
         {/* Static segment before the dynamic one so "print" is not read as a song id. */}
         <Route path="/bands/:bandSlug/:concertSlug/print" element={<PrintScreen />} />
         <Route path="/bands/:bandSlug/:concertSlug/:songId" element={<SongScreen />} />
+        <Route path="/bands/:bandSlug/:concertSlug/:songId/edit" element={<SongEditor />} />
         {/* The old flat URLs people may have bookmarked. */}
-        <Route path={`/${band.slug}`} element={<Navigate to={`/bands/${band.slug}`} replace />} />
+        <Route path={`/${BAND_SLUG}`} element={<Navigate to={`/bands/${BAND_SLUG}`} replace />} />
         <Route
-          path={`/${band.slug}/:concertSlug/*`}
+          path={`/${BAND_SLUG}/:concertSlug/*`}
           element={<LegacyRedirect />}
         />
-        <Route path={`/${band.slug}/:concertSlug`} element={<LegacyRedirect />} />
+        <Route path={`/${BAND_SLUG}/:concertSlug`} element={<LegacyRedirect />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
       <UpdatePrompt />

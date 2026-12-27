@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useParams } from 'react-router-dom'
-import { band, getConcert, memberName, setlistItems } from '@/content'
+import { useContent } from '@/content'
 import { NotFound } from './NotFound'
 
 /**
@@ -10,8 +10,9 @@ import { NotFound } from './NotFound'
  */
 export function PrintScreen() {
   const { concertSlug } = useParams()
+  const { band, getConcert, memberName, setlistItems } = useContent()
   const concert = getConcert(concertSlug)
-  const items = useMemo(() => (concert ? setlistItems(concert) : []), [concert])
+  const items = useMemo(() => (concert ? setlistItems(concert) : []), [concert, setlistItems])
 
   if (!concert) return <NotFound />
 

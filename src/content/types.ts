@@ -13,7 +13,12 @@ import type {
 export type Member = z.infer<typeof MemberSchema>
 export type Role = z.infer<typeof RoleSchema>
 export type Band = z.infer<typeof BandSchema>
-export type Concert = z.infer<typeof ConcertSchema>
+export type Concert = z.infer<typeof ConcertSchema> & {
+  /** `20:30`, local to the venue. */
+  startsAt?: string
+  /** Guests may say whether they are coming. */
+  rsvpOpen?: boolean
+}
 export type SetlistEntry = z.infer<typeof SetlistEntrySchema>
 export type SongEntry = Extract<SetlistEntry, { kind: 'song' }>
 export type BreakEntry = Extract<SetlistEntry, { kind: 'break' }>
@@ -33,6 +38,17 @@ export interface Dataset {
   songs: Record<string, Song>
   /** Fields the band still has to fill in, surfaced by `npm run content:check`. */
   todos: ContentTodo[]
+  /** By member id. Band only, so empty when signed out. */
+  fullNames?: Record<string, string>
+  /** Database ids, present once the content came from there and can be edited. */
+  remote?: RemoteIds
+}
+
+export interface RemoteIds {
+  bandId: string
+  members: Record<string, string>
+  events: Record<string, string>
+  songs: Record<string, string>
 }
 
 export interface ContentTodo {

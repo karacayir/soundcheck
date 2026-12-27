@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { setlistItems } from '@/content'
+import { useContent } from '@/content'
 import type { Concert, SetlistItem } from '@/content/types'
 import { River } from '@/design/dust/River'
 import { tempoHeat, type Stretch } from '@/design/dust/heat'
@@ -15,6 +15,7 @@ export function setHeat(items: SetlistItem[]): number {
  * so it does the job of a cover picture.
  */
 export function ShowRiver({ concert, className }: { concert: Concert; className?: string }) {
+  const { setlistItems } = useContent()
   const stretches = useMemo<Stretch[]>(
     () =>
       setlistItems(concert).map((item, i) => ({
@@ -23,7 +24,7 @@ export function ShowRiver({ concert, className }: { concert: Concert; className?
         heat: item.kind === 'song' ? tempoHeat(item.song_.tempo) : null,
         presence: 1,
       })),
-    [concert],
+    [concert, setlistItems],
   )
   return <River stretches={stretches} length={stretches.length} className={className} />
 }

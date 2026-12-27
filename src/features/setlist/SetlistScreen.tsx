@@ -1,12 +1,15 @@
-import { CornerDownRight, Printer } from 'lucide-react'
+import { CornerDownRight, Pencil, Printer } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { band, getConcert, memberName, roleById, rolesInSong, setlistItems } from '@/content'
+import { rolesInSong, useContent } from '@/content'
 import type { SetlistItem } from '@/content/types'
 import { Dot, Page, PageAura, PageHead, TopBar } from '@/app/Shell'
 import { River } from '@/design/dust/River'
 import { tempoHeat, type Stretch } from '@/design/dust/heat'
 import { Chip, Empty, IconButton, Num, SectionHead, Stats, cx } from '@/design/primitives'
+import { useAccount } from '@/features/account/account'
+import { EventSheet } from '@/features/event/EventSheet'
+import { Rsvp } from '@/features/event/Rsvp'
 import { estimateSeconds } from '@/features/music/chart'
 import { IdentityButton, IdentitySheet } from '@/features/session/IdentityPicker'
 import { usePrefs } from '@/features/session/prefs'
@@ -15,11 +18,14 @@ import { NotFound } from '@/routes/NotFound'
 
 export function SetlistScreen() {
   const { bandSlug, concertSlug } = useParams()
+  const { band, getConcert, setlistItems } = useContent()
+  const { membership } = useAccount()
   const concert = getConcert(concertSlug)
   const prefs = usePrefs()
   const [identityOpen, setIdentityOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
 
-  const items = useMemo(() => (concert ? setlistItems(concert) : []), [concert])
+  const items = useMemo(() => (concert ? setlistItems(concert) : []), [concert, setlistItems])
 
   const runtime = useMemo(() => {
     let seconds = 0
@@ -61,7 +67,12 @@ export function SetlistScreen() {
           kicker={
             concert.date || concert.venue ? (
               <>
-                {concert.date && <span>{concert.date}</span>}
+                {concert.date && (
+                  <span>
+                    {concert.date}
+                    {concert.startsAt && `, ${concert.startsAt}`}
+                  </span>
+                )}
                 {concert.date && concert.venue && <Dot />}
                 {concert.venue && <span>{concert.venue}</span>}
               </>
@@ -76,11 +87,18 @@ export function SetlistScreen() {
                 <Num className="font-semibold text-ink">{songCount}</Num>
               </span>
             )}
-            <Link to={`${base}/print`} className="ml-auto">
-              <IconButton aria-label="Printable setlist" title="Printable setlist">
-                <Printer size={16} strokeWidth={2} />
-              </IconButton>
-            </Link>
+            <div className="ml-auto flex gap-2">
+              {membership && (
+                <IconButton aria-label="Edit event" title="Edit event" onClick={() => setEditing(true)}>
+                  <Pencil size={16} strokeWidth={2} />
+                </IconButton>
+              )}
+              <Link to={`${base}/print`}>
+                <IconButton aria-label="Printable setlist" title="Printable setlist">
+                  <Printer size={16} strokeWidth={2} />
+                </IconButton>
+              </Link>
+            </div>
           </div>
 
           <div className="mt-4">
@@ -96,6 +114,8 @@ export function SetlistScreen() {
             />
           </div>
         </PageHead>
+
+        {concert.rsvpOpen && <Rsvp concert={concert} />}
 
         <SectionHead title="Running order">
           Tap a song for words, chords, key and tempo. The dust alongside runs blue where the set is
@@ -131,6 +151,9 @@ export function SetlistScreen() {
         )}
       </Page>
 
+      {membership && (
+        <EventSheet concert={concert} open={editing} onClose={() => setEditing(false)} />
+      )}
       <IdentitySheet open={identityOpen} onClose={() => setIdentityOpen(false)} />
     </>
   )
@@ -151,6 +174,7 @@ function SongRow({
   memberId: string | null
   segueFromPrevious: boolean
 }) {
+  const { band, memberName, roleById } = useContent()
   const song = item.song_
   const myRoles = rolesInSong(item, memberId)
   const iPlay = myRoles.length > 0

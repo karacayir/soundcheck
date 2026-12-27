@@ -15,16 +15,16 @@ notes: |
 
 setlist:
   - song: you-give-love-a-bad-name
-    lineup: { vocals: [doga], guitar: [gonen], keys: [seco], bass: [dogukan], drums: [burak] }
+    lineup: { vocals: [doga], guitar: [gonen], keys: [selcuk], bass: [dogukan], drums: [burak] }
 
   - song: this-love
-    lineup: { vocals: [doga, berfin], guitar: [itri, yilmaz], keys: [seco], bass: [doruk], drums: [burak] }
+    lineup: { vocals: [doga, berfin], guitar: [itri, yilmaz], keys: [selcuk], bass: [doruk], drums: [burak] }
 
   - song: yalniz
-    lineup: { vocals: [doga, berfin], guitar: [itri, yilmaz], keys: [seco], bass: [doruk], drums: [burak] }
+    lineup: { vocals: [doga, berfin], guitar: [itri, yilmaz], keys: [selcuk], bass: [doruk], drums: [burak] }
 
   - song: haydi-gel-icelim
-    lineup: { vocals: [doga, berfin], guitar: [itri, yilmaz], keys: [seco], bass: [kerem], drums: [burak] }
+    lineup: { vocals: [doga, berfin], guitar: [itri, yilmaz], keys: [selcuk], bass: [kerem], drums: [burak] }
 
   - song: opucuk
     lineup: { vocals: [doga], guitar: [yilmaz], bass: [doruk], drums: [burak] }
@@ -45,51 +45,51 @@ setlist:
     lineup: { vocals: [doga], guitar: [ozan-a, yilmaz], keys: [misra], bass: [dogukan], drums: [doruk] }
 
   - song: englishman-in-new-york
-    lineup: { vocals: [doga], keys: [seco], bass: [dogukan], drums: [burak] }
+    lineup: { vocals: [doga], keys: [selcuk], bass: [dogukan], drums: [burak] }
 
   - song: careless-whisper
-    lineup: { vocals: [doga], guitar: [gonen, yilmaz], keys: [seco], bass: [dogukan], drums: [burak] }
+    lineup: { vocals: [doga], guitar: [gonen, yilmaz], keys: [selcuk], bass: [dogukan], drums: [burak] }
 
   - break: SHORT BREAK
     minutes: 15
 
   - song: lets-get-it-started
-    lineup: { vocals: [seco, doga], guitar: [itri], bass: [doruk], drums: [burak] }
+    lineup: { vocals: [selcuk, doga], guitar: [itri], bass: [doruk], drums: [burak] }
 
   - song: uptown-funk
-    lineup: { vocals: [doga, berfin], guitar: [itri], keys: [seco], bass: [dogukan], drums: [doruk] }
+    lineup: { vocals: [doga, berfin], guitar: [itri], keys: [selcuk], bass: [dogukan], drums: [doruk] }
 
   - song: i-want-it-that-way
-    lineup: { vocals: [doga, ekin], guitar: [yilmaz], keys: [seco], bass: [dogukan], drums: [burak] }
+    lineup: { vocals: [doga, ekin], guitar: [yilmaz], keys: [selcuk], bass: [dogukan], drums: [burak] }
 
   - song: beggin
-    lineup: { vocals: [doga, itri], guitar: [yilmaz], keys: [seco], bass: [dogukan], drums: [burak] }
+    lineup: { vocals: [doga, itri], guitar: [yilmaz], keys: [selcuk], bass: [dogukan], drums: [burak] }
 
   - song: cake-by-the-ocean
-    lineup: { vocals: [berfin, doga], guitar: [itri], keys: [seco], bass: [dogukan], drums: [doruk] }
+    lineup: { vocals: [berfin, doga], guitar: [itri], keys: [selcuk], bass: [dogukan], drums: [doruk] }
 
   - song: price-tag
-    lineup: { vocals: [berfin, doga], guitar: [itri], keys: [seco], bass: [dogukan], drums: [burak] }
+    lineup: { vocals: [berfin, doga], guitar: [itri], keys: [selcuk], bass: [dogukan], drums: [burak] }
 
   - song: get-lucky
     segue: true
-    lineup: { vocals: [berfin, doga], guitar: [itri], keys: [seco], bass: [dogukan], drums: [burak] }
+    lineup: { vocals: [berfin, doga], guitar: [itri], keys: [selcuk], bass: [dogukan], drums: [burak] }
 
   - song: bad-romance
     segue: true
-    lineup: { vocals: [berfin, doga], guitar: [itri], keys: [seco], bass: [dogukan], drums: [burak] }
+    lineup: { vocals: [berfin, doga], guitar: [itri], keys: [selcuk], bass: [dogukan], drums: [burak] }
 
   - song: kandirdim
-    lineup: { vocals: [berfin, doga], guitar: [itri], keys: [seco], bass: [dogukan], drums: [burak] }
+    lineup: { vocals: [berfin, doga], guitar: [itri], keys: [selcuk], bass: [dogukan], drums: [burak] }
 
   - song: tas
-    lineup: { vocals: [berfin, doga], guitar: [itri], keys: [seco], bass: [dogukan], drums: [burak] }
+    lineup: { vocals: [berfin, doga], guitar: [itri], keys: [selcuk], bass: [dogukan], drums: [burak] }
 
   - song: sopa
-    lineup: { vocals: [berfin, doga], guitar: [itri], keys: [seco], bass: [dogukan], drums: [burak] }
+    lineup: { vocals: [berfin, doga], guitar: [itri], keys: [selcuk], bass: [dogukan], drums: [burak] }
 
   - song: kelepce
-    lineup: { vocals: [berfin, doga], guitar: [itri], keys: [seco], bass: [dogukan], drums: [burak] }
+    lineup: { vocals: [berfin, doga], guitar: [itri], keys: [selcuk], bass: [dogukan], drums: [burak] }
 
   - song: bi-dans-etsek
-    lineup: { vocals: [berfin, doga], guitar: [itri], keys: [seco], bass: [dogukan], drums: [burak] }
+    lineup: { vocals: [berfin, doga], guitar: [itri], keys: [selcuk], bass: [dogukan], drums: [burak] }

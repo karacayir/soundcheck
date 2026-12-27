@@ -1,5 +1,5 @@
 import { Check, ChevronDown, UserRound } from 'lucide-react'
-import { band, memberById, roleById } from '@/content'
+import { useContent } from '@/content'
 import { Button, Label, Segmented, Sheet, cx } from '@/design/primitives'
 import { setPrefs, usePrefs } from './prefs'
 
@@ -11,6 +11,7 @@ import { setPrefs, usePrefs } from './prefs'
  */
 export function IdentityButton({ onClick }: { onClick: () => void }) {
   const { memberId } = usePrefs()
+  const { memberById } = useContent()
   const member = memberId ? memberById.get(memberId) : undefined
 
   return (
@@ -36,6 +37,7 @@ export function IdentityButton({ onClick }: { onClick: () => void }) {
 
 export function IdentitySheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const prefs = usePrefs()
+  const { band, roleById } = useContent()
 
   return (
     <Sheet open={open} onClose={onClose} title="Who are you?">

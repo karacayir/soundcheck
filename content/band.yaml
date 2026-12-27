@@ -23,10 +23,9 @@ members:
   - { id: yilmaz,  name: Yılmaz,         roles: [guitar] }
   - { id: gonen,   name: Gönen,          roles: [guitar] }
   - { id: ozan-a,  name: Ozan A,         roles: [guitar] }
-  - { id: seco,    name: Seço,           roles: [keys, vocals] }
+  - { id: selcuk,  name: Selçuk,         roles: [keys, vocals, drums] }
   - { id: misra,   name: Mısra,          roles: [keys] }
   - { id: dogukan, name: Doğukan,        roles: [bass] }
   - { id: doruk,   name: Doruk,          roles: [bass, drums] }
   - { id: kerem,   name: Kerem,          roles: [bass] }
   - { id: burak,   name: Burak,          roles: [drums] }
-  - { id: selcuk,  name: Selçuk,         roles: [drums] }

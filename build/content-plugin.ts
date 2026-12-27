@@ -15,6 +15,9 @@ export function contentPlugin(): Plugin {
 
   function build(): string {
     const dataset = loadContent()
+    // Lyrics are for the band only, and anything bundled is public. They come
+    // from the database, after sign-in.
+    for (const song of Object.values(dataset.songs)) delete song.lyrics
     return `export default ${JSON.stringify(dataset)}`
   }
 
