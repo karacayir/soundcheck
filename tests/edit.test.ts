@@ -73,6 +73,7 @@ describe('reading the database', () => {
       band_members: [],
       member_roles: [],
       song_lyrics: [],
+      member_profiles: [],
       setlist_lineup: [],
       events: [{ ...of, id: 'e', slug: 'gig', title: 'Gig', setlist_id: 'l' }],
       songs: [

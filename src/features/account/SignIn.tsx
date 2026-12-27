@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { Field, Input, Problem } from '@/design/form'
 import { Button } from '@/design/primitives'
 import { explain, PHONE_SIGN_IN } from '@/lib/backend'
 import { enterCode, sendCode, type Contact } from './account'
+import { CODE_LENGTH, CodeInput } from './CodeInput'
 
 /**
  * Sign-in with a code rather than a link: a link opens in the browser, which on
@@ -15,41 +16,42 @@ export function SignIn() {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
 
-  const run = async (event: FormEvent, action: () => Promise<void>) => {
-    event.preventDefault()
+  const run = async (action: () => Promise<void>) => {
     setBusy(true)
     setProblem('')
     try {
       await action()
+      return true
     } catch (error) {
       setProblem(explain(error))
+      return false
     } finally {
       setBusy(false)
     }
   }
 
+  const type = async (digits: string) => {
+    setCode(digits)
+    setProblem('')
+    // The last digit is as good as a button press.
+    if (!contact || busy || digits.length < CODE_LENGTH) return
+    if (!(await run(() => enterCode(contact, digits)))) setCode('')
+  }
+
   if (contact) {
     return (
-      <form
-        className="flex max-w-sm flex-col items-start gap-4"
-        onSubmit={(e) => void run(e, () => enterCode(contact, code.trim()))}
-      >
-        <Field label={`Code sent to ${'email' in contact ? contact.email : contact.phone}`} className="w-full">
-          <Input
-            autoFocus
-            required
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="[0-9 ]*"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            className="sc-num text-[20px]"
-          />
-        </Field>
+      <div className="flex max-w-sm flex-col items-start gap-4">
+        <CodeInput
+          label={`Code sent to ${'email' in contact ? contact.email : contact.phone}`}
+          value={code}
+          onChange={(digits) => void type(digits)}
+          disabled={busy}
+          wrong={Boolean(problem)}
+        />
         <Problem>{problem}</Problem>
         <div className="flex gap-2">
-          <Button type="submit" variant="solid" disabled={busy || !code.trim()}>
-            Sign in
+          <Button disabled={busy} onClick={() => void run(() => sendCode(contact))}>
+            Send a new code
           </Button>
           <Button
             variant="quiet"
@@ -59,18 +61,19 @@ export function SignIn() {
               setProblem('')
             }}
           >
-            Start again
+            Use another address
           </Button>
         </div>
-      </form>
+      </div>
     )
   }
 
   return (
     <form
       className="flex max-w-sm flex-col items-start gap-4"
-      onSubmit={(e) =>
-        void run(e, async () => {
+      onSubmit={(e) => {
+        e.preventDefault()
+        void run(async () => {
           const value = typed.trim()
           const next: Contact = value.includes('@')
             ? { email: value.toLowerCase() }
@@ -78,7 +81,7 @@ export function SignIn() {
           await sendCode(next)
           setContact(next)
         })
-      }
+      }}
     >
       <Field
         label={PHONE_SIGN_IN ? 'Email, or phone with country code' : 'Email'}

@@ -20,6 +20,8 @@ export interface Content extends Dataset {
   memberById: Map<string, Member>
   getConcert: (slug: string | undefined) => Concert | undefined
   memberName: (id: string) => string
+  /** The full name where the band has one and this person may see it. */
+  fullName: (id: string) => string
   /**
    * The setlist with song numbers attached. Breaks do not consume a number —
    * "song 16" should mean the 16th thing you play, not the 17th row.
@@ -35,6 +37,7 @@ function build(dataset: Dataset): Content {
     roleById: new Map(dataset.band.roles.map((r) => [r.id, r])),
     getConcert: (slug) => dataset.concerts.find((c) => c.slug === slug),
     memberName: (id) => memberById.get(id)?.name ?? id,
+    fullName: (id) => dataset.fullNames?.[id] ?? memberById.get(id)?.name ?? id,
     setlistItems: (concert) => {
       let number = 0
       return concert.setlist.map((entry, position) => {
@@ -80,11 +83,11 @@ export function setDataset(dataset: Dataset): void {
   store.set(build(dataset))
 }
 
-/** On sign-out: lyrics are for the band, so they leave the device too. */
-export function forgetLyrics(): void {
+/** On sign-out: what only the band may see leaves the device too. */
+export function forgetPrivate(): void {
   const songs: Record<string, Song> = {}
   for (const [id, { lyrics: _lyrics, ...song }] of Object.entries(current.songs)) songs[id] = song
-  setDataset({ ...current, songs })
+  setDataset({ ...current, songs, fullNames: {} })
 }
 
 /** Which roles a member covers in a given song, if any. */

@@ -22,7 +22,7 @@ database answers. Nothing is replaced while a song is playing.
 | | Signed out | Signed in | Band editor | Band owner |
 | --- | --- | --- | --- | --- |
 | Songs, setlists, events, roster of a public band | read | read | read, edit | read, edit |
-| Lyrics, edit history | no | no | yes | yes |
+| Lyrics, full names, edit history | no | no | yes | yes |
 | RSVP to an event that is open for it | no | own answer | sees all answers | sees all answers |
 | Invite or remove people, band name, visibility | no | no | no | yes |
 
@@ -40,6 +40,9 @@ The roster exists without accounts; an account takes over a name on it.
   person, or one for everybody where people pick their own name.
 - **Email:** the owner saves an address next to a name, and whoever signs in
   with that address gets it. Phone numbers work the same way in the database.
+
+Joining asks for a full name. The setlist and public pages keep the short one;
+full names live in `member_profiles`, never in `content/`, which is public.
 
 Links hold a secret of which only the hash is stored, and last 14 days. The very
 first owner comes from the command line:

@@ -69,6 +69,8 @@ async function backend(context: BrowserContext, options: { joined: boolean; conf
     }
     if (path === 'rpc/accept_invite') {
       state.joined = true
+      const { member, full_name } = request.postDataJSON() as { member: string; full_name: string }
+      tables['member_profiles'] = [{ member_id: member, band_id, full_name }]
       return json('funky-monkey')
     }
     if (path === 'rpc/save_song') {
@@ -86,7 +88,7 @@ async function backend(context: BrowserContext, options: { joined: boolean; conf
       state.rsvp = request.postDataJSON()
       return route.fulfill({ status: 201, headers: { 'access-control-allow-origin': '*' } })
     }
-    if (path === 'song_lyrics' && !(signedIn && state.joined)) return json([])
+    if (['song_lyrics', 'member_profiles'].includes(path) && !(signedIn && state.joined)) return json([])
     const rows = tables[path] ?? []
     const id = url.searchParams.get('id') ?? url.searchParams.get('song_id')
     const found = id ? rows.filter((r) => `eq.${String(r['id'] ?? r['song_id'])}` === id) : rows
@@ -99,7 +101,6 @@ async function signIn(page: import('@playwright/test').Page) {
   await page.getByLabel('Email').fill('Guest@Example.test')
   await page.getByRole('button', { name: 'Send code' }).click()
   await page.getByLabel(/Code sent to guest@example.test/).fill('123456')
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 }
 
 test('shows what is in the database, and keeps it when the connection goes', async ({ page, context }) => {
@@ -119,12 +120,14 @@ test('a wrong code is explained, the right one signs in', async ({ page, context
   await page.goto('/account')
   await page.getByLabel('Email').fill('guest@example.test')
   await page.getByRole('button', { name: 'Send code' }).click()
-  await page.getByLabel(/Code sent to/).fill('000000')
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  const code = page.getByLabel(/Code sent to/)
+  await expect(page.locator('[data-box]')).toHaveCount(6)
+  await code.pressSequentially('000000')
   await expect(page.getByRole('alert')).toHaveText('That code is wrong or has expired.')
 
-  await page.getByLabel(/Code sent to/).fill('123456')
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  // Cleared for another go, and a pasted code may have a space in it.
+  await expect(code).toHaveValue('')
+  await code.fill('123 456')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Signed in')
   // An outsider gets no way in to editing.
   await page.goto('/bands/funky-monkey/gig/first')
@@ -138,7 +141,11 @@ test('an invited member picks their name, sees lyrics, and loses them on signing
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Join Funky Monkey')
   await signIn(page)
   await page.getByRole('button', { name: 'Seço' }).click()
+  await expect(page.getByRole('button', { name: 'Join as Seço' })).toBeDisabled()
+  await page.getByLabel('Your full name').fill('Seço Example')
+  await page.getByRole('button', { name: 'Join as Seço' }).click()
   await expect(page).toHaveURL(/\/bands\/funky-monkey$/)
+  await expect(page.getByText('Seço Example')).toBeVisible()
 
   await page.goto('/bands/funky-monkey/gig/first')
   await page.getByRole('tab', { name: 'Lyrics' }).click()
@@ -147,7 +154,7 @@ test('an invited member picks their name, sees lyrics, and loses them on signing
   await page.goto('/account')
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in')
-  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('Secret words')
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(/Secret words|Seço Example/)
 })
 
 test('a band member edits a song', async ({ page, context }) => {

@@ -11,7 +11,7 @@ import { NotFound } from './NotFound'
 
 export function BandScreen() {
   const { bandSlug } = useParams()
-  const { band, concerts, roleById, setlistItems } = useContent()
+  const { band, concerts, fullName, roleById, setlistItems } = useContent()
   const { membership } = useAccount()
   const [peopleOpen, setPeopleOpen] = useState(false)
   if (bandSlug !== band.slug) return <NotFound />
@@ -106,7 +106,7 @@ export function BandScreen() {
                 <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
                   {members.map((m) => (
                     <li key={m.id} className="sc-tight text-[15px] font-medium">
-                      {m.name}
+                      {fullName(m.id)}
                     </li>
                   ))}
                 </ul>

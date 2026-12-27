@@ -1,7 +1,7 @@
 import { engine } from '@/features/audio/engine'
 import { supabase } from '@/lib/backend'
 import { BAND_SLUG, setDataset } from '.'
-import { datasetFromRows, TABLES, type Row, type Rows } from './from-database'
+import { datasetFromRows, PRIVATE, TABLES, type Row, type Rows } from './from-database'
 
 const EVERY_MS = 60_000
 
@@ -22,8 +22,7 @@ async function load(): Promise<void> {
   const rows = { bands } as Partial<Rows>
   await Promise.all(
     TABLES.filter((table) => table !== 'bands').map(async (table) => {
-      // Signed-out visitors have no access to lyrics at all, so asking is an error.
-      if (table === 'song_lyrics' && !session.session) {
+      if (PRIVATE.includes(table) && !session.session) {
         rows[table] = []
         return
       }

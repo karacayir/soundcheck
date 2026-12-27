@@ -184,9 +184,23 @@ begin
   assert public.peek_invite('wrong') is null, 'a wrong token must show nothing';
   set local role authenticated;
   perform set_config('request.jwt.claims', json_build_object('sub', stranger, 'role', 'authenticated')::text, true);
-  perform public.accept_invite(token);
+  perform public.accept_invite(token, full_name => ' Pat Example ');
   select count(*) into n from public.band_users where user_id = stranger and member_id = person and access = 'editor';
   assert n = 1, 'accepting should link the account to the name';
+  select count(*) into n from public.member_profiles where member_id = person and full_name = 'Pat Example';
+  assert n = 1, 'accepting should keep the full name';
+  insert into public.member_profiles (member_id, band_id, full_name) values (person, a, 'Pat New')
+    on conflict (member_id) do update set member_id = excluded.member_id, band_id = excluded.band_id, full_name = excluded.full_name;
+  begin
+    insert into public.member_profiles (member_id, band_id, full_name) values (other, a, 'Not me');
+    assert false, 'members must not name somebody else';
+  exception when insufficient_privilege then null; end;
+  set local role anon;
+  begin
+    perform 1 from public.member_profiles;
+    assert false, 'signed-out visitor must not see full names';
+  exception when insufficient_privilege then null; end;
+  set local role authenticated;
   begin
     perform public.accept_invite(token);
     assert false, 'an invite must not work twice';

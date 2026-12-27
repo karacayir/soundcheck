@@ -7,7 +7,7 @@
  */
 import { isDeepStrictEqual } from 'node:util'
 import { loadContent } from '../build/load-content.ts'
-import { datasetFromRows, TABLES, type Row, type Rows } from '../src/content/from-database.ts'
+import { datasetFromRows, PRIVATE, TABLES, type Row, type Rows } from '../src/content/from-database.ts'
 import { ChartDocSchema } from '../src/features/music/chart-schema.ts'
 
 const url = process.env.SUPABASE_URL
@@ -31,8 +31,7 @@ const rows = Object.fromEntries(
   await Promise.all(
     TABLES.map(async (table) => {
       if (table === 'bands') return [table, [band]]
-      // Private: a signed-out visitor is refused, which the access tests cover.
-      if (table === 'song_lyrics') return [table, []]
+      if (PRIVATE.includes(table)) return [table, []]
       return [table, await get(table, `band_id=eq.${band.id}`)]
     }),
   ),

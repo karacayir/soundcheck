@@ -17,7 +17,7 @@ interface Pending {
 
 /** Owner only: who has taken their name on the roster, and invites for the rest. */
 export function PeopleSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { band, remote } = useContent()
+  const { band, fullName, remote } = useContent()
   const [seats, setSeats] = useState<Seat[]>([])
   const [pending, setPending] = useState<Pending[]>([])
   const [link, setLink] = useState<{ who: string; url: string } | null>(null)
@@ -96,7 +96,7 @@ export function PeopleSheet({ open, onClose }: { open: boolean; onClose: () => v
           return (
             <li key={member.id} className="rounded-md bg-sunk px-3.5 py-3">
               <div className="flex min-h-8 items-center gap-2">
-                <span className="sc-tight min-w-0 flex-1 truncate text-[16px] font-medium">{member.name}</span>
+                <span className="sc-tight min-w-0 flex-1 truncate text-[16px] font-medium">{fullName(member.id)}</span>
                 {seat ? (
                   <>
                     <Chip tone="accent">{seat.access === 'owner' ? 'owner' : 'joined'}</Chip>

@@ -1,4 +1,4 @@
-import { BAND_SLUG, forgetLyrics, getContent } from '@/content'
+import { BAND_SLUG, forgetPrivate, getContent } from '@/content'
 import { refreshContent } from '@/content/sync'
 import { prefsStore, setPrefs } from '@/features/session/prefs'
 import { supabase } from '@/lib/backend'
@@ -82,5 +82,13 @@ export async function signOut(): Promise<void> {
   // 'local': works without a connection, and leaves their other devices alone.
   await (await supabase()).auth.signOut({ scope: 'local' })
   store.set({ status: 'out' })
-  forgetLyrics()
+  forgetPrivate()
+}
+
+export async function saveFullName(memberId: string, bandId: string, name: string): Promise<void> {
+  const { error } = await (await supabase())
+    .from('member_profiles')
+    .upsert({ member_id: memberId, band_id: bandId, full_name: name.trim() })
+  if (error) throw error
+  await refreshContent()
 }

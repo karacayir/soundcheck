@@ -10,12 +10,17 @@ export const TABLES = [
   'member_roles',
   'songs',
   'song_lyrics',
+  'member_profiles',
   'events',
   'setlist_items',
   'setlist_lineup',
 ] as const
 
 type Table = (typeof TABLES)[number]
+
+/** For the band only. A signed-out visitor is refused, so do not ask. */
+export const PRIVATE: readonly Table[] = ['song_lyrics', 'member_profiles']
+
 // Rows arrive as untyped JSON; the read-back check compares every field.
 export type Row = Record<string, any>
 export type Rows = Record<Table, Row[]>
@@ -128,6 +133,12 @@ export function datasetFromRows(rows: Rows, bandSlug: string): Dataset | null {
       }),
     ),
     todos: [],
+    fullNames: Object.fromEntries(
+      mine('member_profiles').flatMap((p) => {
+        const slug = memberSlug.get(p.member_id)
+        return slug ? [[slug, p.full_name as string]] : []
+      }),
+    ),
     remote: { bandId: band.id, members: ids(members), events: ids(events), songs: ids(songs) },
   }
 }
