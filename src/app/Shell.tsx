@@ -1,13 +1,19 @@
-import { ChevronLeft, Moon, Sun } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { ChevronLeft } from 'lucide-react'
+import { useSyncExternalStore, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { Aura } from '@/design/dust/Aura'
 import { cx } from '@/design/primitives'
-import { effectiveTheme, setPrefs, usePrefs } from '@/features/session/prefs'
+
+function onScroll(listener: () => void): () => void {
+  window.addEventListener('scroll', listener, { passive: true })
+  return () => window.removeEventListener('scroll', listener)
+}
 
 /**
- * Top bar: a back affordance on the left, a title that appears as you scroll
- * past the page heading, and the theme switch. Floats on a blurred wash of the
- * page rather than sitting in a ruled band.
+ * Top bar: a back affordance on the left, and on the right a title that appears
+ * as you scroll past the page heading. Content fades out underneath it
+ * instead of sliding behind an edge; at rest there is no bar at all, so the
+ * dust runs clean off the top of the screen.
  */
 export function TopBar({
   back,
@@ -18,16 +24,24 @@ export function TopBar({
   backLabel?: string
   title?: string
 }) {
-  const { theme } = usePrefs()
-  const showing = effectiveTheme(theme)
+  const scrolled = useSyncExternalStore(onScroll, () => window.scrollY > 24)
 
   return (
-    <div className="sticky top-0 z-30 bg-bg/80 backdrop-blur-xl">
-      <div className="mx-auto flex h-14 max-w-[900px] items-center gap-2 px-5">
+    <div className="pointer-events-none sticky top-0 z-30">
+      {/* Reaches below the bar, so the fade has room to finish. */}
+      <div
+        aria-hidden
+        className={cx(
+          'absolute inset-x-0 top-0 h-20 bg-linear-to-b from-bg from-60% to-transparent',
+          'transition-opacity duration-300',
+          !scrolled && 'opacity-0',
+        )}
+      />
+      <div className="pointer-events-auto relative mx-auto flex h-14 max-w-[900px] items-center gap-2 px-5">
         {back ? (
           <Link
             to={back}
-            className="group -ml-2 flex items-center gap-1 rounded-full py-1.5 pr-3 pl-2 text-[14px] font-semibold text-ink-2 transition-colors hover:bg-sunk hover:text-ink"
+            className="group -ml-2 flex items-center gap-1 rounded-full bg-bg/75 py-1.5 pr-3 pl-2 font-mono text-[13px] font-medium tracking-[-0.02em] text-ink-2 transition-colors hover:bg-sunk hover:text-ink"
           >
             <ChevronLeft
               size={16}
@@ -37,45 +51,42 @@ export function TopBar({
             {backLabel ?? 'Back'}
           </Link>
         ) : (
-          <Link to="/" className="-ml-1 flex items-center gap-2 rounded-full px-2 py-1.5">
+          <Link to="/" className="-ml-1 flex items-center gap-2.5 rounded-full px-2 py-1.5">
             <Logo />
-            <span className="sc-tight font-display text-[15px] font-bold">Soundcheck</span>
+            <span className="sc-tight text-[16px] font-medium">Soundcheck</span>
           </Link>
         )}
 
         {title && (
-          <span className="sc-tight mx-auto hidden truncate text-[14px] font-semibold text-ink-2 sm:block">
+          <span
+            className={cx(
+              'sc-label ml-auto hidden truncate transition-opacity duration-300 sm:block',
+              !scrolled && 'opacity-0',
+            )}
+          >
             {title}
           </span>
         )}
-
-        <button
-          type="button"
-          aria-label={showing === 'dark' ? 'Switch to light' : 'Switch to dark'}
-          onClick={() => setPrefs({ theme: showing === 'dark' ? 'light' : 'dark' })}
-          className="ml-auto flex size-9 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-sunk hover:text-ink"
-        >
-          {showing === 'dark' ? <Sun size={16} strokeWidth={2} /> : <Moon size={16} strokeWidth={2} />}
-        </button>
       </div>
     </div>
   )
 }
 
+/** Four level meters, one per ink. Same drawing as the favicon. */
 export function Logo({ className }: { className?: string }) {
   return (
     <span
       className={cx(
-        'flex size-7 items-center justify-center rounded-lg bg-accent text-on-accent',
+        'flex size-7 items-center justify-center rounded-xs bg-night',
         className,
       )}
       aria-hidden
     >
       <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-        <rect x="1" y="5" width="2" height="4" rx="1" fill="currentColor" />
-        <rect x="4.5" y="2" width="2" height="10" rx="1" fill="currentColor" />
-        <rect x="8" y="0" width="2" height="14" rx="1" fill="currentColor" />
-        <rect x="11.5" y="4" width="2" height="6" rx="1" fill="currentColor" />
+        <rect x="1" y="5" width="2" height="4" rx="1" className="fill-paper" />
+        <rect x="4.5" y="2" width="2" height="10" rx="1" className="fill-orange" />
+        <rect x="8" y="0" width="2" height="14" rx="1" className="fill-red" />
+        <rect x="11.5" y="4" width="2" height="6" rx="1" className="fill-blue" />
       </svg>
     </span>
   )
@@ -83,6 +94,22 @@ export function Logo({ className }: { className?: string }) {
 
 export function Page({ children, className }: { children: ReactNode; className?: string }) {
   return <main className={cx('mx-auto max-w-[900px] px-5 pb-24', className)}>{children}</main>
+}
+
+/**
+ * The cloud a page opens under. It hangs off the top right corner, clear of
+ * the title, and thins out to nothing before the content starts.
+ */
+export function PageAura({ heat, spread }: { heat?: number; spread?: number }) {
+  return (
+    <Aura
+      heat={heat}
+      spread={spread}
+      blob={[0.8, 0.08, 0.85, 0.5]}
+      wideBlob={[0.8, 0.1, 0.55, 0.85]}
+      className="absolute inset-x-0 top-0 -z-[1] h-[300px] w-full sm:h-[420px]"
+    />
+  )
 }
 
 /** Big page heading with an optional kicker above and lead paragraph below. */
@@ -98,14 +125,14 @@ export function PageHead({
   children?: ReactNode
 }) {
   return (
-    <header className="pt-6 pb-7">
+    <header className="pt-24 pb-7 sm:pt-32">
       {kicker && (
-        <div className="mb-2.5 flex flex-wrap items-center gap-2 text-[13px] font-semibold text-ink-3">
+        <div className="mb-2.5 flex flex-wrap items-center gap-2 font-mono text-[13px] font-medium tracking-[-0.02em] text-ink-3">
           {kicker}
         </div>
       )}
-      <h1 className="sc-display m-0 text-[clamp(30px,5.6vw,44px)]">{title}</h1>
-      {lead && <p className="mt-3 max-w-[52ch] text-[16.5px] leading-relaxed text-ink-2">{lead}</p>}
+      <h1 className="sc-display m-0 text-[clamp(42px,8.5vw,76px)]">{title}</h1>
+      {lead && <p className="mt-4 max-w-[52ch] text-[16.5px] leading-relaxed text-ink-2">{lead}</p>}
       {children && <div className="mt-5">{children}</div>}
     </header>
   )

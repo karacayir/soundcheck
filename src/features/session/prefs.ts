@@ -4,8 +4,6 @@ import { createStore, safeStorage, useStore } from '@/lib/store'
 const KEY = 'soundcheck:prefs:v1'
 
 export type ViewMode = 'singer' | 'musician'
-/** 'system' follows the OS; the other two pin it. */
-export type Theme = 'system' | 'dark' | 'light'
 
 export interface SongPrefs {
   /** Semitones away from the written key. */
@@ -17,7 +15,6 @@ export interface SongPrefs {
 export interface Prefs {
   /** Who is holding this device. Drives highlighting and the default view. */
   memberId: string | null
-  theme: Theme
   /** Explicit view choice; null means "decide from my instrument". */
   view: ViewMode | null
   /** Lyric font size in px. */
@@ -29,7 +26,6 @@ export interface Prefs {
 
 const DEFAULTS: Prefs = {
   memberId: null,
-  theme: 'system',
   view: null,
   lyricSize: 30,
   keepAwake: true,
@@ -53,30 +49,9 @@ function load(): Prefs {
   }
 }
 
-/**
- * Only stamp `data-theme` when the user has actually chosen one. Leaving the
- * attribute off is what lets the stylesheet fall through to
- * `prefers-color-scheme`, which is the default we want.
- */
-function applyTheme(theme: Theme): void {
-  if (typeof document === 'undefined') return
-  if (theme === 'system') delete document.documentElement.dataset['theme']
-  else document.documentElement.dataset['theme'] = theme
-}
-
 export const prefsStore = createStore<Prefs>(load(), (value) => {
   safeStorage.write(KEY, JSON.stringify(value))
-  applyTheme(value.theme)
 })
-
-applyTheme(prefsStore.get().theme)
-
-/** What the user is actually looking at right now. */
-export function effectiveTheme(theme: Theme): 'light' | 'dark' {
-  if (theme !== 'system') return theme
-  if (typeof window === 'undefined' || !window.matchMedia) return 'light'
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-}
 
 export function usePrefs(): Prefs {
   return useStore(prefsStore)

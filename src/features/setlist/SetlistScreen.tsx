@@ -1,13 +1,16 @@
-import { ArrowRight, CornerDownRight, Printer } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { CornerDownRight, Printer } from 'lucide-react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { band, getConcert, memberName, roleById, rolesInSong, setlistItems } from '@/content'
 import type { SetlistItem } from '@/content/types'
-import { Dot, Page, PageHead, TopBar } from '@/app/Shell'
+import { Dot, Page, PageAura, PageHead, TopBar } from '@/app/Shell'
+import { River } from '@/design/dust/River'
+import { tempoHeat, type Stretch } from '@/design/dust/heat'
 import { Chip, Empty, IconButton, Num, SectionHead, Stats, cx } from '@/design/primitives'
 import { estimateSeconds } from '@/features/music/chart'
 import { IdentityButton, IdentitySheet } from '@/features/session/IdentityPicker'
 import { usePrefs } from '@/features/session/prefs'
+import { setHeat } from './ShowRiver'
 import { NotFound } from '@/routes/NotFound'
 
 export function SetlistScreen() {
@@ -37,6 +40,8 @@ export function SetlistScreen() {
     return { seconds, known, unknown }
   }, [items])
 
+  const river = useRowStretches(items, prefs.memberId)
+
   if (!concert || bandSlug !== band.slug) return <NotFound />
 
   const songCount = items.filter((i) => i.kind === 'song').length
@@ -48,6 +53,7 @@ export function SetlistScreen() {
   return (
     <>
       <TopBar back={`/bands/${band.slug}`} backLabel={band.name} title={concert.title} />
+      <PageAura heat={setHeat(items)} />
 
       <Page>
         <PageHead
@@ -66,8 +72,8 @@ export function SetlistScreen() {
             <IdentityButton onClick={() => setIdentityOpen(true)} />
             {prefs.memberId && (
               <span className="text-[14.5px] text-ink-2">
-                You&rsquo;re on <span className="font-bold text-accent">{myCount}</span> of{' '}
-                <span className="font-bold text-ink">{songCount}</span>
+                You&rsquo;re on <Num className="font-semibold text-accent">{myCount}</Num> of{' '}
+                <Num className="font-semibold text-ink">{songCount}</Num>
               </span>
             )}
             <Link to={`${base}/print`} className="ml-auto">
@@ -92,26 +98,35 @@ export function SetlistScreen() {
         </PageHead>
 
         <SectionHead title="Running order">
-          Top to bottom is the order you play. Tap a song for words, chords, key and tempo.
+          Tap a song for words, chords, key and tempo. The dust alongside runs blue where the set is
+          slow and orange where it is fast.
         </SectionHead>
 
         {items.length === 0 ? (
           <Empty>Nothing on this setlist yet.</Empty>
         ) : (
-          <div className="sc-card divide-y divide-line overflow-hidden">
-            {items.map((item, index) =>
-              item.kind === 'break' ? (
-                <BreakRow key={`break-${item.position}`} title={item.title} minutes={item.minutes} />
+          <div ref={river.ref} className="relative -mx-5 sm:mx-0">
+            <River
+              vertical
+              middle={{ phone: 0, wide: 0.45 }}
+              stretches={river.stretches}
+              length={river.length}
+              className="absolute top-0 left-0 h-full w-[92px] sm:-left-[190px] sm:w-[200px]"
+            />
+            {items.map((item, index) => (
+              <div key={item.kind === 'break' ? `break-${item.position}` : item.song} data-row>
+                {item.kind === 'break' ? (
+                <BreakRow title={item.title} minutes={item.minutes} />
               ) : (
                 <SongRow
-                  key={item.song}
                   item={item}
                   base={base}
                   memberId={prefs.memberId}
                   segueFromPrevious={isSegue(items[index - 1])}
                 />
-              ),
-            )}
+              )}
+              </div>
+            ))}
           </div>
         )}
       </Page>
@@ -152,17 +167,16 @@ function SongRow({
     <Link
       to={`${base}/${song.id}`}
       className={cx(
-        'group relative flex items-center gap-3.5 px-4 py-3.5 transition-colors duration-150',
-        'hover:bg-sunk',
+        'group sc-rule relative flex items-center gap-3 py-4 pr-5 pl-[68px] transition-opacity duration-300',
+        'bg-bottom sm:pl-5',
         sittingOut && 'opacity-45 hover:opacity-100',
       )}
     >
-      {iPlay && <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-accent" />}
       {segueFromPrevious && (
         <span
           aria-hidden
           title="Runs straight on from the previous song"
-          className="absolute top-0 left-9 text-ink-3"
+          className="absolute -top-1.5 left-[78px] text-ink-3 sm:left-[30px]"
         >
           <CornerDownRight size={11} strokeWidth={2.25} />
         </span>
@@ -170,17 +184,17 @@ function SongRow({
 
       <Num
         className={cx(
-          'w-6 shrink-0 text-right text-[13px] font-semibold',
+          'w-6 shrink-0 text-right text-[13px] font-medium',
           iPlay ? 'text-accent' : 'text-ink-3',
         )}
       >
-        {item.number}
+        {String(item.number).padStart(2, '0')}
       </Num>
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <h3 className="m-0 text-[16px] font-semibold">{song.title}</h3>
-          {item.segue && <Chip tone="warm">segue</Chip>}
+          <h3 className="m-0 text-[19px] leading-snug transition-transform duration-300 ease-[var(--ease-smooth)] group-hover:translate-x-1">{song.title}</h3>
+          {item.segue && <Chip tone="signal">segue</Chip>}
           {myRoles.length > 0 && (
             <Chip tone="accent">
               {myRoles.map((r) => roleById.get(r)?.label ?? r).join(' + ')}
@@ -195,26 +209,59 @@ function SongRow({
       </div>
 
       <div className="flex shrink-0 items-baseline gap-2">
-        <Num className="text-[14.5px] font-bold">{song.key ?? '—'}</Num>
+        <Num className="text-[14.5px] font-semibold">{song.key ?? '—'}</Num>
         <Num className="w-7 text-right text-[12.5px] text-ink-3">{song.tempo ?? ''}</Num>
       </div>
 
-      <ArrowRight
-        size={15}
-        strokeWidth={2}
-        className="shrink-0 text-ink-3/60 transition-transform duration-200 ease-[var(--ease-smooth)] group-hover:translate-x-0.5"
-      />
     </Link>
   )
 }
 
+/** The dust clears for the length of the break; the row just names the gap. */
 function BreakRow({ title, minutes }: { title: string; minutes?: number }) {
   return (
-    <div className="flex items-center justify-center gap-2 bg-sunk px-4 py-3">
-      <span className="text-[12.5px] font-bold text-ink-2">{title}</span>
-      {minutes && <span className="text-[12.5px] text-ink-3">{minutes} min</span>}
+    <div className="flex items-baseline gap-3 py-9 pl-[76px] font-mono text-[13px] font-medium text-ink-2 sm:pl-5">
+      <span>{title}</span>
+      {minutes && <span className="text-ink-3">{minutes} min</span>}
     </div>
   )
+}
+
+/** Where each row actually landed, since long titles wrap and rows differ. */
+function useRowStretches(items: SetlistItem[], memberId: string | null) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [river, setRiver] = useState<{ stretches: Stretch[]; length: number }>({
+    stretches: [],
+    length: 1,
+  })
+
+  useLayoutEffect(() => {
+    const list = ref.current
+    if (!list) return
+    const measure = () => {
+      const rows = [...list.querySelectorAll<HTMLElement>(':scope > [data-row]')]
+      setRiver({
+        length: list.offsetHeight,
+        stretches: rows.map((row, i) => {
+          const item = items[i]!
+          const song = item.kind === 'song' ? item.song_ : null
+          const sittingOut = memberId !== null && rolesInSong(item, memberId).length === 0
+          return {
+            from: row.offsetTop,
+            to: row.offsetTop + row.offsetHeight,
+            heat: song ? tempoHeat(song.tempo) : null,
+            presence: sittingOut ? 0.3 : 1,
+          }
+        }),
+      })
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(list)
+    return () => observer.disconnect()
+  }, [items, memberId])
+
+  return { ref, ...river }
 }
 
 function formatDuration(seconds: number): string {

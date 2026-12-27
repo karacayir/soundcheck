@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { contentPlugin } from './build/content-plugin.ts'
+import { PALETTE } from './src/design/palette.ts'
 
 const pkg = createRequire(import.meta.url)('./package.json') as { version: string }
 
@@ -22,8 +23,8 @@ export default defineConfig({
         name: 'Soundcheck',
         short_name: 'Soundcheck',
         description: 'The stage companion for bands — setlist, lyrics, charts, key and tempo.',
-        theme_color: '#000000',
-        background_color: '#000000',
+        theme_color: PALETTE.night,
+        background_color: PALETTE.night,
         display: 'standalone',
         orientation: 'any',
         start_url: '/',

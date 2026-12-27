@@ -18,15 +18,15 @@ export function IdentityButton({ onClick }: { onClick: () => void }) {
       type="button"
       onClick={onClick}
       className={cx(
-        'group flex items-center gap-2 rounded-full py-2 pr-3 pl-3.5 transition-all',
+        'group flex items-center h-10 gap-2 rounded-full pr-3 pl-3.5 transition-all',
         'duration-200 ease-[var(--ease-smooth)] active:scale-[0.97]',
         member
-          ? 'bg-card shadow-[var(--sc-sh-sm)] hover:bg-sunk'
+          ? 'bg-sunk hover:bg-ink hover:text-bg'
           : 'bg-accent text-on-accent hover:bg-accent-hover',
       )}
     >
       <UserRound size={14} strokeWidth={2.25} className={member ? 'text-ink-3' : ''} />
-      <span className="sc-tight text-[14.5px] font-semibold">
+      <span className="sc-tight text-[14.5px] font-medium">
         {member ? member.name : 'Who are you?'}
       </span>
       <ChevronDown size={13} strokeWidth={2.25} className={member ? 'text-ink-3' : 'opacity-70'} />
@@ -58,16 +58,16 @@ export function IdentitySheet({ open, onClose }: { open: boolean; onClose: () =>
                 onClose()
               }}
               className={cx(
-                'flex flex-col items-start gap-0.5 rounded-xl px-3.5 py-3 text-left transition-all',
+                'flex flex-col items-start gap-0.5 rounded-md px-3.5 py-3 text-left transition-all',
                 'duration-200 ease-[var(--ease-smooth)] active:scale-[0.98]',
-                selected ? 'bg-accent text-on-accent' : 'bg-sunk hover:bg-card hover:shadow-[var(--sc-sh-sm)]',
+                selected ? 'bg-accent text-on-accent' : 'bg-sunk hover:bg-accent-soft',
               )}
             >
               <span className="flex w-full items-center justify-between gap-2">
-                <span className="sc-tight truncate text-[15px] font-bold">{member.name}</span>
+                <span className="sc-tight truncate text-[16px] font-medium">{member.name}</span>
                 {selected && <Check size={14} strokeWidth={2.75} className="shrink-0" />}
               </span>
-              <span className={cx('text-[12.5px]', selected ? 'opacity-75' : 'text-ink-3')}>
+              <span className={cx('font-mono text-[11.5px]', !selected && 'text-ink-3')}>
                 {member.roles.map((r) => roleById.get(r)?.label ?? r).join(' · ')}
               </span>
             </button>
@@ -89,19 +89,6 @@ export function IdentitySheet({ open, onClose }: { open: boolean; onClose: () =>
         <p className="m-0 text-[13.5px] text-ink-3">
           Auto follows your instrument — singers get lyrics, everyone else gets the chords.
         </p>
-      </div>
-
-      <div className="mt-6 flex flex-col gap-2.5">
-        <Label>Appearance</Label>
-        <Segmented
-          value={prefs.theme}
-          onChange={(theme) => setPrefs({ theme })}
-          options={[
-            { value: 'system', label: 'System' },
-            { value: 'light', label: 'Light' },
-            { value: 'dark', label: 'Dark' },
-          ]}
-        />
       </div>
 
       <div className="mt-6 flex flex-col gap-2.5">

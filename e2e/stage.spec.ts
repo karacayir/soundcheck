@@ -45,3 +45,40 @@ test('the click advances through the bar', async ({ page }) => {
   await page.getByRole('button', { name: 'Stop' }).click()
   await expect(page.getByText(/bar \d+\/\d+/)).toBeHidden()
 })
+
+test('the dust comes to rest, so a phone on a stand is not running its GPU', async ({ page }) => {
+  await page.addInitScript(() => {
+    const counted = window as unknown as { draws: number }
+    counted.draws = 0
+    const draw = WebGLRenderingContext.prototype.drawArrays
+    WebGLRenderingContext.prototype.drawArrays = function (...args) {
+      counted.draws += 1
+      draw.apply(this, args)
+    }
+  })
+  const draws = () => page.evaluate(() => (window as unknown as { draws: number }).draws)
+
+  await page.clock.install()
+  await page.goto('/bands/funky-monkey/february')
+  await expect(page.getByText('SHORT BREAK')).toBeAttached()
+  await page.clock.runFor(500)
+  const moving = await draws()
+  expect(moving).toBeGreaterThan(0)
+
+  await page.clock.fastForward(5000)
+  await page.clock.runFor(6000)
+  const settled = await draws()
+  await page.clock.runFor(2000)
+  expect(await draws()).toBe(settled)
+})
+
+test('stays dark on a phone set to light, even one that once picked the light theme', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.addInitScript(() =>
+    localStorage.setItem('soundcheck:prefs:v1', JSON.stringify({ theme: 'light', lyricSize: 36 })),
+  )
+  await page.goto('/bands/funky-monkey/february')
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(7, 8, 15)')
+})

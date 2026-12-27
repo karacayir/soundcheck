@@ -92,7 +92,7 @@ function TransitionCard({
   const Icon = icon === 'in' ? ArrowDownLeft : ArrowUpRight
   return (
     <div className="sc-card p-4">
-      <div className="mb-1.5 flex items-center gap-1.5 text-[12.5px] font-semibold text-ink-3">
+      <div className="mb-1.5 flex items-center sc-label gap-1.5">
         <Icon size={13} strokeWidth={2.25} /> {direction}
       </div>
       <p className="m-0 text-[15px] leading-snug">{text}</p>
@@ -121,7 +121,7 @@ function Lineup({
       >
         {rows.map(({ role, people }) => (
           <div key={role.id} className="sc-card p-4">
-            <div className="mb-2 text-[12.5px] font-bold text-accent">
+            <div className="sc-label mb-2 !text-accent">
               {roleById.get(role.id)?.label ?? role.id}
             </div>
             <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
@@ -130,7 +130,7 @@ function Lineup({
                   key={id}
                   className={cx(
                     'sc-tight flex items-center gap-2 text-[15px]',
-                    id === memberId ? 'font-bold text-accent' : 'font-medium',
+                    id === memberId ? 'font-semibold text-accent' : 'font-medium',
                   )}
                 >
                   {memberName(id)}

@@ -11,7 +11,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { band, getConcert, rolesInSong, setlistItems } from '@/content'
 import type { SetlistItem } from '@/content/types'
-import { Dot, Page, TopBar } from '@/app/Shell'
+import { Dot, Page, PageAura, TopBar } from '@/app/Shell'
+import { BeatGlow } from '@/design/dust/BeatGlow'
+import { tempoHeat } from '@/design/dust/heat'
 import { Chip, IconButton, Num, Segmented, Stepper, cx } from '@/design/primitives'
 import {
   BarCounter,
@@ -124,11 +126,12 @@ function SongScreenBody({
   return (
     <>
       {!stage && <TopBar back={base} backLabel={concertTitle} title={song.title} />}
+      {!stage && <PageAura heat={tempoHeat(songPrefs.tempo ?? song.tempo)} spread={0.35} />}
 
-      <Page className={cx('pb-36', stage && 'pt-6')}>
-        <header className={cx(stage ? 'pb-8' : 'pt-4 pb-6')}>
+      <Page className={cx('pb-52', stage && 'pt-6')}>
+        <header className={cx(stage ? 'pb-8' : 'pt-20 pb-6 sm:pt-24')}>
           {!stage && (
-            <div className="mb-2.5 flex flex-wrap items-center gap-2 text-[13px] font-semibold text-ink-3">
+            <div className="mb-2.5 flex flex-wrap items-center gap-2 font-mono text-[13px] font-medium tracking-[-0.02em] text-ink-3">
               <Num>
                 {item.number} of {total}
               </Num>
@@ -148,7 +151,7 @@ function SongScreenBody({
           )}
 
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="sc-display m-0 text-[clamp(28px,5.4vw,44px)]">{song.title}</h1>
+            <h1 className="sc-display m-0 text-[clamp(38px,7.6vw,68px)]">{song.title}</h1>
             {myRoles.length > 0 && (
               <Chip tone="accent">
                 You:{' '}
@@ -163,7 +166,7 @@ function SongScreenBody({
             <>
               <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-4">
                 <div>
-                  <div className="mb-1.5 text-[12.5px] font-medium text-ink-3">Key</div>
+                  <div className="sc-label mb-1.5">Key</div>
                   <Stepper
                     decreaseLabel="Down a semitone"
                     increaseLabel="Up a semitone"
@@ -178,7 +181,7 @@ function SongScreenBody({
                 </div>
 
                 <div>
-                  <div className="mb-1.5 text-[12.5px] font-medium text-ink-3">Tempo</div>
+                  <div className="sc-label mb-1.5">Tempo</div>
                   <TempoControl
                     songId={song.id}
                     written={song.tempo ?? null}
@@ -188,8 +191,8 @@ function SongScreenBody({
                 </div>
 
                 <div>
-                  <div className="mb-1.5 text-[12.5px] font-medium text-ink-3">Time</div>
-                  <div className="sc-num flex h-10 items-center text-[16px] font-bold">
+                  <div className="sc-label mb-1.5">Time</div>
+                  <div className="sc-num flex h-10 items-center text-[16px] font-semibold">
                     {song.meter}
                   </div>
                 </div>
@@ -197,7 +200,7 @@ function SongScreenBody({
               </div>
 
               {transposed && (
-                <p className="sc-num mt-3 text-[13px] font-semibold text-accent">
+                <p className="sc-num mt-3 text-[13px] font-medium text-accent">
                   {song.key} → {transposedKey} ({offsetLabel(songPrefs.keyOffset)})
                 </p>
               )}
@@ -228,11 +231,17 @@ function SongScreenBody({
         )}
       </Page>
 
-      <nav className="safe-b fixed inset-x-0 bottom-0 z-40">
-        <div className="mx-auto max-w-[900px] px-4 pb-3">
+      <nav className="safe-b pointer-events-none fixed inset-x-0 bottom-0 z-40">
+        {/* The page fades out before it reaches the controls. */}
+        <div
+          aria-hidden
+          className="absolute inset-x-0 bottom-0 h-52 bg-linear-to-t from-bg from-40% to-transparent"
+        />
+        <BeatGlow tempo={tempo} beatsPerBar={bpb} totalBars={bars} />
+        <div className="pointer-events-auto relative mx-auto max-w-[900px] px-4 pb-3">
           {next && item.segue && (
             <div className="mb-2 flex justify-center">
-              <span className="flex items-center gap-1.5 rounded-full bg-sunk px-3 py-1 text-[12px] font-semibold text-ink-2">
+              <span className="flex items-center gap-1.5 rounded-full bg-ink px-3 py-1 font-mono text-[12px] font-medium text-bg">
                 <CornerDownRight size={11} strokeWidth={2.25} />
                 straight into {next.song_.title}
               </span>
@@ -311,7 +320,7 @@ function TempoControl({
           type="button"
           onClick={tap}
           aria-label="Tap tempo"
-          className="pr-4 pl-2.5 text-[12.5px] font-semibold text-ink-3 transition-colors hover:text-ink"
+          className="pr-3.5 pl-2.5 font-mono text-[12.5px] font-medium text-ink-3 transition-colors hover:text-ink"
         >
           {taps > 0 && taps < 4 ? `tap ${taps}` : 'tap'}
         </button>
@@ -339,7 +348,7 @@ function AudioWarning() {
     <button
       type="button"
       onClick={() => void engine.unlock()}
-      className="sc-sh-lg fixed inset-x-5 bottom-28 z-50 mx-auto max-w-md rounded-full bg-accent px-5 py-3 text-[14px] font-semibold text-on-accent"
+      className="sc-sh-lg fixed inset-x-5 bottom-28 z-50 mx-auto max-w-md rounded-full bg-accent px-5 py-3 text-[14px] font-medium text-on-accent"
     >
       Sound was paused by your phone — tap to resume.
     </button>

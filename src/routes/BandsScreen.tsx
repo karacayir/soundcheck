@@ -1,8 +1,9 @@
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { band, concerts, songs } from '@/content'
-import { Logo, Page, PageHead, TopBar } from '@/app/Shell'
+import { Page, PageAura, PageHead, TopBar } from '@/app/Shell'
 import { Chip } from '@/design/primitives'
+import { ShowRiver } from '@/features/setlist/ShowRiver'
 
 export function BandsScreen() {
   const bands = [band]
@@ -11,6 +12,7 @@ export function BandsScreen() {
   return (
     <>
       <TopBar back="/" backLabel="Home" title="Bands" />
+      <PageAura />
 
       <Page>
         <PageHead title="Bands" lead="Every band with a setlist here. Pick one to see its shows." />
@@ -20,12 +22,14 @@ export function BandsScreen() {
             <Link
               key={b.slug}
               to={`/bands/${b.slug}`}
-              className="sc-card sc-card-hover group flex items-center gap-4 p-5"
+              className="sc-card sc-card-hover group relative flex items-center gap-4 overflow-hidden p-6 pb-28"
             >
-              <Logo className="!size-12 !rounded-xl" />
-              <div className="min-w-0 flex-1">
+              {concerts[0] && (
+                <ShowRiver concert={concerts[0]} className="absolute inset-x-0 bottom-2 h-28 w-full" />
+              )}
+              <div className="relative min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <h2 className="m-0 text-[19px] font-bold">{b.name}</h2>
+                  <h2 className="m-0 text-[26px] leading-tight">{b.name}</h2>
                   <Chip tone="accent">
                     {concerts.length} concert{concerts.length === 1 ? '' : 's'}
                   </Chip>
