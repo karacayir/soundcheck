@@ -92,19 +92,6 @@ export function IdentitySheet({ open, onClose }: { open: boolean; onClose: () =>
       </div>
 
       <div className="mt-6 flex flex-col gap-2.5">
-        <Label>Appearance</Label>
-        <Segmented
-          value={prefs.theme}
-          onChange={(theme) => setPrefs({ theme })}
-          options={[
-            { value: 'system', label: 'System' },
-            { value: 'light', label: 'Light' },
-            { value: 'dark', label: 'Dark' },
-          ]}
-        />
-      </div>
-
-      <div className="mt-6 flex flex-col gap-2.5">
         <Label>Screen</Label>
         <Button
           variant={prefs.keepAwake ? 'solid' : 'soft'}

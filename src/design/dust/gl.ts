@@ -74,6 +74,8 @@ class DustRenderer {
     this.set('uBlue', unit('blue'))
     this.set('uRed', unit('red'))
     this.set('uOrange', unit('orange'))
+    this.set('uSpeck', unit('paper'))
+    this.set('uPage', unit('night'))
   }
 
   private set(name: string, value: number | readonly number[]): void {
@@ -91,7 +93,6 @@ class DustRenderer {
   draw(
     target: CanvasRenderingContext2D,
     mode: Mode,
-    theme: 'light' | 'dark',
     uniforms: Uniforms,
     river?: Uint8Array,
   ): void {
@@ -106,7 +107,6 @@ class DustRenderer {
 
     if (this.program) gl.uniform1i(gl.getUniformLocation(this.program, 'uMode'), MODES[mode])
     this.set('uSize', [width, height])
-    this.set('uSpeck', unit(theme === 'dark' ? 'paper' : 'night'))
     this.set('uMono', 0)
     for (const [name, value] of Object.entries(uniforms)) this.set(name, value)
     if (river) {

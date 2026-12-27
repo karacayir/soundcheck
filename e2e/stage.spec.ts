@@ -71,3 +71,14 @@ test('the dust comes to rest, so a phone on a stand is not running its GPU', asy
   await page.clock.runFor(2000)
   expect(await draws()).toBe(settled)
 })
+
+test('stays dark on a phone set to light, even one that once picked the light theme', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.addInitScript(() =>
+    localStorage.setItem('soundcheck:prefs:v1', JSON.stringify({ theme: 'light', lyricSize: 36 })),
+  )
+  await page.goto('/bands/funky-monkey/february')
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(7, 8, 15)')
+})

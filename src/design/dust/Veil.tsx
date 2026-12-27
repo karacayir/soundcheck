@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
-import { useEffectiveTheme } from '@/features/session/prefs'
 import { PALETTE, type Ink } from '../palette'
 import { reducedMotion } from './clock'
-import { CELL, dust, unit } from './gl'
+import { CELL, dust } from './gl'
 
 const VEIL_MS = 460
 const PUFF_MS = 520
@@ -21,7 +20,7 @@ interface Grain {
 }
 
 /**
- * Motion that belongs to the whole screen. A new page (or theme) comes through
+ * Motion that belongs to the whole screen. A new page comes through
  * a veil of dust that clears outwards from where you tapped, and every control
  * you press gives off a small puff. Nothing here takes pointer events, so you
  * can hit "next" again long before the dust is out of the way.
@@ -29,9 +28,8 @@ interface Grain {
 export function Veil() {
   const ref = useRef<HTMLCanvasElement>(null)
   const scene = useRef<Scene | null>(null)
-  const theme = useEffectiveTheme()
   const { pathname } = useLocation()
-  const shown = useRef({ theme, pathname })
+  const shown = useRef(pathname)
 
   useEffect(() => {
     const created = new Scene(ref.current!)
@@ -41,11 +39,10 @@ export function Veil() {
 
   // Layout effect: the veil has to be up before the new page first paints.
   useLayoutEffect(() => {
-    const before = shown.current
-    shown.current = { theme, pathname }
-    if (before.theme === theme && before.pathname === pathname) return
-    scene.current?.clearFrom(before.theme, theme)
-  }, [theme, pathname])
+    if (shown.current === pathname) return
+    shown.current = pathname
+    scene.current?.open()
+  }, [pathname])
 
   return (
     <canvas
@@ -58,7 +55,7 @@ export function Veil() {
 
 class Scene {
   private raf = 0
-  private veil: { started: number; page: Ink; theme: 'light' | 'dark'; reach: number } | null = null
+  private veil: { started: number; reach: number } | null = null
   private grains: Grain[] = []
   private touch = { x: 0, y: 0, at: -Infinity }
   private ctx: CanvasRenderingContext2D | null
@@ -94,7 +91,7 @@ class Scene {
     this.start()
   }
 
-  clearFrom(page: 'light' | 'dark', theme: 'light' | 'dark'): void {
+  open(): void {
     if (reducedMotion() || !dust().ready) return
     const now = performance.now()
     // No recent tap means a pedal or the keyboard: open from the middle.
@@ -103,7 +100,7 @@ class Scene {
     }
     const { x, y } = this.touch
     const reach = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
-    this.veil = { started: now, page: page === 'dark' ? 'night' : 'paper', theme, reach }
+    this.veil = { started: now, reach }
     this.start()
     this.draw(now)
   }
@@ -128,16 +125,15 @@ class Scene {
     ctx.clearRect(0, 0, canvas.width, canvas.height)
 
     if (this.veil) {
-      const { started, page, theme, reach } = this.veil
+      const { started, reach } = this.veil
       const k = Math.max(0, now - started) / VEIL_MS
       if (k >= 1) this.veil = null
       else {
         // Starts already open under the finger, so there is no blank frame.
         const radius = (70 + (reach + 160) * k ** 1.4) / CELL
-        dust().draw(ctx, 'veil', theme, {
+        dust().draw(ctx, 'veil', {
           uTime: 0,
           uHeat: 0.5,
-          uPage: unit(page),
           uVeil: [this.touch.x / CELL, this.touch.y / CELL, radius],
         })
       }

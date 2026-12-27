@@ -3,18 +3,17 @@
 /* ==========================================================================
    Soundcheck — design tokens
 
-   Five inks: cream, orange, red, blue, near-black. The page stays quiet, in
-   cream or near-black, and the strong colours only ever arrive as dust (see
+   Five inks: cream, orange, red, blue, near-black. The page stays quiet and
+   dark, and the strong colours only ever arrive as dust (see
    dust/). Nothing has a hard edge: panels are a shift in tone, rules fade out
    at both ends, and dust thins to nothing before it stops.
 
-   Light by default: no `data-theme` is stamped until someone picks one, so
-   the stylesheet falls through to prefers-color-scheme.
+   Dark only. This is a stage tool, and a bright screen on a dark stage is
+   the one thing nobody wants.
    ========================================================================== */
 
 @theme {
-  /* The five inks. Fixed: these do not change with the theme. Mirrored in
-     palette.ts, which the canvas and the icon script read. */
+  /* The five inks. Mirrored in palette.ts, which the canvas and the icon script read. */
   --color-paper: #fff0dc;
   --color-orange: #ff8f2b;
   --color-red: #e8382c;
@@ -51,50 +50,6 @@
 
 @layer base {
   :root {
-    --sc-bg: #fff0dc;
-    --sc-card: #fff8ec;
-    --sc-raised: #fff8ec;
-    --sc-sunk: #f8e4c9;
-    --sc-ink: #07080f;
-    --sc-ink-2: #4b453f;
-    --sc-ink-3: #6c6257;
-    --sc-line: rgb(7 8 15 / 0.16);
-    --sc-accent: #1f4bff;
-    --sc-accent-hover: #0f38e0;
-    --sc-accent-soft: #e0e3ff;
-    --sc-on-accent: #fff0dc;
-    /* Red, a shade deeper than the ink so it holds up at 11px on cream. */
-    --sc-signal: #bf271c;
-
-    --sc-sh-lg: 0 18px 50px -18px rgb(75 45 15 / 0.4);
-    --sc-noise-opacity: 0.09;
-    color-scheme: light;
-  }
-
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme='light']) {
-      --sc-bg: #07080f;
-      --sc-card: #10121c;
-      --sc-raised: #10121c;
-      --sc-sunk: #1b1d29;
-      --sc-ink: #fff0dc;
-      --sc-ink-2: #c9bdad;
-      --sc-ink-3: #988f84;
-      --sc-line: rgb(255 240 220 / 0.16);
-      --sc-accent: #ff8f2b;
-      --sc-accent-hover: #ffa552;
-      --sc-accent-soft: #33200f;
-      --sc-on-accent: #07080f;
-      /* Orange is already the accent here, so the second voice is blue. */
-      --sc-signal: #93a6ff;
-
-      --sc-sh-lg: 0 18px 50px -14px rgb(0 0 0 / 0.9);
-      --sc-noise-opacity: 0.09;
-      color-scheme: dark;
-    }
-  }
-
-  :root[data-theme='dark'] {
     --sc-bg: #07080f;
     --sc-card: #10121c;
     --sc-raised: #10121c;
@@ -107,7 +62,7 @@
     --sc-accent-hover: #ffa552;
     --sc-accent-soft: #33200f;
     --sc-on-accent: #07080f;
-    /* Orange is already the accent here, so the second voice is blue. */
+    /* Orange is the accent, so the second voice is blue. */
     --sc-signal: #93a6ff;
 
     --sc-sh-lg: 0 18px 50px -14px rgb(0 0 0 / 0.9);

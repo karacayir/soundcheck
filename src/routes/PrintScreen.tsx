@@ -5,8 +5,8 @@ import { NotFound } from './NotFound'
 
 /**
  * The paper fallback: the whole concert as one grid, laid out like the
- * spreadsheet everyone already knows. Prints black-on-white regardless of the
- * app theme, because that is what a printer and a dark stage both want.
+ * spreadsheet everyone already knows. The one light page in the app, because
+ * it is headed for a printer.
  */
 export function PrintScreen() {
   const { concertSlug } = useParams()
@@ -101,6 +101,9 @@ export function PrintScreen() {
 const PRINT_CSS = `
   .print-sheet { background: #fff; min-height: 100dvh; }
   @media print {
+    :root { color-scheme: light; }
+    html, body { background: #fff; }
+    body::before { display: none; }
     @page { size: A4 landscape; margin: 10mm; }
     .no-print { display: none !important; }
     .print-sheet { padding: 0; max-width: none; }

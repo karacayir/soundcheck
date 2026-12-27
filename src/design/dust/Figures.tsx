@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react'
-import { useEffectiveTheme } from '@/features/session/prefs'
 import { PALETTE } from '../palette'
 import { cx } from '../primitives'
 import { dustClock, reducedMotion } from './clock'
@@ -172,7 +171,6 @@ function sample(figure: Figure): Targets {
 
 export function Figures({ figure, className }: { figure: Figure; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
-  const theme = useEffectiveTheme()
   const current = useRef(figure)
   current.current = figure
   const changed = useRef(0)
@@ -196,12 +194,7 @@ export function Figures({ figure, className }: { figure: Figure; className?: str
       y[g] = Math.random() * H
       pace[g] = 0.05 + Math.random() * 0.1
     }
-    const inks = [
-      theme === 'dark' ? PALETTE.paper : PALETTE.night,
-      PALETTE.blue,
-      PALETTE.orange,
-      PALETTE.red,
-    ]
+    const inks = [PALETTE.paper, PALETTE.blue, PALETTE.orange, PALETTE.red]
     let scale = 1
 
     const draw = (time: number, now: number) => {
@@ -270,7 +263,7 @@ export function Figures({ figure, className }: { figure: Figure; className?: str
       seen.disconnect()
       leave?.()
     }
-  }, [theme])
+  }, [])
 
   return <canvas ref={ref} aria-hidden className={cx('sc-dust', className)} />
 }

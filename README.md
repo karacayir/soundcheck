@@ -72,7 +72,7 @@ second set. CI runs the same check on every pull request.
 | Transport | [`src/features/audio/engine.ts`](src/features/audio/engine.ts) | One AudioContext, one lookahead scheduler. |
 | Voices | [`src/features/audio/synth.ts`](src/features/audio/synth.ts) | Everything is synthesised — no samples to precache. |
 | Grooves | [`src/features/audio/styles.ts`](src/features/audio/styles.ts) | Eighth-note grid per style. |
-| Design tokens | [`src/design/tokens.css`](src/design/tokens.css) | The five inks, quiet surfaces, both themes. |
+| Design tokens | [`src/design/tokens.css`](src/design/tokens.css) | The five inks, quiet dark surfaces. |
 | Dust | [`src/design/dust/`](src/design/dust/) | One shared WebGL renderer, the clock it runs on, and everything drawn with it. |
 | Type | [`src/design/fonts.css`](src/design/fonts.css) | Geist for words, Geist Mono for data. |
 | Shell | [`src/app/Shell.tsx`](src/app/Shell.tsx) | Top bar, page heading, logo. |
@@ -103,7 +103,7 @@ de-obfuscate with a 50-character block permutation: swap `i ↔ 49-i` for
 `i ∈ [0,5) ∪ [10,24)`, leaving a trailing block shorter than 50 characters
 untouched). An importer is a small script away if it earns its place.
 
-**Dust carries information.** The page itself is quiet, cream or near-black,
+**Dust carries information.** The page itself is quiet and near-black,
 and strong colour only arrives as moving grains. Colour is always tempo: blue
 is slow, red is the middle, orange is fast. So the current running down the
 setlist is the energy of the night, it thins to nothing at the break, and it
@@ -128,10 +128,9 @@ Every text colour clears WCAG AA on the surfaces it is used on.
 format names, no "add a block to". Empty states say a person hasn't added
 something yet, because that is what is actually true.
 
-**Light by default, dark when the room is.** No `data-theme` attribute is set
-until someone picks one, so the stylesheet falls through to
-`prefers-color-scheme`. A setlist is a document in daylight and a stage tool at
-night; both palettes are first-class.
+**Dark only.** It is a stage tool, so there is no light theme to end up in by
+accident, whatever the phone is set to. The printable setlist is the exception:
+it is black on white, because it is headed for paper.
 
 **No sync layer yet.** When follow-along sync is added, it plugs in at the
 transport: `engine.start()`/`engine.stop()` and the current song id are the only

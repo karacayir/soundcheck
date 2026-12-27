@@ -1,5 +1,4 @@
 import { useEffect, useRef, type CSSProperties } from 'react'
-import { useEffectiveTheme } from '@/features/session/prefs'
 import { rgb } from '../palette'
 import { CELL } from './gl'
 import { renderPatch } from './patch'
@@ -17,7 +16,6 @@ export interface Box {
 /** The sounding bar: a block of dust that slides from bar to bar. */
 export function Playhead({ box }: { box: Box | null }) {
   const ref = useRef<HTMLCanvasElement>(null)
-  const theme = useEffectiveTheme()
   const width = Math.round(((box?.width ?? 0) + SPILL * 2) / CELL)
   const height = Math.round(((box?.height ?? 0) + SPILL * 2) / CELL)
   const visible = box !== null
@@ -27,10 +25,9 @@ export function Playhead({ box }: { box: Box | null }) {
     if (!canvas || !visible) return
     canvas.width = width
     canvas.height = height
-    const ink = rgb(theme === 'dark' ? 'orange' : 'blue')
-    const pixels = renderPatch(width, height, (SPILL * 1.5) / CELL, ink)
+    const pixels = renderPatch(width, height, (SPILL * 1.5) / CELL, rgb('orange'))
     canvas.getContext('2d')?.putImageData(new ImageData(pixels, width, height), 0, 0)
-  }, [visible, width, height, theme])
+  }, [visible, width, height])
 
   if (!box) return null
   const style: CSSProperties = {

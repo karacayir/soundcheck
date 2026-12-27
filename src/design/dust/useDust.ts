@@ -1,5 +1,4 @@
 import { useEffect, useRef, type RefObject } from 'react'
-import { useEffectiveTheme } from '@/features/session/prefs'
 import { dustClock } from './clock'
 import { CELL, dust, type Mode, type Uniforms } from './gl'
 
@@ -19,7 +18,6 @@ export function useDust(
   live?: () => boolean,
 ): RefObject<HTMLCanvasElement | null> {
   const ref = useRef<HTMLCanvasElement>(null)
-  const theme = useEffectiveTheme()
   const latest = useRef({ frame, live })
   latest.current = { frame, live }
 
@@ -31,7 +29,7 @@ export function useDust(
     const draw = (time: number, now: number) => {
       if (canvas.width === 0 || canvas.height === 0) return
       const { uniforms, river } = latest.current.frame(now, canvas)
-      dust().draw(ctx, mode, theme, { uTime: time, ...uniforms }, river)
+      dust().draw(ctx, mode, { uTime: time, ...uniforms }, river)
     }
 
     const fit = () => {
@@ -60,7 +58,7 @@ export function useDust(
       seen.disconnect()
       leave?.()
     }
-  }, [mode, theme])
+  }, [mode])
 
   return ref
 }

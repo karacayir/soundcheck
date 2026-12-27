@@ -1,9 +1,8 @@
-import { ChevronLeft, Moon, Sun } from 'lucide-react'
+import { ChevronLeft } from 'lucide-react'
 import { useSyncExternalStore, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Aura } from '@/design/dust/Aura'
 import { cx } from '@/design/primitives'
-import { setPrefs, useEffectiveTheme } from '@/features/session/prefs'
 
 function onScroll(listener: () => void): () => void {
   window.addEventListener('scroll', listener, { passive: true })
@@ -11,8 +10,8 @@ function onScroll(listener: () => void): () => void {
 }
 
 /**
- * Top bar: a back affordance on the left, a title that appears as you scroll
- * past the page heading, and the theme switch. Content fades out underneath it
+ * Top bar: a back affordance on the left, and on the right a title that appears
+ * as you scroll past the page heading. Content fades out underneath it
  * instead of sliding behind an edge; at rest there is no bar at all, so the
  * dust runs clean off the top of the screen.
  */
@@ -25,7 +24,6 @@ export function TopBar({
   backLabel?: string
   title?: string
 }) {
-  const showing = useEffectiveTheme()
   const scrolled = useSyncExternalStore(onScroll, () => window.scrollY > 24)
 
   return (
@@ -62,22 +60,13 @@ export function TopBar({
         {title && (
           <span
             className={cx(
-              'sc-label mx-auto hidden truncate transition-opacity duration-300 sm:block',
+              'sc-label ml-auto hidden truncate transition-opacity duration-300 sm:block',
               !scrolled && 'opacity-0',
             )}
           >
             {title}
           </span>
         )}
-
-        <button
-          type="button"
-          aria-label={showing === 'dark' ? 'Switch to light' : 'Switch to dark'}
-          onClick={() => setPrefs({ theme: showing === 'dark' ? 'light' : 'dark' })}
-          className="ml-auto flex size-9 shrink-0 items-center justify-center rounded-full bg-bg/75 text-ink-2 transition-colors hover:bg-sunk hover:text-ink"
-        >
-          {showing === 'dark' ? <Sun size={16} strokeWidth={2} /> : <Moon size={16} strokeWidth={2} />}
-        </button>
       </div>
     </div>
   )
