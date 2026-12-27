@@ -1,13 +1,19 @@
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, UserPlus } from 'lucide-react'
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { band, concerts, roleById, setlistItems } from '@/content'
+import { useContent } from '@/content'
 import { Page, PageAura, PageHead, TopBar } from '@/app/Shell'
-import { Chip, SectionHead, Stats } from '@/design/primitives'
+import { Button, Chip, SectionHead, Stats } from '@/design/primitives'
+import { useAccount } from '@/features/account/account'
+import { PeopleSheet } from '@/features/account/PeopleSheet'
 import { ShowRiver } from '@/features/setlist/ShowRiver'
 import { NotFound } from './NotFound'
 
 export function BandScreen() {
   const { bandSlug } = useParams()
+  const { band, concerts, roleById, setlistItems } = useContent()
+  const { membership } = useAccount()
+  const [peopleOpen, setPeopleOpen] = useState(false)
   if (bandSlug !== band.slug) return <NotFound />
 
   const roster = band.roles.map((role) => ({
@@ -75,7 +81,18 @@ export function BandScreen() {
         </section>
 
         <section>
-          <SectionHead title="The band">Who can cover what. Lineups are set per show.</SectionHead>
+          <SectionHead
+            title="The band"
+            action={
+              membership?.access === 'owner' && (
+                <Button size="sm" onClick={() => setPeopleOpen(true)}>
+                  <UserPlus size={14} strokeWidth={2.25} /> Invite
+                </Button>
+              )
+            }
+          >
+            Who can cover what. Lineups are set per show.
+          </SectionHead>
 
           <div
             className="mb-3 grid gap-3"
@@ -106,6 +123,10 @@ export function BandScreen() {
           />
         </section>
       </Page>
+
+      {membership?.access === 'owner' && (
+        <PeopleSheet open={peopleOpen} onClose={() => setPeopleOpen(false)} />
+      )}
     </>
   )
 }

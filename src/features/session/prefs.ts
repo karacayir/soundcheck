@@ -1,4 +1,4 @@
-import { band, memberById } from '@/content'
+import { getContent } from '@/content'
 import { createStore, safeStorage, useStore } from '@/lib/store'
 
 const KEY = 'soundcheck:prefs:v1'
@@ -42,7 +42,7 @@ function load(): Prefs {
       ...parsed,
       songs: parsed.songs ?? {},
       // A member who left the band shouldn't leave the app in a broken state.
-      memberId: parsed.memberId && memberById.has(parsed.memberId) ? parsed.memberId : null,
+      memberId: parsed.memberId && getContent().memberById.has(parsed.memberId) ? parsed.memberId : null,
     }
   } catch {
     return DEFAULTS
@@ -91,6 +91,7 @@ export function resetSongPrefs(songId: string): void {
 export function resolveView(prefs: Prefs, rolesHere: string[] = []): ViewMode {
   if (prefs.view) return prefs.view
 
+  const { band, memberById } = getContent()
   const member = prefs.memberId ? memberById.get(prefs.memberId) : undefined
   if (!member) return 'musician'
 

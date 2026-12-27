@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 
 /** Scrolls until the middle of feature `i` is `share` of the way down the screen. */
 async function bring(page: Page, i: number, share: number) {

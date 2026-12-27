@@ -1,0 +1,36 @@
+{
+  // Only what differs from Supabase's defaults or must not drift. Anything not
+  // listed here is left as it is in the dashboard, including the SMTP sender
+  // and its password, which never belong in git.
+  //
+  //   npx supabase config diff --remote=<ref>
+  //   npx supabase config push --remote=<ref>
+  "project_id": "soundcheck",
+  "auth": {
+    "enable_signup": true,
+    "enable_anonymous_sign_ins": false,
+    "rate_limit": {
+      // Codes per hour, for the whole project. A personal Gmail sends about 500 a day.
+      "email_sent": 100
+    },
+    "email": {
+      "enabled": true,
+      // Must stay on. Invites are matched by email address, so an address
+      // nobody has proved is theirs must never count as signed in.
+      "enable_confirmations": true,
+      "otp_length": 6,
+      "otp_expiry": 900,
+      "template": {
+        // First sign-in and later ones use different templates; same email.
+        "confirmation": {
+          "subject": "{{ .Token }} is your Soundcheck code",
+          "content_path": "./supabase/templates/code.html"
+        },
+        "magic_link": {
+          "subject": "{{ .Token }} is your Soundcheck code",
+          "content_path": "./supabase/templates/code.html"
+        }
+      }
+    }
+  }
+}

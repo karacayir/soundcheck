@@ -45,9 +45,13 @@ Old flat URLs (`/funky-monkey/february/...`) redirect to the `/bands` ones.
 
 ## Editing the setlist
 
-**All content lives in [`content/`](content/) — never in components.**
-See [`content/README.md`](content/README.md) for the band-facing guide (in
-Turkish). The short version:
+**The band edits songs in the app**, after signing in. What they save lives in
+Supabase; see [`docs/DATABASE.md`](docs/DATABASE.md).
+
+[`content/`](content/) is the copy bundled into the app for a phone's very first
+visit, and what a new database is filled from. Changing it does not change a
+database that already has the band in it. Its format, described in
+[`content/README.md`](content/README.md):
 
 ```
 content/
@@ -66,6 +70,8 @@ second set. CI runs the same check on every pull request.
 |---|---|---|
 | Content loading | [`build/load-content.ts`](build/load-content.ts) | Node-only. Reads YAML, validates, cross-references. |
 | Content → app | [`build/content-plugin.ts`](build/content-plugin.ts) | Exposes it as `virtual:soundcheck-content`. |
+| Database → app | [`src/content/sync.ts`](src/content/sync.ts) | Background refresh. The device keeps the last copy and shows it first. |
+| Accounts | [`src/features/account/`](src/features/account/) | Sign-in by code, invites, who may edit. |
 | Schemas | [`src/content/schema.ts`](src/content/schema.ts) | Build-time only; zod never reaches the browser bundle. |
 | Chart parsing | [`src/features/music/chart.ts`](src/features/music/chart.ts) | `"\| Am \| C F \|"` → bars. |
 | Transposition | [`src/features/music/transpose.ts`](src/features/music/transpose.ts) | Spells chords to the destination key's accidental. |

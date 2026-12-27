@@ -1,11 +1,12 @@
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { band, concerts, songs } from '@/content'
+import { useContent } from '@/content'
 import { Page, PageAura, PageHead, TopBar } from '@/app/Shell'
 import { Chip } from '@/design/primitives'
 import { ShowRiver } from '@/features/setlist/ShowRiver'
 
 export function BandsScreen() {
+  const { band, concerts, songs } = useContent()
   const bands = [band]
   const songCount = Object.keys(songs).length
 

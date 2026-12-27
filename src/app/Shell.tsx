@@ -1,8 +1,9 @@
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, UserRound } from 'lucide-react'
 import { useSyncExternalStore, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Aura } from '@/design/dust/Aura'
 import { cx } from '@/design/primitives'
+import { useAccount } from '@/features/account/account'
 
 function onScroll(listener: () => void): () => void {
   window.addEventListener('scroll', listener, { passive: true })
@@ -24,6 +25,7 @@ export function TopBar({
   backLabel?: string
   title?: string
 }) {
+  const account = useAccount()
   const scrolled = useSyncExternalStore(onScroll, () => window.scrollY > 24)
 
   return (
@@ -67,6 +69,18 @@ export function TopBar({
             {title}
           </span>
         )}
+        <Link
+          to="/account"
+          aria-label={account.status === 'in' ? 'Account' : 'Sign in'}
+          title={account.status === 'in' ? 'Account' : 'Sign in'}
+          className={cx(
+            'ml-auto flex size-9 shrink-0 items-center justify-center rounded-full bg-bg/75 transition-colors hover:bg-sunk',
+            title && 'sm:ml-3',
+            account.status === 'in' ? 'text-accent' : 'text-ink-3 hover:text-ink',
+          )}
+        >
+          <UserRound size={17} strokeWidth={2.25} />
+        </Link>
       </div>
     </div>
   )

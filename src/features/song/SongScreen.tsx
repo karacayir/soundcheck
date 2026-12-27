@@ -5,16 +5,18 @@ import {
   Maximize2,
   Minimize2,
   MoveVertical,
+  Pencil,
   SlidersHorizontal,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
-import { band, getConcert, rolesInSong, setlistItems } from '@/content'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { rolesInSong, useContent } from '@/content'
 import type { SetlistItem } from '@/content/types'
 import { Dot, Page, PageAura, TopBar } from '@/app/Shell'
 import { BeatGlow } from '@/design/dust/BeatGlow'
 import { tempoHeat } from '@/design/dust/heat'
 import { Chip, IconButton, Num, Segmented, Stepper, cx } from '@/design/primitives'
+import { useAccount } from '@/features/account/account'
 import {
   BarCounter,
   BeatIndicator,
@@ -38,9 +40,10 @@ type SongItem = Extract<SetlistItem, { kind: 'song' }> & { number: number }
 export function SongScreen() {
   const { bandSlug, concertSlug, songId } = useParams()
   const navigate = useNavigate()
+  const { band, getConcert, setlistItems } = useContent()
   const concert = getConcert(concertSlug)
 
-  const items = useMemo(() => (concert ? setlistItems(concert) : []), [concert])
+  const items = useMemo(() => (concert ? setlistItems(concert) : []), [concert, setlistItems])
   const songs = useMemo(() => items.filter((i) => i.kind === 'song') as SongItem[], [items])
   const index = songs.findIndex((i) => i.song === songId)
   const item = index >= 0 ? songs[index]! : null
@@ -78,6 +81,8 @@ function SongScreenBody({
   next: SongItem | null
   onNavigate: (to: string) => void
 }) {
+  const { band } = useContent()
+  const { membership } = useAccount()
   const song = item.song_
   const prefs = usePrefs()
   const memberId = prefs.memberId
@@ -197,6 +202,14 @@ function SongScreenBody({
                   </div>
                 </div>
 
+                {membership && (
+                  <Link
+                    to={`${base}/${song.id}/edit`}
+                    className="sc-tight flex h-10 items-center gap-2 self-end rounded-full bg-sunk px-4 text-[14px] font-medium hover:bg-ink hover:text-bg"
+                  >
+                    <Pencil size={14} strokeWidth={2.25} /> Edit song
+                  </Link>
+                )}
               </div>
 
               {transposed && (
