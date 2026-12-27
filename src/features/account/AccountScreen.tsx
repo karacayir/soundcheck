@@ -2,15 +2,16 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Page, PageAura, PageHead, TopBar } from '@/app/Shell'
 import { useContent } from '@/content'
-import { Field, Input, Problem } from '@/design/form'
+import { Problem } from '@/design/form'
 import { Button } from '@/design/primitives'
 import { explain } from '@/lib/backend'
-import { saveFullName, signOut, useAccount } from './account'
+import { saveName, signOut, useAccount } from './account'
+import { NameFields } from './NameFields'
 import { SignIn } from './SignIn'
 
 export function AccountScreen() {
   const account = useAccount()
-  const { band } = useContent()
+  const { band, fullName } = useContent()
   const { membership } = account
 
   return (
@@ -21,7 +22,7 @@ export function AccountScreen() {
         {account.status === 'in' ? (
           <>
             <PageHead
-              title={membership?.member?.name ?? 'Signed in'}
+              title={membership?.member ? fullName(membership.member.slug) : 'Signed in'}
               lead={
                 membership
                   ? `You can edit ${band.name}${membership.access === 'owner' ? ' and invite people to it' : ''}.`
@@ -29,7 +30,7 @@ export function AccountScreen() {
               }
               kicker={<span>{account.contact}</span>}
             />
-            {membership?.member && <FullName key={membership.member.id} member={membership.member} />}
+            {membership?.member && <NameForm key={membership.member.id} member={membership.member} />}
             <div className="flex gap-2">
               <Link to={`/bands/${band.slug}`}>
                 <Button variant="solid">Go to {band.name}</Button>
@@ -48,15 +49,17 @@ export function AccountScreen() {
   )
 }
 
-function FullName({ member }: { member: { id: string; slug: string; name: string } }) {
-  const { band, fullNames, remote } = useContent()
-  const saved = fullNames?.[member.slug] ?? ''
-  const [name, setName] = useState(saved)
+function NameForm({ member }: { member: { id: string; slug: string; name: string } }) {
+  const { names, remote } = useContent()
+  const saved = names?.[member.slug]
+  const [name, setName] = useState(saved ?? { first: '', last: '' })
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
 
   // Arrives a moment after the page does.
-  useEffect(() => setName(saved), [saved])
+  useEffect(() => {
+    if (saved) setName(saved)
+  }, [saved])
 
   if (!remote) return null
 
@@ -65,7 +68,7 @@ function FullName({ member }: { member: { id: string; slug: string; name: string
     setBusy(true)
     setProblem('')
     try {
-      await saveFullName(member.id, remote.bandId, name)
+      await saveName(member.id, remote.bandId, name)
     } catch (error) {
       setProblem(explain(error))
     } finally {
@@ -73,25 +76,16 @@ function FullName({ member }: { member: { id: string; slug: string; name: string
     }
   }
 
-  const unchanged = name.trim() === saved
+  const unchanged = name.first.trim() === saved?.first && name.last.trim() === saved.last
   return (
     <form className="mb-8 flex max-w-sm flex-col items-start gap-3" onSubmit={(e) => void save(e)}>
-      <Field
-        label="Full name"
-        hint={`Only ${band.name} sees this. The setlist says ${member.name}.`}
-        className="w-full"
-      >
-        <Input
-          required
-          maxLength={200}
-          autoComplete="name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </Field>
+      <NameFields value={name} onChange={setName} />
+      <p className="m-0 text-[13px] text-ink-3">
+        Your band sees your full name. Everyone else sees {member.name}.
+      </p>
       <Problem>{problem}</Problem>
-      <Button type="submit" size="sm" disabled={busy || unchanged || !name.trim()}>
-        {saved && unchanged ? 'Name saved' : 'Save name'}
+      <Button type="submit" size="sm" disabled={busy || unchanged || !name.first.trim()}>
+        {unchanged ? 'Name saved' : 'Save name'}
       </Button>
     </form>
   )

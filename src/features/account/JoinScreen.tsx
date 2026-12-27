@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Page, PageAura, PageHead, TopBar } from '@/app/Shell'
-import { Field, Input, Problem } from '@/design/form'
+import { Problem } from '@/design/form'
 import { Button } from '@/design/primitives'
 import { explain, supabase } from '@/lib/backend'
 import { reloadAccount, useAccount } from './account'
+import { NameFields } from './NameFields'
 import { SignIn } from './SignIn'
 
 interface Person {
@@ -28,7 +29,7 @@ export function JoinScreen() {
   const [token] = useState(() => window.location.hash.slice(1))
   const [invite, setInvite] = useState<Invite | null | undefined>(undefined)
   const [picked, setPicked] = useState<Person | null>(null)
-  const [fullName, setFullName] = useState('')
+  const [name, setName] = useState({ first: '', last: '' })
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
 
@@ -49,7 +50,8 @@ export function JoinScreen() {
       const { data, error } = await (await supabase()).rpc('accept_invite', {
         token,
         member: person?.id,
-        full_name: fullName,
+        first_name: name.first,
+        last_name: name.last,
       })
       if (error) throw error
       await reloadAccount()
@@ -93,22 +95,12 @@ export function JoinScreen() {
                       void accept()
                     }}
                   >
-                    <Field
-                      label="Your full name"
-                      hint={`Only ${invite.band} sees this. The setlist says ${person.name}.`}
-                      className="w-full"
-                    >
-                      <Input
-                        autoFocus
-                        required
-                        maxLength={200}
-                        autoComplete="name"
-                        value={fullName}
-                        onChange={(e) => setFullName(e.target.value)}
-                      />
-                    </Field>
+                    <NameFields autoFocus value={name} onChange={setName} />
+                    <p className="m-0 text-[13px] text-ink-3">
+                      Your band sees your full name. Everyone else sees {person.name}.
+                    </p>
                     <div className="flex gap-2">
-                      <Button type="submit" variant="solid" disabled={busy || !fullName.trim()}>
+                      <Button type="submit" variant="solid" disabled={busy || !name.first.trim()}>
                         Join as {person.name}
                       </Button>
                       {!invite.member && (

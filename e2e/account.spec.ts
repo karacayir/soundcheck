@@ -69,8 +69,8 @@ async function backend(context: BrowserContext, options: { joined: boolean; conf
     }
     if (path === 'rpc/accept_invite') {
       state.joined = true
-      const { member, full_name } = request.postDataJSON() as { member: string; full_name: string }
-      tables['member_profiles'] = [{ member_id: member, band_id, full_name }]
+      const { member, ...name } = request.postDataJSON() as Record<string, string>
+      tables['member_profiles'] = [{ member_id: member, band_id, ...name }]
       return json('funky-monkey')
     }
     if (path === 'rpc/save_song') {
@@ -142,7 +142,8 @@ test('an invited member picks their name, sees lyrics, and loses them on signing
   await signIn(page)
   await page.getByRole('button', { name: 'Seço' }).click()
   await expect(page.getByRole('button', { name: 'Join as Seço' })).toBeDisabled()
-  await page.getByLabel('Your full name').fill('Seço Example')
+  await page.getByLabel('First name').fill('Seço')
+  await page.getByLabel('Last name').fill('Example')
   await page.getByRole('button', { name: 'Join as Seço' }).click()
   await expect(page).toHaveURL(/\/bands\/funky-monkey$/)
   await expect(page.getByText('Seço Example')).toBeVisible()
@@ -150,6 +151,8 @@ test('an invited member picks their name, sees lyrics, and loses them on signing
   await page.goto('/bands/funky-monkey/gig/first')
   await page.getByRole('tab', { name: 'Lyrics' }).click()
   await expect(page.getByText('Secret words')).toBeVisible()
+  await page.getByRole('tab', { name: 'Chords' }).click()
+  await expect(page.getByRole('listitem').filter({ hasText: 'Seço Example' })).toBeVisible()
 
   await page.goto('/account')
   await page.getByRole('button', { name: 'Sign out' }).click()

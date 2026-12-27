@@ -11,7 +11,7 @@ import { setPrefs, usePrefs } from './prefs'
  */
 export function IdentityButton({ onClick }: { onClick: () => void }) {
   const { memberId } = usePrefs()
-  const { memberById } = useContent()
+  const { fullName, memberById } = useContent()
   const member = memberId ? memberById.get(memberId) : undefined
 
   return (
@@ -28,7 +28,7 @@ export function IdentityButton({ onClick }: { onClick: () => void }) {
     >
       <UserRound size={14} strokeWidth={2.25} className={member ? 'text-ink-3' : ''} />
       <span className="sc-tight text-[14.5px] font-medium">
-        {member ? member.name : 'Who are you?'}
+        {member ? fullName(member.id) : 'Who are you?'}
       </span>
       <ChevronDown size={13} strokeWidth={2.25} className={member ? 'text-ink-3' : 'opacity-70'} />
     </button>
@@ -37,7 +37,7 @@ export function IdentityButton({ onClick }: { onClick: () => void }) {
 
 export function IdentitySheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const prefs = usePrefs()
-  const { band, roleById } = useContent()
+  const { band, fullName, roleById } = useContent()
 
   return (
     <Sheet open={open} onClose={onClose} title="Who are you?">
@@ -66,7 +66,7 @@ export function IdentitySheet({ open, onClose }: { open: boolean; onClose: () =>
               )}
             >
               <span className="flex w-full items-center justify-between gap-2">
-                <span className="sc-tight truncate text-[16px] font-medium">{member.name}</span>
+                <span className="sc-tight text-[16px] font-medium">{fullName(member.id)}</span>
                 {selected && <Check size={14} strokeWidth={2.75} className="shrink-0" />}
               </span>
               <span className={cx('font-mono text-[11.5px]', !selected && 'text-ink-3')}>

@@ -191,6 +191,16 @@ begin
   assert n = 1, 'accepting should keep the full name';
   insert into public.member_profiles (member_id, band_id, full_name) values (person, a, 'Pat New')
     on conflict (member_id) do update set member_id = excluded.member_id, band_id = excluded.band_id, full_name = excluded.full_name;
+  select count(*) into n from public.member_profiles where member_id = person and first_name = 'Pat' and last_name = 'New';
+  assert n = 1, 'a full name from an older app should be split';
+  insert into public.member_profiles (member_id, band_id, first_name, last_name) values (person, a, 'Pat Lee ', 'Newer')
+    on conflict (member_id) do update set member_id = excluded.member_id, band_id = excluded.band_id,
+      first_name = excluded.first_name, last_name = excluded.last_name;
+  select count(*) into n from public.member_profiles where member_id = person and full_name = 'Pat Lee Newer';
+  assert n = 1, 'the full name should follow the first and last name';
+  update public.member_profiles set last_name = null where member_id = person;
+  select count(*) into n from public.member_profiles where member_id = person and full_name = 'Pat Lee';
+  assert n = 1, 'a last name should be optional';
   begin
     insert into public.member_profiles (member_id, band_id, full_name) values (other, a, 'Not me');
     assert false, 'members must not name somebody else';
@@ -215,7 +225,9 @@ begin
     perform public.accept_invite(token, person);
     assert false, 'a taken name must not be taken again';
   exception when raise_exception then null; end;
-  perform public.accept_invite(token, other);
+  perform public.accept_invite(token, other, first_name => 'Ada Su', last_name => 'Example');
+  select count(*) into n from public.member_profiles where member_id = other and first_name = 'Ada Su' and full_name = 'Ada Su Example';
+  assert n = 1, 'joining should keep first and last name apart';
   select count(*) into n from public.band_users where user_id = editor_a and member_id = other;
   assert n = 1, 'an open invite should let people pick their name';
 
