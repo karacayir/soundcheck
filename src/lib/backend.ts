@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from './database.types.ts'
 
 /**
  * One build is deployed to both sites, so which database to use is decided by
@@ -26,13 +27,13 @@ export function backendFor(hostname: string): typeof PRODUCTION {
 /** Set to true once an SMS provider is configured in Supabase (see docs/DATABASE.md). */
 export const PHONE_SIGN_IN = false
 
-let client: Promise<SupabaseClient> | null = null
+let client: Promise<SupabaseClient<Database>> | null = null
 
 /** Loaded on demand, so the client library never delays the first screen. */
-export function supabase(): Promise<SupabaseClient> {
+export function supabase(): Promise<SupabaseClient<Database>> {
   client ??= import('@supabase/supabase-js').then(({ createClient }) => {
     const { url, key } = import.meta.env.DEV ? DEVELOPMENT : backendFor(window.location.hostname)
-    return createClient(url, key, { auth: { detectSessionInUrl: false } })
+    return createClient<Database>(url, key, { auth: { detectSessionInUrl: false } })
   })
   return client
 }

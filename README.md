@@ -71,6 +71,7 @@ second set. CI runs the same check on every pull request.
 | Content loading | [`build/load-content.ts`](build/load-content.ts) | Node-only. Reads YAML, validates, cross-references. |
 | Content → app | [`build/content-plugin.ts`](build/content-plugin.ts) | Exposes it as `virtual:soundcheck-content`. |
 | Database → app | [`src/content/sync.ts`](src/content/sync.ts) | Background refresh. The device keeps the last copy and shows it first. |
+| Database schema | [`docs/SCHEMA.md`](docs/SCHEMA.md) | Generated from the migrations, as are the types the app is checked against. |
 | Accounts | [`src/features/account/`](src/features/account/) | Sign-in by code, invites, who may edit. |
 | Schemas | [`src/content/schema.ts`](src/content/schema.ts) | Build-time only; zod never reaches the browser bundle. |
 | Chart parsing | [`src/features/music/chart.ts`](src/features/music/chart.ts) | `"\| Am \| C F \|"` → bars. |

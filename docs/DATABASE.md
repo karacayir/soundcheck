@@ -1,5 +1,7 @@
 # Database and sign-in
 
+What every table and column is for: [SCHEMA.md](SCHEMA.md).
+
 Soundcheck's data lives in Supabase (Postgres), in two projects:
 
 | Project | Ref | Used by |
@@ -89,10 +91,15 @@ change tables in the dashboard: the files would no longer describe what is there
    npx supabase db start      # the first time
    npx supabase db reset      # from nothing, through every migration
    npm run db:test            # who may see and change what
+   npm run db:describe        # writes SCHEMA.md and the types the app uses
    ```
 
+   Say what a new table, column or function is for with `comment on` in the same
+   migration. `db:describe` refuses to run without.
+
 3. Open a pull request. It builds a fresh database from the files, runs the same
-   test, and applies the migration to dev.
+   test, checks that `SCHEMA.md` and the types were updated, and applies the
+   migration to dev.
 4. Merge. The live database is changed first, then the site. If the migration
    fails, the site stays as it was.
 

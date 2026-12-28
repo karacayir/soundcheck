@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Page, PageHead, TopBar } from '@/app/Shell'
 import { useContent } from '@/content'
-import type { Row } from '@/content/from-database'
+import type { SongRow } from '@/content/from-database'
 import { refreshContent } from '@/content/sync'
 import { Field, Input, Problem, Select, TextArea } from '@/design/form'
 import { Button, Callout, IconButton, SectionHead } from '@/design/primitives'
@@ -22,7 +22,7 @@ export function SongEditor() {
   const { band, songs, remote } = useContent()
   const account = useAccount()
   const navigate = useNavigate()
-  const [loaded, setLoaded] = useState<{ row: Row; lyricsVersion: number | null } | null>(null)
+  const [loaded, setLoaded] = useState<{ row: SongRow; lyricsVersion: number | null } | null>(null)
   const [draft, setDraft] = useState<SongDraft | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
@@ -45,8 +45,8 @@ export function SongEditor() {
       ])
       if (stale) return
       if (song.error || lyrics.error) return setProblem(explain(song.error ?? lyrics.error))
-      setLoaded({ row: song.data as Row, lyricsVersion: (lyrics.data?.version as number) ?? null })
-      setDraft(draftFromRow(song.data as Row, (lyrics.data?.body as string) ?? ''))
+      setLoaded({ row: song.data, lyricsVersion: lyrics.data?.version ?? null })
+      setDraft(draftFromRow(song.data, lyrics.data?.body ?? ''))
     })()
     return () => {
       stale = true
@@ -68,7 +68,7 @@ export function SongEditor() {
         base_version: loaded.row.version,
         fields: rowFromDraft(draft, loaded.row),
         lyrics: draft.lyrics,
-        base_lyrics_version: loaded.lyricsVersion,
+        base_lyrics_version: loaded.lyricsVersion ?? undefined,
       })
       if (error) throw error
       await refreshContent().catch(() => {})

@@ -1,5 +1,6 @@
 import { songPartsFromChart } from '../features/music/chart-doc.ts'
 import type { ChartDoc } from '../features/music/chart-schema.ts'
+import type { Tables } from '../lib/database.types.ts'
 import type { Concert, Dataset, SetlistEntry, Song } from './types.ts'
 
 /** Every table the app reads, one `select *` each. Row level security decides what comes back. */
@@ -21,12 +22,11 @@ type Table = (typeof TABLES)[number]
 /** For the band only. A signed-out visitor is refused, so do not ask. */
 export const PRIVATE: readonly Table[] = ['song_lyrics', 'member_profiles']
 
-// Rows arrive as untyped JSON; the read-back check compares every field.
-export type Row = Record<string, any>
-export type Rows = Record<Table, Row[]>
+export type Rows = { [T in Table]: Tables<T>[] }
+export type SongRow = Tables<'songs'>
 
 /** Database nulls become the missing fields the rest of the app expects. */
-function compact<T>(row: Row): T {
+function compact<T>(row: object): T {
   return Object.fromEntries(
     Object.entries(row).filter(([, value]) => value !== null && value !== undefined && value !== ''),
   ) as T
@@ -37,7 +37,7 @@ export function clock(seconds: number | null): string | null {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-export function songFromRow(row: Row, lyrics?: string): Song {
+export function songFromRow(row: SongRow, lyrics?: string): Song {
   return compact<Song>({
     id: row.slug,
     title: row.title,
@@ -53,7 +53,7 @@ export function songFromRow(row: Row, lyrics?: string): Song {
     links: row.links,
     tags: row.tags,
     lyrics,
-    ...songPartsFromChart(row.chart as ChartDoc, row.meter),
+    ...songPartsFromChart(row.chart as unknown as ChartDoc, row.meter),
   })
 }
 
@@ -62,32 +62,34 @@ export function datasetFromRows(rows: Rows, bandSlug: string): Dataset | null {
   const band = rows.bands.find((b) => b.slug === bandSlug)
   if (!band) return null
 
-  const mine = (table: Table) => rows[table].filter((row) => row.band_id === band.id)
-  const ordered = (table: Table) => mine(table).sort((a, b) => a.position - b.position)
-  const slugs = (list: Row[]) => new Map<string, string>(list.map((r) => [r.id, r.slug]))
-  const ids = (list: Row[]) => Object.fromEntries(list.map((r) => [r.slug, r.id as string]))
+  const mine = <T extends { band_id: string }>(list: T[]) => list.filter((row) => row.band_id === band.id)
+  const ordered = <T extends { band_id: string; position: number }>(list: T[]) =>
+    mine(list).sort((a, b) => a.position - b.position)
+  type Named = { id: string; slug: string }
+  const slugs = (list: Named[]) => new Map(list.map((r) => [r.id, r.slug]))
+  const ids = (list: Named[]) => Object.fromEntries(list.map((r) => [r.slug, r.id]))
 
-  const roles = ordered('band_roles')
-  const members = ordered('band_members')
-  const memberRoles = ordered('member_roles')
-  const items = ordered('setlist_items')
-  const lineup = ordered('setlist_lineup')
-  const events = mine('events')
+  const roles = ordered(rows.band_roles)
+  const members = ordered(rows.band_members)
+  const memberRoles = ordered(rows.member_roles)
+  const items = ordered(rows.setlist_items)
+  const lineup = ordered(rows.setlist_lineup)
+  const events = mine(rows.events)
     .filter((e) => !e.archived_at)
     // Dated shows first, soonest at the top; undated ones after.
     .sort((a, b) => (a.held_on ?? '9999').localeCompare(b.held_on ?? '9999') || a.slug.localeCompare(b.slug))
-  const songs = mine('songs').filter((s) => !s.archived_at)
-  const lyrics = new Map(mine('song_lyrics').map((l) => [l.song_id, l.body as string]))
+  const songs = mine(rows.songs).filter((s) => !s.archived_at)
+  const lyrics = new Map(mine(rows.song_lyrics).map((l) => [l.song_id, l.body]))
 
   const roleSlug = slugs(roles)
   const memberSlug = slugs(members)
   const songSlug = slugs(songs)
 
-  const entry = (item: Row): SetlistEntry | null => {
+  const entry = (item: Tables<'setlist_items'>): SetlistEntry | null => {
     if (item.kind === 'break') {
       return compact({ kind: 'break', title: item.break_title, minutes: item.break_minutes })
     }
-    const song = songSlug.get(item.song_id)
+    const song = item.song_id && songSlug.get(item.song_id)
     // Archived since it was put on the list.
     if (!song) return null
     const people: Record<string, string[]> = {}
@@ -134,7 +136,7 @@ export function datasetFromRows(rows: Rows, bandSlug: string): Dataset | null {
     ),
     todos: [],
     names: Object.fromEntries(
-      mine('member_profiles').flatMap((p) => {
+      mine(rows.member_profiles).flatMap((p) => {
         const slug = memberSlug.get(p.member_id)
         return slug ? [[slug, { first: p.first_name, last: p.last_name ?? '' }]] : []
       }),

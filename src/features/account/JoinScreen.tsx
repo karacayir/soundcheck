@@ -37,7 +37,7 @@ export function JoinScreen() {
     void (async () => {
       const { data, error } = await (await supabase()).rpc('peek_invite', { token })
       if (error) setProblem(explain(error))
-      setInvite((data as Invite | null) ?? null)
+      setInvite((data as unknown as Invite | null) ?? null)
     })()
   }, [token])
 
@@ -55,7 +55,7 @@ export function JoinScreen() {
       })
       if (error) throw error
       await reloadAccount()
-      navigate(`/bands/${data as string}`, { replace: true })
+      navigate(`/bands/${data}`, { replace: true })
     } catch (error) {
       setProblem(explain(error))
       setBusy(false)

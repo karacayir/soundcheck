@@ -38,8 +38,8 @@ export function PeopleSheet({ open, onClose }: { open: boolean; onClose: () => v
         .gt('expires_at', new Date().toISOString()),
     ])
     if (users.error || invites.error) setProblem(explain(users.error ?? invites.error))
-    setSeats((users.data as Seat[] | null) ?? [])
-    setPending((invites.data as Pending[] | null) ?? [])
+    setSeats(users.data ?? [])
+    setPending(invites.data ?? [])
   }, [bandId])
 
   useEffect(() => {
@@ -56,9 +56,9 @@ export function PeopleSheet({ open, onClose }: { open: boolean; onClose: () => v
 
   const invite = (who: string, args: { member?: string; uses?: number; email?: string }) =>
     act(async () => {
-      const { data, error } = await (await supabase()).rpc('create_invite', { band: bandId, ...args })
+      const { data, error } = await (await supabase()).rpc('create_invite', { band: bandId!, ...args })
       if (error) return { error }
-      const url = `${window.location.origin}/join#${data as string}`
+      const url = `${window.location.origin}/join#${data}`
       setLink({ who, url })
       // Shown as well as copied: some browsers refuse the clipboard here.
       await navigator.clipboard?.writeText(url).catch(() => {})

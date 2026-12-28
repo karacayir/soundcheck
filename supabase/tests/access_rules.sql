@@ -202,6 +202,10 @@ begin
   select count(*) into n from public.member_profiles where member_id = person and full_name = 'Pat Lee';
   assert n = 1, 'a last name should be optional';
   begin
+    update public.member_profiles set first_name = ' ' where member_id = person;
+    assert false, 'a first name must not be empty';
+  exception when check_violation then null; end;
+  begin
     insert into public.member_profiles (member_id, band_id, full_name) values (other, a, 'Not me');
     assert false, 'members must not name somebody else';
   exception when insufficient_privilege then null; end;

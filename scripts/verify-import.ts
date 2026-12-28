@@ -7,8 +7,10 @@
  */
 import { isDeepStrictEqual } from 'node:util'
 import { loadContent } from '../build/load-content.ts'
-import { datasetFromRows, PRIVATE, TABLES, type Row, type Rows } from '../src/content/from-database.ts'
+import { datasetFromRows, PRIVATE, TABLES, type Rows } from '../src/content/from-database.ts'
 import { ChartDocSchema } from '../src/features/music/chart-schema.ts'
+
+type Row = Record<string, unknown>
 
 const url = process.env.SUPABASE_URL
 const key = process.env.SUPABASE_PUBLISHABLE_KEY
