@@ -78,25 +78,100 @@ set `PHONE_SIGN_IN` in `src/lib/backend.ts` to `true`.
 
 ## Changing the schema
 
-Add a file to `supabase/migrations/`; never change tables in the dashboard.
-Try it on dev before production.
+Everything about the database is a file in `supabase/`, applied by GitHub. Never
+change tables in the dashboard: the files would no longer describe what is there.
+
+1. Add a file to `supabase/migrations/`, named with a time later than the last
+   one: `npx supabase migration new <name>`.
+2. Try it on a database of your own. This needs Docker, and touches nothing real:
+
+   ```bash
+   npx supabase db start      # the first time
+   npx supabase db reset      # from nothing, through every migration
+   npm run db:test            # who may see and change what
+   ```
+
+3. Open a pull request. It builds a fresh database from the files, runs the same
+   test, and applies the migration to dev.
+4. Merge. The live database is changed first, then the site. If the migration
+   fails, the site stays as it was.
+
+Two things to keep in mind:
+
+- **Phones run the previous version** of the app until somebody taps Update. A
+  migration must not break that one: add first, and remove only in a later pull
+  request, once nothing uses the old column.
+- **A migration that has been pushed is done.** Dev has already run it, so editing
+  the file changes nothing there. Correct it with another migration. CI refuses
+  changes to those already on `main`.
+
+Dev is shared by all open pull requests. What one added stays there after it is
+closed unmerged, until a later migration removes it by hand.
+
+The whole way in, with codes, invites, editing and RSVPs, is checked on the dev
+project, cleaning up afterwards:
 
 ```bash
-npx supabase login
-REF=lhqxnqdhwzqvptrsplqq
-
-npx supabase db push --remote=$REF --dry-run
-npx supabase db push --remote=$REF
-
-# access rules: success is the error "ALL ACCESS RULES HOLD"
-npx supabase db query --remote=$REF --file supabase/tests/access_rules.sql
-
-# codes, invites, editing and RSVPs end to end, on dev, cleaning up afterwards
 SUPABASE_SECRET_KEY=... npm run db:check-sign-in
 ```
 
-A deploy does not apply migrations. Apply them to production before merging code
-that needs them, and keep them compatible with the version that is live.
+To apply migrations without GitHub:
+`SUPABASE_DB_PASSWORD=... scripts/migrate.sh dev` (or `prod`).
+
+## Backups
+
+The free plan has none, so [`backup.yml`](../.github/workflows/backup.yml) saves
+the live database every night, and keeps each copy for 90 days. Every copy is
+restored into an empty database and compared before the run counts as passed.
+GitHub emails you when one fails.
+
+A backup holds everything people entered, and the accounts with their email
+addresses. It does not hold the tables, which come from `supabase/migrations/`,
+or the sign-in settings. The repository is public, so anybody signed in to GitHub
+can download these files. Only `BACKUP_PASSWORD` opens them.
+
+**Before something risky**, take one by hand: **Actions → Back up the live
+database → Run workflow**.
+
+**To get something back,** download a file from a run on that page, unzip it, and
+load it into a database on your own machine:
+
+```bash
+npx supabase db start && npx supabase db reset
+BACKUP_PASSWORD=... scripts/restore.sh soundcheck-<date>.sql.gz.gpg
+npx supabase db query "select title, updated_at from songs"
+```
+
+Then copy what is missing into the live one. An earlier version of a single song
+needs no backup: every save keeps the one before it in `song_revisions`.
+
+**If the whole project is lost,** create a new one, put its address in
+`src/lib/backend.ts` and `scripts/database-url.sh`, and:
+
+```bash
+export SUPABASE_DB_PASSWORD=... BACKUP_PASSWORD=...
+scripts/migrate.sh prod
+scripts/restore.sh soundcheck-<date>.sql.gz.gpg "$(scripts/database-url.sh prod)"
+```
+
+Set up sign-in as above. People keep their accounts and sign in again with a code.
+
+## Passwords
+
+GitHub needs three, under **Settings → Secrets and variables → Actions**:
+
+| Secret | What it is |
+| --- | --- |
+| `SUPABASE_DEV_DB_PASSWORD` | database password of `soundcheck-dev` |
+| `SUPABASE_PROD_DB_PASSWORD` | database password of `soundcheck-prod` |
+| `BACKUP_PASSWORD` | opens the backups; at least 24 random characters |
+
+**Keep `BACKUP_PASSWORD` in a password manager as well.** GitHub never shows a
+secret again, and without it the backups cannot be opened by anybody. After
+changing it, the old one still opens the older files.
+
+A database password can be replaced at any time in Supabase, under **Project
+Settings → Database → Reset database password**. The app does not use it.
 
 ## Filling a new database
 
@@ -110,6 +185,5 @@ SUPABASE_URL=https://$REF.supabase.co SUPABASE_PUBLISHABLE_KEY=... npm run db:ve
 
 ## Not there yet
 
-The free plan has no backups, and pauses a project after about a week with
-hardly any use. A paused project is resumed from the dashboard; until then the
+The free plan pauses a project after about a week with hardly any use. A paused project is resumed from the dashboard; until then the
 app keeps showing the copy on each device.

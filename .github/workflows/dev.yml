@@ -52,8 +52,17 @@ jobs:
       group: deploy-dev
       cancel-in-progress: false
     steps:
-      # No checkout, no npm install, no build: this is the artifact CI just
-      # tested, and it is what goes up.
+      # For the migrations and the script that applies them. The site itself is
+      # not built here: what goes up is the artifact CI just tested.
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Before the site, which may need what they add.
+      - name: Apply migrations to the dev database
+        run: scripts/migrate.sh dev
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DEV_DB_PASSWORD }}
+
       - name: Take the build from CI
         uses: actions/download-artifact@v8
         with:

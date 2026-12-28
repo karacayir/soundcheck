@@ -1,0 +1,73 @@
+name: Back up the live database
+
+# The free Supabase plan keeps no backups. This keeps one a night for 90 days,
+# and proves each of them can be restored.
+#
+# The repository is public, so anybody signed in to GitHub can download these
+# files. They are encrypted with BACKUP_PASSWORD, and useless without it, which
+# goes for the band as well: GitHub never shows a secret again, so it has to be
+# written down somewhere else too.
+
+on:
+  schedule:
+    # 03:17 UTC. Not on the hour, when GitHub is busiest and skips runs.
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write # for the last step
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Back up
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Save an encrypted copy
+        id: save
+        run: |
+          file="soundcheck-$(date -u +%Y-%m-%d-%H%M).sql.gz.gpg"
+          scripts/backup.sh prod "$file"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_PROD_DB_PASSWORD }}
+
+      # Kept before it is checked: a backup that needs some work to restore
+      # still beats none.
+      - name: Keep it
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.save.outputs.file }}
+          path: ${{ steps.save.outputs.file }}
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Build an empty database
+        run: scripts/supabase.sh db start
+
+      - name: Restore the backup into it and compare
+        run: scripts/verify-backup.sh "${{ steps.save.outputs.file }}"
+
+      # GitHub switches a public repository's schedules off after 60 days
+      # without a commit, and the band edits songs in the app, not here.
+      # Enabling a workflow again starts that count over.
+      - name: Keep the schedule running
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/backup.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
