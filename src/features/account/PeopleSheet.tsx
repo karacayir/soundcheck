@@ -105,7 +105,7 @@ export function PeopleSheet({ open, onClose }: { open: boolean; onClose: () => v
                         size="sm"
                         variant="quiet"
                         onClick={() => {
-                          if (!window.confirm(`Remove ${member.name}'s access? Their name stays on the roster.`)) return
+                          if (!window.confirm(`Remove ${fullName(member.id)}'s access? Their name stays on the roster.`)) return
                           void act(async () =>
                             (await supabase()).from('band_users').delete().eq('band_id', bandId!).eq('user_id', seat.user_id),
                           )
@@ -130,7 +130,7 @@ export function PeopleSheet({ open, onClose }: { open: boolean; onClose: () => v
                         Cancel invite
                       </Button>
                     )}
-                    <Button size="sm" variant="solid" onClick={() => void invite(member.name, { member: id })}>
+                    <Button size="sm" variant="solid" onClick={() => void invite(fullName(member.id), { member: id })}>
                       Copy link
                     </Button>
                   </>
@@ -141,7 +141,7 @@ export function PeopleSheet({ open, onClose }: { open: boolean; onClose: () => v
                   className="mt-2 flex items-center gap-2"
                   onSubmit={(e) => {
                     e.preventDefault()
-                    void invite(member.name, { member: id, email: emails[member.id] }).then(() =>
+                    void invite(fullName(member.id), { member: id, email: emails[member.id] }).then(() =>
                       setEmails((all) => ({ ...all, [member.id]: '' })),
                     )
                   }}
@@ -149,7 +149,7 @@ export function PeopleSheet({ open, onClose }: { open: boolean; onClose: () => v
                   <Input
                     type="email"
                     required
-                    aria-label={`Email for ${member.name}`}
+                    aria-label={`Email for ${fullName(member.id)}`}
                     placeholder={waiting.find((w) => w.email)?.email ?? 'Email'}
                     value={emails[member.id] ?? ''}
                     onChange={(e) => setEmails((all) => ({ ...all, [member.id]: e.target.value }))}

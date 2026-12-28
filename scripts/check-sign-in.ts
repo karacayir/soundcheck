@@ -46,7 +46,7 @@ try {
     .insert({ slug: `check-${run}`, name: 'Check', visibility: 'public' }).select().single())
   band = made.id
   const member = ok('add a member', await admin.from('band_members')
-    .insert({ band_id: band, slug: 'kim', name: 'Kim', position: 0 }).select().single())
+    .insert({ band_id: band, slug: 'kim', first_name: 'Kim', position: 0 }).select().single())
   const song = ok('add a song', await admin.from('songs').insert({ band_id: band, title: 'Işık' }).select().single())
   check('the song address is made from its title', song.slug === 'isik')
   const event = ok('add an event', await admin.from('events')

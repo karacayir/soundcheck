@@ -16,16 +16,16 @@ roles:
   - { id: drums,  label: Drums,  slots: 1, view: musician }
 
 members:
-  - { id: doga,    name: Doğa,           roles: [vocals] }
-  - { id: berfin,  name: Berfin,         roles: [vocals] }
-  - { id: ekin,    name: Ekin Berkyürek, roles: [vocals] }
-  - { id: itri,    name: Itri,           roles: [guitar, vocals] }
-  - { id: yilmaz,  name: Yılmaz,         roles: [guitar] }
-  - { id: gonen,   name: Gönen,          roles: [guitar] }
-  - { id: ozan-a,  name: Ozan A,         roles: [guitar] }
-  - { id: selcuk,  name: Selçuk,         roles: [keys, vocals, drums] }
-  - { id: misra,   name: Mısra,          roles: [keys] }
-  - { id: dogukan, name: Doğukan,        roles: [bass] }
-  - { id: doruk,   name: Doruk,          roles: [bass, drums] }
-  - { id: kerem,   name: Kerem,          roles: [bass] }
-  - { id: burak,   name: Burak,          roles: [drums] }
+  - { id: doga,    first: Doğa,         last: Şimşek,      roles: [vocals] }
+  - { id: berfin,  first: Berfin Su,    last: Çınar,       roles: [vocals] }
+  - { id: ekin,    first: Ekin,         last: Berkyürek,   roles: [vocals] }
+  - { id: itri,    first: Itri,         last: Gerçek,      roles: [guitar, vocals] }
+  - { id: yilmaz,  first: Yılmaz Hasan, last: Akın,        roles: [guitar] }
+  - { id: gonen,   first: Gönen,        last: Gülnerman,   roles: [guitar] }
+  - { id: ozan-a,  first: Ozan,         last: Altuntaş,    roles: [guitar] }
+  - { id: selcuk,  first: Selçuk,       last: Ener,        roles: [keys, vocals, drums] }
+  - { id: misra,   first: Mısra,        last: Taşçı,       roles: [keys] }
+  - { id: dogukan, first: Doğukan,      last: Abuhanoğlu,  roles: [bass] }
+  - { id: doruk,   first: Doruk,        last: Er,          roles: [bass, drums] }
+  - { id: kerem,   first: Kerem,                           roles: [bass] }
+  - { id: burak,   first: Burak,        last: Karaçayır,   roles: [drums] }

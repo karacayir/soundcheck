@@ -10,7 +10,7 @@ import { NotFound } from './NotFound'
  */
 export function PrintScreen() {
   const { concertSlug } = useParams()
-  const { band, getConcert, memberName, setlistItems } = useContent()
+  const { band, getConcert, firstName, setlistItems } = useContent()
   const concert = getConcert(concertSlug)
   const items = useMemo(() => (concert ? setlistItems(concert) : []), [concert, setlistItems])
 
@@ -77,7 +77,7 @@ export function PrintScreen() {
                 </td>
                 {band.roles.map((role) => (
                   <td key={role.id} className="border border-black px-1 py-1">
-                    {(item.lineup[role.id] ?? []).map(memberName).join(', ')}
+                    {(item.lineup[role.id] ?? []).map(firstName).join(', ')}
                   </td>
                 ))}
               </tr>

@@ -49,17 +49,15 @@ export function AccountScreen() {
   )
 }
 
-function NameForm({ member }: { member: { id: string; slug: string; name: string } }) {
-  const { names, remote } = useContent()
-  const saved = names?.[member.slug]
-  const [name, setName] = useState(saved ?? { first: '', last: '' })
+function NameForm({ member }: { member: { id: string; slug: string } }) {
+  const { memberById, remote } = useContent()
+  const { first = '', last = '' } = memberById.get(member.slug) ?? {}
+  const [name, setName] = useState({ first, last })
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
 
-  // Arrives a moment after the page does.
-  useEffect(() => {
-    if (saved) setName(saved)
-  }, [saved])
+  // The newest arrives a moment after the page does.
+  useEffect(() => setName({ first, last }), [first, last])
 
   if (!remote) return null
 
@@ -68,7 +66,7 @@ function NameForm({ member }: { member: { id: string; slug: string; name: string
     setBusy(true)
     setProblem('')
     try {
-      await saveName(member.id, remote.bandId, name)
+      await saveName(member.id, name)
     } catch (error) {
       setProblem(explain(error))
     } finally {
@@ -76,12 +74,12 @@ function NameForm({ member }: { member: { id: string; slug: string; name: string
     }
   }
 
-  const unchanged = name.first.trim() === saved?.first && name.last.trim() === saved.last
+  const unchanged = name.first.trim() === first && name.last.trim() === last
   return (
     <form className="mb-8 flex max-w-sm flex-col items-start gap-3" onSubmit={(e) => void save(e)}>
       <NameFields value={name} onChange={setName} />
       <p className="m-0 text-[13px] text-ink-3">
-        Your band sees your full name. Everyone else sees {member.name}.
+        Everyone who opens the site can see your name.
       </p>
       <Problem>{problem}</Problem>
       <Button type="submit" size="sm" disabled={busy || unchanged || !name.first.trim()}>

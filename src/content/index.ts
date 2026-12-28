@@ -1,6 +1,6 @@
 import bundled from 'virtual:soundcheck-content'
 import { createStore, safeStorage, useStore } from '@/lib/store'
-import type { Concert, Dataset, Member, PersonName, Role, SetlistItem, Song } from './types'
+import type { Concert, Dataset, Member, Role, SetlistItem, Song } from './types'
 
 /**
  * What the band plays, from three places in order of preference:
@@ -19,9 +19,9 @@ export interface Content extends Dataset {
   roleById: Map<string, Role>
   memberById: Map<string, Member>
   getConcert: (slug: string | undefined) => Concert | undefined
-  memberName: (id: string) => string
-  /** The full name where the band has one and this person may see it. */
   fullName: (id: string) => string
+  /** For where several people share a line. With the last name if two share the first. */
+  firstName: (id: string) => string
   /**
    * The setlist with song numbers attached. Breaks do not consume a number —
    * "song 16" should mean the 16th thing you play, not the 17th row.
@@ -29,17 +29,23 @@ export interface Content extends Dataset {
   setlistItems: (concert: Concert) => SetlistItem[]
 }
 
-const written = (name?: PersonName) => name && `${name.first} ${name.last}`.trim()
-
 function build(dataset: Dataset): Content {
   const memberById = new Map(dataset.band.members.map((m) => [m.id, m]))
+  const fullName = (id: string) => {
+    const member = memberById.get(id)
+    return member ? [member.first, member.last].filter(Boolean).join(' ') : id
+  }
   return {
     ...dataset,
     memberById,
     roleById: new Map(dataset.band.roles.map((r) => [r.id, r])),
     getConcert: (slug) => dataset.concerts.find((c) => c.slug === slug),
-    memberName: (id) => memberById.get(id)?.name ?? id,
-    fullName: (id) => written(dataset.names?.[id]) ?? memberById.get(id)?.name ?? id,
+    fullName,
+    firstName: (id) => {
+      const first = memberById.get(id)?.first
+      const shared = dataset.band.members.some((m) => m.id !== id && m.first === first)
+      return first && !shared ? first : fullName(id)
+    },
     setlistItems: (concert) => {
       let number = 0
       return concert.setlist.map((entry, position) => {
@@ -51,16 +57,27 @@ function build(dataset: Dataset): Content {
   }
 }
 
+/**
+ * A copy kept by an earlier version has people under one name. Its lyrics are
+ * too good to throw away over that, so the names are put where they are now.
+ */
+export function withNames({ names, ...dataset }: Dataset & { names?: Record<string, Name> }): Dataset {
+  const members = dataset.band.members.map((member: Member & { name?: string }) => {
+    if (member.first) return member
+    const { name, ...rest } = member
+    const known = names?.[member.id]
+    return { ...rest, first: known?.first ?? name ?? member.id, last: known?.last || undefined }
+  })
+  return { ...dataset, band: { ...dataset.band, members } }
+}
+type Name = { first: string; last: string }
+
 function kept(): Dataset | null {
   try {
-    const dataset = JSON.parse(safeStorage.read(KEY) ?? 'null') as
-      | (Dataset & { fullNames?: unknown })
-      | null
-    // Where the previous version kept them; signing out would miss them there.
-    delete dataset?.fullNames
+    const dataset = JSON.parse(safeStorage.read(KEY) ?? 'null') as Dataset | null
     // A copy for another band, or a damaged one, is worse than the bundled one.
     return dataset?.band?.slug === bundled.band.slug && dataset.concerts && dataset.songs
-      ? dataset
+      ? withNames(dataset)
       : null
   } catch {
     return null
@@ -93,7 +110,7 @@ export function setDataset(dataset: Dataset): void {
 export function forgetPrivate(): void {
   const songs: Record<string, Song> = {}
   for (const [id, { lyrics: _lyrics, ...song }] of Object.entries(current.songs)) songs[id] = song
-  setDataset({ ...current, songs, names: {} })
+  setDataset({ ...current, songs })
 }
 
 /** Which roles a member covers in a given song, if any. */

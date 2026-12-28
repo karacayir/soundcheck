@@ -6,7 +6,7 @@ import { Chip } from '@/design/primitives'
 import { ShowRiver } from '@/features/setlist/ShowRiver'
 
 export function BandsScreen() {
-  const { band, concerts, songs } = useContent()
+  const { band, concerts, firstName, songs } = useContent()
   const bands = [band]
   const songCount = Object.keys(songs).length
 
@@ -39,7 +39,7 @@ export function BandsScreen() {
                   {b.members.length} members · {songCount} songs
                 </p>
                 <p className="mt-2 truncate text-[13px] text-ink-3">
-                  {b.members.map((m) => m.name).join(' · ')}
+                  {b.members.map((m) => firstName(m.id)).join(' · ')}
                 </p>
               </div>
               <ArrowRight

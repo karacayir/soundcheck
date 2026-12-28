@@ -1,5 +1,10 @@
-import type { PersonName } from '@/content/types'
 import { Field, Input } from '@/design/form'
+
+export interface PersonName {
+  first: string
+  /** Empty for somebody without one. */
+  last: string
+}
 
 /** Last name is optional: not everybody has one. */
 export function NameFields({

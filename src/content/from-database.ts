@@ -11,7 +11,6 @@ export const TABLES = [
   'member_roles',
   'songs',
   'song_lyrics',
-  'member_profiles',
   'events',
   'setlist_items',
   'setlist_lineup',
@@ -20,7 +19,7 @@ export const TABLES = [
 type Table = (typeof TABLES)[number]
 
 /** For the band only. A signed-out visitor is refused, so do not ask. */
-export const PRIVATE: readonly Table[] = ['song_lyrics', 'member_profiles']
+export const PRIVATE: readonly Table[] = ['song_lyrics']
 
 export type Rows = { [T in Table]: Tables<T>[] }
 export type SongRow = Tables<'songs'>
@@ -110,7 +109,8 @@ export function datasetFromRows(rows: Rows, bandSlug: string): Dataset | null {
       roles: roles.map((r) => ({ id: r.slug, label: r.label, slots: r.slots, view: r.view })),
       members: members.map((m) => ({
         id: m.slug,
-        name: m.name,
+        first: m.first_name,
+        last: m.last_name ?? undefined,
         roles: memberRoles
           .filter((r) => r.member_id === m.id)
           .map((r) => roleSlug.get(r.role_id))
@@ -135,12 +135,6 @@ export function datasetFromRows(rows: Rows, bandSlug: string): Dataset | null {
       }),
     ),
     todos: [],
-    names: Object.fromEntries(
-      mine(rows.member_profiles).flatMap((p) => {
-        const slug = memberSlug.get(p.member_id)
-        return slug ? [[slug, { first: p.first_name, last: p.last_name ?? '' }]] : []
-      }),
-    ),
     remote: { bandId: band.id, members: ids(members), events: ids(events), songs: ids(songs) },
   }
 }
