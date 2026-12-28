@@ -6,6 +6,11 @@
   //   npx supabase config diff --remote=<ref>
   //   npx supabase config push --remote=<ref>
   "project_id": "soundcheck",
+  "db": {
+    // The local database only. The usual 54322 is one of the ports Linux lends
+    // to outgoing connections, so now and then it was taken and CI failed.
+    "port": 15432
+  },
   "auth": {
     "enable_signup": true,
     "enable_anonymous_sign_ins": false,

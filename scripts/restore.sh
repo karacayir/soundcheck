@@ -7,7 +7,7 @@
 set -euo pipefail
 here=$(dirname "$0")
 file=${1:?backup file}
-export PGURL=${2:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}
+export PGURL=${2:-postgresql://postgres:postgres@127.0.0.1:15432/postgres}
 
 # Read to the end before any of it is loaded, so that a damaged file cannot
 # leave half of itself behind.
