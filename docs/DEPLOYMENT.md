@@ -25,7 +25,8 @@ push to main ──▶ prod.yml ──▶ dev.yml ──▶ ci.yml   (one build)
                      └──────▶ migrate dev, then deploy to dev
                      └──────▶ migrate live, then deploy ← the same build
 
-every night ──▶ backup.yml (save, encrypt, restore, compare)
+every Monday ──▶ backup.yml (save, encrypt, restore, compare)
+twice a day ───▶ keep-online.yml (reads a little, so nothing is paused)
 ```
 
 - **[`ci.yml`](../.github/workflows/ci.yml)** — `workflow_call` only. Nothing
@@ -36,8 +37,9 @@ every night ──▶ backup.yml (save, encrypt, restore, compare)
   once, entered either by a pull request or by `prod.yml` on merge.
 - **[`prod.yml`](../.github/workflows/prod.yml)** — calls `dev.yml`, then
   ships the same artifact to production.
-- **[`backup.yml`](../.github/workflows/backup.yml)** — separate from all that;
-  see [DATABASE.md](DATABASE.md#backups).
+- **[`backup.yml`](../.github/workflows/backup.yml)** and
+  **[`keep-online.yml`](../.github/workflows/keep-online.yml)** — separate from all
+  that; see [DATABASE.md](DATABASE.md#backups).
 
 What this buys:
 

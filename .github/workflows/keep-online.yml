@@ -1,0 +1,43 @@
+name: Keep the databases online
+
+# The free Supabase plan pauses a project after a week without enough activity.
+# A few reads a day are usually enough to prevent that. GitHub sends an email
+# when this fails, which means a database is not answering.
+
+on:
+  schedule:
+    - cron: '23 5,17 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write # for the last step
+
+jobs:
+  read:
+    name: Read from both
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Read a little from both databases
+        run: node scripts/keep-online.ts
+
+      # GitHub switches a public repository's schedules off after 60 days
+      # without a commit, and the band edits songs in the app, not here.
+      # Enabling a workflow again starts that count over.
+      - name: Keep the schedules running
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        run: |
+          for workflow in keep-online.yml backup.yml; do
+            gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/enable"
+          done
+        env:
+          GH_TOKEN: ${{ github.token }}
