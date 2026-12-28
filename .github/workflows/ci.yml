@@ -12,6 +12,34 @@ permissions:
   contents: read
 
 jobs:
+  # Needs no secrets, so it runs for forks too: the database it checks is one it
+  # builds itself, from nothing but the files in this commit.
+  database:
+    name: Database
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # With its parent: on a pull request that is what it would merge into, on
+      # main it is what was there before.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Migrations are only added, never changed
+        run: scripts/check-migrations.sh HEAD^1
+
+      - name: Build a database from the migrations
+        run: scripts/supabase.sh db start
+
+      - name: Access rules
+        run: scripts/test-access-rules.sh
+
   verify:
     name: Test & build
     runs-on: ubuntu-latest

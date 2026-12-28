@@ -42,6 +42,18 @@ jobs:
       # Literal, not ${{ env }} — the environment key has no env context.
       url: https://soundcheck-live.pages.dev
     steps:
+      # For the migrations and the script that applies them.
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Before the site, which may need what they add. If this fails the site
+      # stays as it was. Phones keep the previous version for a while, so a
+      # migration must not break that one either (see docs/DATABASE.md).
+      - name: Apply migrations to the live database
+        run: scripts/migrate.sh prod
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_PROD_DB_PASSWORD }}
+
       # No rebuild: this is the artifact CI built and tested and dev just
       # served, so production gets bytes that have already been exercised.
       - name: Take the build from CI
@@ -69,4 +81,6 @@ jobs:
       # Required repository secrets (Settings → Secrets and variables → Actions):
       #   CLOUDFLARE_API_TOKEN  — API token with "Cloudflare Pages — Edit" permission
       #   CLOUDFLARE_ACCOUNT_ID — from the Cloudflare dashboard sidebar
+      #   SUPABASE_DEV_DB_PASSWORD, SUPABASE_PROD_DB_PASSWORD
+      #   BACKUP_PASSWORD       — for backup.yml
       # See docs/DEPLOYMENT.md for full setup instructions.

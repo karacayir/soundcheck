@@ -15,6 +15,7 @@
     "test:e2e": "playwright test",
     "icons": "tsx scripts/make-icons.ts",
     "db:import-sql": "tsx scripts/import-content.ts",
+    "db:test": "scripts/test-access-rules.sh",
     "db:check-sign-in": "tsx scripts/check-sign-in.ts",
     "db:owner-invite": "tsx scripts/owner-invite.ts",
     "db:verify": "tsx scripts/verify-import.ts"
@@ -37,6 +38,7 @@
     "@types/react-dom": "^19.2.4",
     "@vitejs/plugin-react": "^6.1.0",
     "playwright-core": "^1.62.1",
+    "supabase": "3.8.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.23.12",
     "typescript": "~5.9.3",

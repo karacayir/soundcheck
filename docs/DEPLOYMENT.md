@@ -14,15 +14,18 @@ live site.
 
 ## How the pipeline is put together
 
-Three workflows, each defining one thing, layered so no work happens twice.
+Three workflows deploy, each defining one thing, layered so no work happens twice.
 
 ```
-pull request ──▶ dev.yml ──▶ ci.yml (install, typecheck, unit, build, e2e)
-                    └──────▶ deploy to dev  ← downloads that build
+pull request ──▶ dev.yml ──▶ ci.yml (install, typecheck, unit, build, e2e
+                    │                and, beside it, the database from nothing)
+                    └──────▶ migrate dev, then deploy to dev  ← that build
 
 push to main ──▶ prod.yml ──▶ dev.yml ──▶ ci.yml   (one build)
-                     └──────▶ deploy to dev
-                     └──────▶ deploy to production ← the same build
+                     └──────▶ migrate dev, then deploy to dev
+                     └──────▶ migrate live, then deploy ← the same build
+
+every night ──▶ backup.yml (save, encrypt, restore, compare)
 ```
 
 - **[`ci.yml`](../.github/workflows/ci.yml)** — `workflow_call` only. Nothing
@@ -33,11 +36,13 @@ push to main ──▶ prod.yml ──▶ dev.yml ──▶ ci.yml   (one build)
   once, entered either by a pull request or by `prod.yml` on merge.
 - **[`prod.yml`](../.github/workflows/prod.yml)** — calls `dev.yml`, then
   ships the same artifact to production.
+- **[`backup.yml`](../.github/workflows/backup.yml)** — separate from all that;
+  see [DATABASE.md](DATABASE.md#backups).
 
 What this buys:
 
-- **One build per commit.** The deploy jobs never check out, install, or run
-  vite — they download the artifact CI tested. Production serves the exact
+- **One build per commit.** The deploy jobs never install or run vite — they
+  apply migrations and download the artifact CI tested. Production serves the exact
   bytes the e2e suite ran against.
 - **One workflow per event.** A pull request runs `dev.yml` and nothing else; a
   merge runs `prod.yml` and nothing else.
@@ -99,6 +104,7 @@ secret**:
 | --- | --- |
 | `CLOUDFLARE_API_TOKEN` | the token from step 2 |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare dashboard sidebar, or `wrangler whoami` |
+| `SUPABASE_DEV_DB_PASSWORD`, `SUPABASE_PROD_DB_PASSWORD`, `BACKUP_PASSWORD` | [DATABASE.md](DATABASE.md#passwords) |
 
 Repository secrets, not environment secrets — `dev.yml` needs them on the pull
 request path, which has no environment.
