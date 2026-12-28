@@ -19,6 +19,7 @@ Three workflows deploy, each defining one thing, layered so no work happens twic
 ```
 pull request ──▶ dev.yml ──▶ ci.yml (install, typecheck, unit, build, e2e
                     │                and, beside it, the database from nothing)
+                    ├──────▶ known vulnerabilities in dependencies
                     └──────▶ migrate dev, then deploy to dev  ← that build
 
 push to main ──▶ prod.yml ──▶ dev.yml ──▶ ci.yml   (one build)
@@ -117,6 +118,35 @@ request path, which has no environment.
 automatically on first run. To require a human before anything goes live:
 **Settings → Environments → production → Required reviewers**. The dev deploy
 still runs; only the production job waits.
+
+### 5. Guard main
+
+**Settings → Rules → Rulesets → New branch ruleset**, set to *Active*, targeting
+the default branch, with:
+
+- **Require a pull request before merging**, 0 approvals
+- **Require status checks to pass**: `CI / Test & build`, `CI / Database` and
+  `Dependencies`
+- **Require code scanning results**: CodeQL, security alerts *High or higher*.
+  Needs **Settings → Advanced Security → CodeQL analysis → Default** first.
+
+Renaming one of those jobs in a workflow means renaming it here too, or every
+pull request waits for a check that never comes.
+
+## When "Dependencies" fails
+
+A package the app uses, or one that a package uses, has a published
+vulnerability. It may have nothing to do with the pull request it stops.
+
+```bash
+npm audit          # what, and how bad
+npm audit fix      # updates what can be updated safely
+```
+
+Run the tests and commit `package-lock.json`. If there is no fix yet, either wait
+for one or raise `--audit-level` in
+[`dev.yml`](../.github/workflows/dev.yml) for the time being. That is also the
+place to make it stricter: `moderate` or `low`.
 
 ## Custom domain
 

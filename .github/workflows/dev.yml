@@ -35,6 +35,30 @@ jobs:
     name: CI
     uses: ./.github/workflows/ci.yml
 
+  # Fails when any dependency, new or old, has a published vulnerability at or
+  # above the level below: low, moderate, high or critical. A rule on main makes
+  # it required (see docs/DEPLOYMENT.md, Guard main).
+  #
+  # Pull requests only, and nothing waits for it: a vulnerability published
+  # between opening and merging must not hold up what is already merged.
+  dependencies:
+    name: Dependencies
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      # Reads the lockfile, so nothing has to be installed.
+      - name: No known vulnerabilities, high or critical
+        run: npm audit --package-lock-only --audit-level=high
+
   deploy:
     name: Deploy to dev
     needs: verify
