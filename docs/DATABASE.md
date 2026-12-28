@@ -170,8 +170,10 @@ GitHub needs three, under **Settings → Secrets and variables → Actions**:
 secret again, and without it the backups cannot be opened by anybody. After
 changing it, the old one still opens the older files.
 
-A database password can be replaced at any time in Supabase, under **Project
-Settings → Database → Reset database password**. The app does not use it.
+Supabase shows a database password only while it is being set. If nobody wrote it
+down, set a new one: open the project, then **Project Settings → Database → Reset
+database password**, and put it in the GitHub secret. The app does not use it, so
+nothing stops working meanwhile.
 
 ## Filling a new database
 
