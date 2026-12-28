@@ -126,7 +126,8 @@ the default branch, with:
 
 - **Require a pull request before merging**, 0 approvals
 - **Require status checks to pass**: `CI / Test & build`, `CI / Database` and
-  `Dependencies`
+  `Dependencies`, with **Require branches to be up to date before merging**, so
+  that what was tested is exactly what lands on `main`
 - **Require code scanning results**: CodeQL, security alerts *High or higher*.
   Needs **Settings → Advanced Security → CodeQL analysis → Default** first.
 

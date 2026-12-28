@@ -14,7 +14,7 @@ content() { grep -vE '^(--|\\(un)?restrict )'; }
 
 "$here/restore.sh" "$file"
 "$here/decrypt.sh" "$file" | content >"$work/backup"
-"$here/dump.sh" postgresql://postgres:postgres@127.0.0.1:54322/postgres | content >"$work/restored"
+"$here/dump.sh" postgresql://postgres:postgres@127.0.0.1:15432/postgres | content >"$work/restored"
 
 # Says that they differ but never how: the log is public, the contents are not.
 if ! cmp --silent "$work/backup" "$work/restored"; then
