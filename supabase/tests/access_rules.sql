@@ -23,8 +23,9 @@ begin
   insert into public.song_lyrics (song_id, band_id, body) values (song_a, a, 'la la');
   insert into public.band_roles (band_id, slug, label, position) values (a, 'sing', 'Sing', 0) returning id into sing;
   insert into public.band_roles (band_id, slug, label, position) values (a, 'play', 'Play', 1) returning id into play;
-  insert into public.band_members (band_id, slug, name, position) values (a, 'p', 'P', 0) returning id into person;
-  insert into public.band_members (band_id, slug, name, position) values (a, 'q', 'Q', 1) returning id into other;
+  insert into public.band_members (band_id, slug, first_name, position) values (a, 'p', 'P', 0) returning id into person;
+  insert into public.band_members (band_id, slug, first_name, position) values (a, 'q', 'Q', 1) returning id into other;
+  insert into public.band_members (band_id, slug, first_name, position) values (z, 'p', 'Hidden', 0);
   insert into public.setlists (band_id, slug, title) values (a, 'gig', 'Gig') returning id into list;
   insert into public.events (band_id, slug, title, setlist_id) values (a, 'gig', 'Gig', list) returning id into gig;
 
@@ -184,35 +185,32 @@ begin
   assert public.peek_invite('wrong') is null, 'a wrong token must show nothing';
   set local role authenticated;
   perform set_config('request.jwt.claims', json_build_object('sub', stranger, 'role', 'authenticated')::text, true);
-  perform public.accept_invite(token, full_name => ' Pat Example ');
+  perform public.accept_invite(token, first_name => ' Pat Lee ', last_name => ' ');
   select count(*) into n from public.band_users where user_id = stranger and member_id = person and access = 'editor';
   assert n = 1, 'accepting should link the account to the name';
-  select count(*) into n from public.member_profiles where member_id = person and full_name = 'Pat Example';
-  assert n = 1, 'accepting should keep the full name';
-  insert into public.member_profiles (member_id, band_id, full_name) values (person, a, 'Pat New')
-    on conflict (member_id) do update set member_id = excluded.member_id, band_id = excluded.band_id, full_name = excluded.full_name;
-  select count(*) into n from public.member_profiles where member_id = person and first_name = 'Pat' and last_name = 'New';
-  assert n = 1, 'a full name from an older app should be split';
-  insert into public.member_profiles (member_id, band_id, first_name, last_name) values (person, a, 'Pat Lee ', 'Newer')
-    on conflict (member_id) do update set member_id = excluded.member_id, band_id = excluded.band_id,
-      first_name = excluded.first_name, last_name = excluded.last_name;
-  select count(*) into n from public.member_profiles where member_id = person and full_name = 'Pat Lee Newer';
-  assert n = 1, 'the full name should follow the first and last name';
-  update public.member_profiles set last_name = null where member_id = person;
-  select count(*) into n from public.member_profiles where member_id = person and full_name = 'Pat Lee';
-  assert n = 1, 'a last name should be optional';
+  select count(*) into n from public.band_members where id = person and name = 'Pat Lee' and last_name is null;
+  assert n = 1, 'accepting should correct the name, and a last name should be optional';
+  update public.band_members set last_name = 'Newer' where id = person;
+  select count(*) into n from public.band_members where id = person and name = 'Pat Lee Newer';
+  assert n = 1, 'the whole name should follow the first and last name';
   begin
-    update public.member_profiles set first_name = ' ' where member_id = person;
+    update public.band_members set first_name = ' ' where id = person;
     assert false, 'a first name must not be empty';
   exception when check_violation then null; end;
-  begin
-    insert into public.member_profiles (member_id, band_id, full_name) values (other, a, 'Not me');
-    assert false, 'members must not name somebody else';
-  exception when insufficient_privilege then null; end;
+  -- what the previous version of the app does
+  insert into public.member_profiles (member_id, band_id, first_name, last_name) values (person, a, 'Pat', 'Older')
+    on conflict (member_id) do update set member_id = excluded.member_id, band_id = excluded.band_id,
+      first_name = excluded.first_name, last_name = excluded.last_name;
+  select count(*) into n from public.band_members where id = person and name = 'Pat Older';
+  assert n = 1, 'a name saved by an older app should reach the roster';
   set local role anon;
+  select count(*) into n from public.band_members where id = person and first_name = 'Pat' and last_name = 'Older';
+  assert n = 1, 'everybody should see the names in a public band';
+  select count(*) into n from public.band_members where band_id = z;
+  assert n = 0, 'nobody outside should see the names in a private band';
   begin
-    perform 1 from public.member_profiles;
-    assert false, 'signed-out visitor must not see full names';
+    update public.band_members set first_name = 'hacked' where id = person;
+    assert false, 'signed-out visitor must not change names';
   exception when insufficient_privilege then null; end;
   set local role authenticated;
   begin
@@ -230,7 +228,7 @@ begin
     assert false, 'a taken name must not be taken again';
   exception when raise_exception then null; end;
   perform public.accept_invite(token, other, first_name => 'Ada Su', last_name => 'Example');
-  select count(*) into n from public.member_profiles where member_id = other and first_name = 'Ada Su' and full_name = 'Ada Su Example';
+  select count(*) into n from public.band_members where id = other and first_name = 'Ada Su' and name = 'Ada Su Example';
   assert n = 1, 'joining should keep first and last name apart';
   select count(*) into n from public.band_users where user_id = editor_a and member_id = other;
   assert n = 1, 'an open invite should let people pick their name';

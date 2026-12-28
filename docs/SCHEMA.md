@@ -77,8 +77,10 @@ The roster: the people in a band, whether or not they have an account.
 | `id` | uuid | key | Identifies the row. Never changes. |
 | `band_id` | uuid |  | The band it belongs to. |
 | `slug` | text |  | Short name used by the app. |
-| `name` | text |  | The short name, which everybody can see. |
 | `position` | integer |  | Where it comes in the order, from 0. |
+| `first_name` | text |  | First name, and any middle names. |
+| `last_name` | text | optional | Last name. Empty for somebody without one. |
+| `name` | text | optional, starts as `(first_name \|\| COALESCE((' '::text \|\| last_name), ''::text))` | First and last name together. Worked out from those two. |
 
 - `band_id` → [bands](#bands), deleted with it
 
@@ -87,7 +89,7 @@ The roster: the people in a band, whether or not they have an account.
 | Signed out | read | all |
 | Signed in | read | all |
 | Signed in | add | all |
-| Signed in | change | `slug`, `name`, `position` |
+| Signed in | change | `slug`, `position`, `first_name`, `last_name` |
 | Signed in | delete | all |
 
 and only rows where:
@@ -248,7 +250,7 @@ and only rows where:
 
 ### member_profiles
 
-Full names. Apart from band_members because only the band may see them.
+No longer used: names are in band_members. Kept for phones that still run an older version of the app, and passed on from here.
 
 | Column | Type | | What it is |
 | --- | --- | --- | --- |
@@ -495,7 +497,7 @@ and only rows where:
 
 | Function | Takes | Returns | Who can call it | What it does |
 | --- | --- | --- | --- | --- |
-| `accept_invite` | `token text, member uuid, full_name text, first_name text, last_name text` | text | signed in | Joins the band an invite link is for, under a name on its roster. Returns the band's slug. |
+| `accept_invite` | `token text, member uuid, first_name text, last_name text` | text | signed in | Joins the band an invite link is for, as somebody on its roster, and corrects their name if one is given. Returns the band's slug. |
 | `claim_invites` |  | integer | signed in | Run after every sign-in. Accepts invites addressed to this account's email or phone, and returns how many. |
 | `create_invite` | `band uuid, member uuid, uses integer, email text, phone text` | text | signed in | Makes an invite. Returns the secret for the link, which cannot be looked up later. |
 | `event_headcount` | `event uuid` | integer | everybody | How many people are coming, guests included, without saying who. |
@@ -519,5 +521,6 @@ In the schema `private`, which cannot be reached from outside.
 | `is_band_owner` | Does this account own the band? |
 | `join_band` | Adds the account to a band, for both kinds of invite. |
 | `keep_revision` | Stores the old version of a song or its lyrics, and raises the version. |
+| `pass_on_name` | Copies a name saved by an older version of the app to the roster. |
 | `sync_names` | Keeps full_name in step with first and last name. |
 | `touch` | Sets updated_at. |

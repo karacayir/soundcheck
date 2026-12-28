@@ -16,8 +16,10 @@ const slug = z
 
 export const MemberSchema = z.strictObject({
   id: slug,
-  /** Display name, as the band writes it. Turkish characters welcome. */
-  name: z.string().min(1),
+  /** First name and any middle names. Turkish characters welcome. */
+  first: z.string().min(1),
+  /** Left out for somebody without one. */
+  last: z.string().min(1).optional(),
   /** Roles this person can cover. Used to sanity-check lineups and to pick a default view. */
   roles: z.array(slug).min(1),
 })

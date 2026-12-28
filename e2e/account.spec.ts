@@ -16,8 +16,8 @@ async function backend(context: BrowserContext, options: { joined: boolean; conf
     bands: [{ id: band_id, slug: 'funky-monkey', name: 'Funky Monkey', tagline: null }],
     band_roles: [{ id: 'r1', band_id, slug: 'keys', label: 'Keys', slots: 1, view: 'musician', position: 0 }],
     band_members: [
-      { id: 'm1', band_id, slug: 'seco', name: 'Seço', position: 0 },
-      { id: 'm2', band_id, slug: 'misra', name: 'Mısra', position: 1 },
+      { id: 'm1', band_id, slug: 'selcuk', first_name: 'Selçuk', last_name: null, position: 0 },
+      { id: 'm2', band_id, slug: 'misra', first_name: 'Mısra', last_name: 'Taşçı', position: 1 },
     ],
     member_roles: [{ member_id: 'm1', role_id: 'r1', band_id, position: 0 }],
     songs: [song('s1', 'first', 'First Song'), song('s2', 'second', 'Second Song')],
@@ -64,13 +64,16 @@ async function backend(context: BrowserContext, options: { joined: boolean; conf
     if (path === 'rpc/peek_invite') {
       return json({
         band: 'Funky Monkey', band_slug: 'funky-monkey', member: null,
-        open_members: [{ id: 'm1', name: 'Seço' }, { id: 'm2', name: 'Mısra' }],
+        open_members: [
+          { id: 'm1', name: 'Selçuk', first: 'Selçuk', last: null },
+          { id: 'm2', name: 'Mısra Taşçı', first: 'Mısra', last: 'Taşçı' },
+        ],
       })
     }
     if (path === 'rpc/accept_invite') {
       state.joined = true
-      const { member, ...name } = request.postDataJSON() as Record<string, string>
-      tables['member_profiles'] = [{ member_id: member, band_id, ...name }]
+      const { member, first_name, last_name } = request.postDataJSON() as Record<string, string>
+      Object.assign(tables['band_members']!.find((m) => m['id'] === member)!, { first_name, last_name })
       return json('funky-monkey')
     }
     if (path === 'rpc/save_song') {
@@ -82,13 +85,13 @@ async function backend(context: BrowserContext, options: { joined: boolean; conf
       return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } })
     }
     if (path === 'band_users') {
-      return json(state.joined && signedIn ? [{ access: 'editor', bands: { slug: 'funky-monkey' }, band_members: { id: 'm1', slug: 'seco', name: 'Seço' } }] : [])
+      return json(state.joined && signedIn ? [{ access: 'editor', bands: { slug: 'funky-monkey' }, band_members: { id: 'm1', slug: 'selcuk' } }] : [])
     }
     if (path === 'event_rsvps' && request.method() === 'POST') {
       state.rsvp = request.postDataJSON()
       return route.fulfill({ status: 201, headers: { 'access-control-allow-origin': '*' } })
     }
-    if (['song_lyrics', 'member_profiles'].includes(path) && !(signedIn && state.joined)) return json([])
+    if (path === 'song_lyrics' && !(signedIn && state.joined)) return json([])
     const rows = tables[path] ?? []
     const id = url.searchParams.get('id') ?? url.searchParams.get('song_id')
     const found = id ? rows.filter((r) => `eq.${String(r['id'] ?? r['song_id'])}` === id) : rows
@@ -113,6 +116,24 @@ test('shows what is in the database, and keeps it when the connection goes', asy
   await context.route(/\.supabase\.co\//, (route) => route.abort())
   await page.reload()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('The Gig')
+})
+
+test('a copy kept by an earlier version keeps its lyrics and gets its names', async ({ page }) => {
+  const { band, songs, concerts } = loadContent()
+  const old = {
+    band: { ...band, members: band.members.map(({ first, last: _last, ...m }) => ({ ...m, name: first })) },
+    songs: { ...songs, 'bad-romance': { ...songs['bad-romance'], lyrics: '[Verse 1]\nKept words' } },
+    concerts,
+    todos: [],
+    names: { misra: { first: 'Mısra', last: 'Kept' } },
+  }
+  await page.addInitScript((copy) => localStorage.setItem('soundcheck:content:v1', copy), JSON.stringify(old))
+  await page.goto('/bands/funky-monkey')
+  await expect(page.getByText('Mısra Kept')).toBeVisible()
+  await expect(page.getByText('Doğa', { exact: true })).toBeVisible()
+  await page.goto('/bands/funky-monkey/february/bad-romance')
+  await page.getByRole('tab', { name: 'Lyrics' }).click()
+  await expect(page.getByText('Kept words')).toBeVisible()
 })
 
 test('a wrong code is explained, the right one signs in', async ({ page, context }) => {
@@ -140,31 +161,34 @@ test('an invited member picks their name, sees lyrics, and loses them on signing
   await page.goto('/join#secret')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Join Funky Monkey')
   await signIn(page)
-  await page.getByRole('button', { name: 'Seço' }).click()
-  await expect(page.getByRole('button', { name: 'Join as Seço' })).toBeDisabled()
-  await page.getByLabel('First name').fill('Seço')
+  // The name the band has for them is filled in, ready to be corrected.
+  await page.getByRole('button', { name: 'Mısra Taşçı' }).click()
+  await expect(page.getByLabel('Last name')).toHaveValue('Taşçı')
+  await page.getByRole('button', { name: 'Not me' }).click()
+  await page.getByRole('button', { name: 'Selçuk' }).click()
+  await expect(page.getByLabel('First name')).toHaveValue('Selçuk')
   await page.getByLabel('Last name').fill('Example')
-  await page.getByRole('button', { name: 'Join as Seço' }).click()
+  await page.getByRole('button', { name: 'Join', exact: true }).click()
   await expect(page).toHaveURL(/\/bands\/funky-monkey$/)
-  await expect(page.getByText('Seço Example')).toBeVisible()
+  await expect(page.getByText('Selçuk Example')).toBeVisible()
 
   await page.goto('/bands/funky-monkey/gig/first')
   await page.getByRole('tab', { name: 'Lyrics' }).click()
   await expect(page.getByText('Secret words')).toBeVisible()
   await page.getByRole('tab', { name: 'Chords' }).click()
-  await expect(page.getByRole('listitem').filter({ hasText: 'Seço Example' })).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: 'Selçuk Example' })).toBeVisible()
 
   await page.goto('/account')
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in')
-  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(/Secret words|Seço Example/)
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(/Secret words/)
 })
 
 test('a band member edits a song', async ({ page, context }) => {
   const state = await backend(context, { joined: true })
   await page.goto('/account')
   await signIn(page)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Seço')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Selçuk')
   await page.goto('/bands/funky-monkey/gig/first')
   await page.getByRole('link', { name: 'Edit song' }).click()
 
@@ -184,7 +208,7 @@ test('somebody else saving first is not overwritten', async ({ page, context }) 
   await backend(context, { joined: true, conflict: true })
   await page.goto('/account')
   await signIn(page)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Seço')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Selçuk')
   await page.goto('/bands/funky-monkey/gig/first/edit')
   await page.getByLabel('Title').fill('Mine')
   await page.getByRole('button', { name: 'Save' }).click()

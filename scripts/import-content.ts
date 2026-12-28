@@ -21,7 +21,7 @@ const seconds = (duration: string) => {
 const payload = {
   band: { slug: band.slug, name: band.name, tagline: band.tagline },
   roles: band.roles.map((role, position) => ({ ...role, slug: role.id, id: undefined, position })),
-  members: band.members.map((m, position) => ({ slug: m.id, name: m.name, position })),
+  members: band.members.map((m, position) => ({ slug: m.id, first_name: m.first, last_name: m.last, position })),
   member_roles: band.members.flatMap((m) =>
     m.roles.map((role, position) => ({ member: m.id, role, position })),
   ),
@@ -90,9 +90,10 @@ begin
   from jsonb_to_recordset(p -> 'roles')
     as x(slug text, label text, slots smallint, view text, position integer);
 
-  insert into public.band_members (band_id, slug, name, position)
-  select b, slug, name, position
-  from jsonb_to_recordset(p -> 'members') as x(slug text, name text, position integer);
+  insert into public.band_members (band_id, slug, first_name, last_name, position)
+  select b, slug, first_name, last_name, position
+  from jsonb_to_recordset(p -> 'members')
+    as x(slug text, first_name text, last_name text, position integer);
 
   insert into public.member_roles (member_id, role_id, band_id, position)
   select m.id, r.id, b, x.position

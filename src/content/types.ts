@@ -38,16 +38,8 @@ export interface Dataset {
   songs: Record<string, Song>
   /** Fields the band still has to fill in, surfaced by `npm run content:check`. */
   todos: ContentTodo[]
-  /** By member id. Band only, so empty when signed out. */
-  names?: Record<string, PersonName>
   /** Database ids, present once the content came from there and can be edited. */
   remote?: RemoteIds
-}
-
-export interface PersonName {
-  first: string
-  /** Empty for somebody without one. */
-  last: string
 }
 
 export interface RemoteIds {

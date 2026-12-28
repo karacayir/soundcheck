@@ -63,23 +63,29 @@ export type Database = {
       band_members: {
         Row: {
           band_id: string;
+          first_name: string;
           id: string;
-          name: string;
+          last_name: string | null;
+          name: string | null;
           position: number;
           slug: string;
         };
         ComputedFields: never;
         Insert: {
           band_id: string;
+          first_name: string;
           id?: string;
-          name: string;
+          last_name?: string | null;
+          name?: never;
           position: number;
           slug: string;
         };
         Update: {
           band_id?: string;
+          first_name?: string;
           id?: string;
-          name?: string;
+          last_name?: string | null;
+          name?: never;
           position?: number;
           slug?: string;
         };
@@ -679,13 +685,7 @@ export type Database = {
     };
     Functions: {
       accept_invite: {
-        Args: {
-          first_name?: string;
-          full_name?: string;
-          last_name?: string;
-          member?: string;
-          token: string;
-        };
+        Args: { first_name?: string; last_name?: string; member?: string; token: string };
         Returns: string;
       };
       claim_invites: { Args: Record<PropertyKey, never>; Returns: number };

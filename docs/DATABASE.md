@@ -24,7 +24,7 @@ database answers. Nothing is replaced while a song is playing.
 | | Signed out | Signed in | Band editor | Band owner |
 | --- | --- | --- | --- | --- |
 | Songs, setlists, events, roster of a public band | read | read | read, edit | read, edit |
-| Lyrics, full names, edit history | no | no | yes | yes |
+| Lyrics, edit history | no | no | yes | yes |
 | RSVP to an event that is open for it | no | own answer | sees all answers | sees all answers |
 | Invite or remove people, band name, visibility | no | no | no | yes |
 
@@ -43,9 +43,9 @@ The roster exists without accounts; an account takes over a name on it.
 - **Email:** the owner saves an address next to a name, and whoever signs in
   with that address gets it. Phone numbers work the same way in the database.
 
-Joining asks for a first and last name. Signed-in band members see full names;
-everybody else sees the short one from the roster. Full names live in
-`member_profiles`, never in `content/`, which is public.
+Joining shows the first and last name on the roster, to correct if it is wrong.
+Everybody can see both. Setlist rows and the printed sheet, where several people
+share a line, show first names only, with the last name if two share the first.
 
 Links hold a secret of which only the hash is stored, and last 14 days. The very
 first owner comes from the command line:
@@ -128,7 +128,7 @@ To apply migrations without GitHub:
 ## Backups
 
 The free plan has none, so [`backup.yml`](../.github/workflows/backup.yml) saves
-the live database every night, and keeps each copy for 90 days. Every copy is
+the live database every Monday, and keeps each copy for 90 days. Every copy is
 restored into an empty database and compared before the run counts as passed.
 GitHub emails you when one fails.
 
@@ -147,6 +147,15 @@ load it into a database on your own machine:
 npx supabase db start && npx supabase db reset
 BACKUP_PASSWORD=... scripts/restore.sh soundcheck-<date>.sql.gz.gpg
 npx supabase db query "select title, updated_at from songs"
+```
+
+A backup fits the tables as they were that day. If they have changed since,
+build them as they were, load it, and then bring it up to date:
+
+```bash
+npx supabase db reset --version <the last migration from before the backup>
+BACKUP_PASSWORD=... scripts/restore.sh soundcheck-<date>.sql.gz.gpg
+npx supabase migration up
 ```
 
 Then copy what is missing into the live one. An earlier version of a single song
@@ -192,7 +201,14 @@ SUPABASE_URL=https://$REF.supabase.co SUPABASE_PUBLISHABLE_KEY=... npm run db:ve
 
 `db:verify` compares with `content/`, so it only passes until somebody edits.
 
-## Not there yet
+## Staying online
 
-The free plan pauses a project after about a week with hardly any use. A paused project is resumed from the dashboard; until then the
-app keeps showing the copy on each device.
+The free plan pauses a project after a week without enough activity in its
+database. [`keep-online.yml`](../.github/workflows/keep-online.yml) reads a little
+from both twice a day, which Supabase says is
+[usually enough](https://supabase.com/kb/faqs/platform/free-project-pausing), but
+does not promise. Only a paid plan is never paused.
+
+Supabase emails about a week before pausing a project. A paused one is resumed
+from the dashboard; until then the app keeps showing the copy on each device, but
+nobody can sign in, edit or RSVP.

@@ -174,7 +174,7 @@ function SongRow({
   memberId: string | null
   segueFromPrevious: boolean
 }) {
-  const { band, memberName, roleById } = useContent()
+  const { band, firstName, roleById } = useContent()
   const song = item.song_
   const myRoles = rolesInSong(item, memberId)
   const iPlay = myRoles.length > 0
@@ -184,7 +184,7 @@ function SongRow({
     .flatMap((role) => item.lineup[role.id] ?? [])
     .filter((id) => id !== memberId)
   // Three names plus a count reads faster than a line that trails off mid-word.
-  const others = allOthers.slice(0, 3).map(memberName)
+  const others = allOthers.slice(0, 3).map(firstName)
   if (allOthers.length > others.length) others.push(`+${allOthers.length - others.length}`)
 
   return (

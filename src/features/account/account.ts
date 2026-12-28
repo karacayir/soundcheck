@@ -1,9 +1,9 @@
 import { BAND_SLUG, forgetPrivate, getContent } from '@/content'
 import { refreshContent } from '@/content/sync'
-import type { PersonName } from '@/content/types'
 import { prefsStore, setPrefs } from '@/features/session/prefs'
 import { supabase } from '@/lib/backend'
 import { createStore, useStore } from '@/lib/store'
+import type { PersonName } from './NameFields'
 
 export type Contact = { email: string } | { phone: string }
 
@@ -13,7 +13,7 @@ export interface Account {
   /** The address or number they signed in with. */
   contact?: string
   /** Set when this account belongs to the band. */
-  membership?: { access: 'owner' | 'editor'; member: { id: string; slug: string; name: string } | null }
+  membership?: { access: 'owner' | 'editor'; member: { id: string; slug: string } | null }
 }
 
 const store = createStore<Account>({ status: 'loading' })
@@ -43,7 +43,7 @@ async function readAccount(): Promise<Account> {
   }
   const { data: rows } = await db
     .from('band_users')
-    .select('access, bands!inner(slug), band_members(id, slug, name)')
+    .select('access, bands!inner(slug), band_members(id, slug)')
     .eq('user_id', user.id)
     .eq('bands.slug', BAND_SLUG)
   const row = rows?.[0]
@@ -86,10 +86,13 @@ export async function signOut(): Promise<void> {
   forgetPrivate()
 }
 
-export async function saveName(memberId: string, bandId: string, name: PersonName): Promise<void> {
-  const { error } = await (await supabase())
-    .from('member_profiles')
-    .upsert({ member_id: memberId, band_id: bandId, first_name: name.first.trim(), last_name: name.last.trim() || null })
+export async function saveName(memberId: string, name: PersonName): Promise<void> {
+  const { data, error } = await (await supabase())
+    .from('band_members')
+    .update({ first_name: name.first.trim(), last_name: name.last.trim() || null })
+    .eq('id', memberId)
+    .select('id')
   if (error) throw error
+  if (data.length === 0) throw { code: '42501' }
   await refreshContent()
 }

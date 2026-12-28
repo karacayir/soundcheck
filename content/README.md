@@ -131,11 +131,12 @@ transitions:
 
 ```yaml
 members:
-  - { id: doga, name: Doğa, roles: [vocals] }
+  - { id: doga, first: Doğa, last: Şimşek, roles: [vocals] }
 ```
 
 - `id` must be lowercase, no spaces, no accented characters (`dogukan`, `ozan-a`).
-- `name` can be written however you like (`Doğa`, `Ekin Berkyürek`).
+- `first` and `last` are written the way the person writes them. Middle names go
+  with the first; `last` can be left out.
 - `roles` are the instruments that person can cover.
 
 The `slots` number under `roles:` is how many columns a role gets on the
