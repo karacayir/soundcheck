@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { loadContent } from '../build/load-content.ts'
-import { datasetFromRows, type Row, type Rows } from '@/content/from-database'
+import { datasetFromRows, type SongRow, type Rows } from '@/content/from-database'
 import { chartFromSong } from '@/features/music/chart-doc'
 import { draftFromRow, newSection, problemWith, rowFromDraft } from '@/features/song/edit'
 import { backendFor } from '@/lib/backend'
 
 const song = loadContent().songs['bad-romance']!
-const row: Row = {
-  id: 'song-1',
+const edited = {
   title: song.title,
   artist: song.artist,
   key: song.key,
@@ -21,12 +20,23 @@ const row: Row = {
   transition_out: null,
   chart: chartFromSong(song),
 }
+const row = {
+  ...edited,
+  id: 'song-1',
+  band_id: 'b',
+  slug: 'bad-romance',
+  links: {},
+  tags: [],
+  version: 1,
+  archived_at: null,
+  created_at: '2026-01-01',
+  updated_at: '2026-01-01',
+} as unknown as SongRow
 
 describe('editing a song', () => {
   it('changes nothing when nothing was changed', () => {
-    const { id: _id, ...fields } = row
     // Trailing newlines in notes are the one thing a form tidies away.
-    expect(rowFromDraft(draftFromRow(row, ''), row)).toEqual({ ...fields, notes: row.notes.trim() })
+    expect(rowFromDraft(draftFromRow(row, ''), row)).toEqual({ ...edited, notes: song.notes!.trim() })
   })
 
   it('writes new chords as bars', () => {
@@ -34,7 +44,7 @@ describe('editing a song', () => {
     draft.meter = '7/8'
     draft.sections = [{ ...draft.sections[0]!, chords: '| Dm | G C |' }]
     const { chart } = rowFromDraft(draft, row)
-    expect(chart.sections[0].bars[1].chords).toEqual([
+    expect(chart.sections[0]!.bars[1]!.chords).toEqual([
       { at: [0, 1], symbol: 'G' },
       { at: [7, 16], symbol: 'C' },
     ])
@@ -45,11 +55,11 @@ describe('editing a song', () => {
 
   it('leaves bars it cannot show exactly as they were', () => {
     const bars = [{ meter: '7/8', chords: [{ at: [1, 8], symbol: 'C' }] }]
-    const odd = { ...row, chart: { schema: 1, cues: [], sections: [{ id: 'a', label: 'A', repeat: 1, bars }] } }
+    const odd = { ...row, chart: { schema: 1, cues: [], sections: [{ id: 'a', label: 'A', repeat: 1, bars }] } } as unknown as SongRow
     const draft = draftFromRow(odd, '')
     expect(draft.sections[0]!.chords).toBeNull()
     draft.title = 'Renamed'
-    expect(rowFromDraft(draft, odd).chart.sections[0].bars).toEqual(bars)
+    expect(rowFromDraft(draft, odd).chart.sections[0]!.bars).toEqual(bars)
   })
 
   it('explains what is wrong before saving', () => {
@@ -66,8 +76,7 @@ describe('editing a song', () => {
 describe('reading the database', () => {
   it('skips setlist entries whose song was archived', () => {
     const of = { band_id: 'b' }
-    const base = { ...row, ...of, links: {}, tags: [] }
-    const rows: Rows = {
+    const rows = {
       bands: [{ id: 'b', slug: 'x', name: 'X' }],
       band_roles: [],
       band_members: [],
@@ -77,13 +86,13 @@ describe('reading the database', () => {
       setlist_lineup: [],
       events: [{ ...of, id: 'e', slug: 'gig', title: 'Gig', setlist_id: 'l' }],
       songs: [
-        { ...base, id: 's1', slug: 'one' },
-        { ...base, id: 's2', slug: 'two', archived_at: '2026-01-01' },
+        { ...row, id: 's1', slug: 'one' },
+        { ...row, id: 's2', slug: 'two', archived_at: '2026-01-01' },
       ],
       setlist_items: ['s1', 's2'].map((song_id, position) => ({
         ...of, id: song_id, setlist_id: 'l', position, kind: 'song', song_id, segue: false,
       })),
-    }
+    } as Partial<Record<keyof Rows, object[]>> as Rows
     const dataset = datasetFromRows(rows, 'x')!
     expect(dataset.concerts[0]!.setlist.map((e) => e.kind === 'song' && e.song)).toEqual(['one'])
     expect(datasetFromRows(rows, 'other')).toBeNull()

@@ -1,7 +1,7 @@
 import { engine } from '@/features/audio/engine'
 import { supabase } from '@/lib/backend'
 import { BAND_SLUG, setDataset } from '.'
-import { datasetFromRows, PRIVATE, TABLES, type Row, type Rows } from './from-database'
+import { datasetFromRows, PRIVATE, TABLES, type Rows } from './from-database'
 
 const EVERY_MS = 60_000
 
@@ -12,7 +12,7 @@ async function load(): Promise<void> {
   const db = await supabase()
   const { data: bands, error } = await db.from('bands').select('*').eq('slug', BAND_SLUG)
   if (error) throw error
-  const band = (bands as Row[])[0]
+  const band = bands[0]
   if (!band) return
 
   const { data: session, error: sessionError } = await db.auth.getSession()
@@ -28,7 +28,7 @@ async function load(): Promise<void> {
       }
       const result = await db.from(table).select('*').eq('band_id', band.id)
       if (result.error) throw result.error
-      rows[table] = result.data as Row[]
+      Object.assign(rows, { [table]: result.data })
     }),
   )
   const dataset = datasetFromRows(rows as Rows, BAND_SLUG)

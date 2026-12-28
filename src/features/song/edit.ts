@@ -1,4 +1,4 @@
-import { clock, type Row } from '@/content/from-database'
+import { clock, type SongRow } from '@/content/from-database'
 import { barsFromString, barsToString, isBlank } from '@/features/music/chart-doc'
 import type { ChartBar, ChartDoc } from '@/features/music/chart-schema'
 
@@ -30,8 +30,8 @@ export interface SectionDraft {
   bars: ChartBar[]
 }
 
-export function draftFromRow(row: Row, lyrics: string): SongDraft {
-  const chart = row.chart as ChartDoc
+export function draftFromRow(row: SongRow, lyrics: string): SongDraft {
+  const chart = row.chart as unknown as ChartDoc
   return {
     title: row.title,
     artist: row.artist ?? '',
@@ -80,9 +80,9 @@ export function problemWith(draft: SongDraft): string | null {
 const orNull = (text: string) => text.trim() || null
 
 /** The draft as database columns. `original` supplies what the form does not show. */
-export function rowFromDraft(draft: SongDraft, original: Row): Row {
+export function rowFromDraft(draft: SongDraft, original: SongRow) {
   const meter = draft.meter.trim()
-  const chart = original.chart as ChartDoc
+  const chart = original.chart as unknown as ChartDoc
   const [m, s] = draft.duration.trim().split(':').map(Number)
   const kept = new Set(draft.sections.map((section) => section.id))
   return {

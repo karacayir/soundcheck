@@ -46,10 +46,10 @@ async function readAccount(): Promise<Account> {
     .select('access, bands!inner(slug), band_members(id, slug, name)')
     .eq('user_id', user.id)
     .eq('bands.slug', BAND_SLUG)
-  const row = rows?.[0] as unknown as
-    | { access: 'owner' | 'editor'; band_members: { id: string; slug: string; name: string } | null }
-    | undefined
-  return row ? { ...base, membership: { access: row.access, member: row.band_members } } : base
+  const row = rows?.[0]
+  if (!row) return base
+  // The database allows only these two (see docs/SCHEMA.md); its types say text.
+  return { ...base, membership: { access: row.access as 'owner' | 'editor', member: row.band_members } }
 }
 
 /** After anything that changes who this account is in the band. */

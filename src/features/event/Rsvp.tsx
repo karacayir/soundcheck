@@ -35,7 +35,7 @@ export function Rsvp({ concert }: { concert: Concert }) {
     if (!eventId) return
     const db = await supabase()
     const count = await db.rpc('event_headcount', { event: eventId })
-    setHeadcount(count.error ? null : (count.data as number))
+    setHeadcount(count.error ? null : (count.data))
     if (!userId) return setAnswers([])
     const { data } = await db
       .from('event_rsvps')
