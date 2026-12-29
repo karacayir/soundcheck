@@ -5,8 +5,6 @@
  */
 const SETTLE_AFTER_MS = 5000
 const SETTLE_TAU_MS = 900
-/** Ambient drift does not need more than this; beats get every frame. */
-const AMBIENT_FRAME_MS = 32
 
 export interface Drifter {
   draw: (time: number, now: number) => void
@@ -22,14 +20,14 @@ class DustClock {
   private drifters = new Set<Drifter>()
   private raf = 0
   private last = 0
-  private lastAmbient = 0
   private touched = 0
   private speed = 0
   /** Dust time, in seconds. Slows to a stop rather than cutting out. */
   time = 40
 
   constructor() {
-    for (const type of ['pointermove', 'pointerdown', 'scroll', 'keydown'] as const) {
+    // Not `scroll`: next to a live band the page scrolls by itself, for hours.
+    for (const type of ['pointermove', 'pointerdown', 'wheel', 'touchmove', 'keydown'] as const) {
       window.addEventListener(type, () => this.wake(), { passive: true })
     }
   }
@@ -56,8 +54,8 @@ class DustClock {
     this.speed += (target - this.speed) * (1 - Math.exp(-dt / SETTLE_TAU_MS))
     this.time += (dt / 1000) * this.speed
 
-    const ambient = this.speed > 0.01 && now - this.lastAmbient >= AMBIENT_FRAME_MS
-    if (ambient) this.lastAmbient = now
+    // Every frame that the screen can show. It is the grain that is coarse, never the movement.
+    const ambient = this.speed > 0.01
     let live = false
     for (const drifter of this.drifters) {
       const isLive = !still && (drifter.live?.() ?? false)

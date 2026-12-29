@@ -1,5 +1,6 @@
 import { instrumentsOf, playBar, type Arrangement, type PlayedNote } from './arrange'
 import type { AudioEngine } from './engine'
+import { voicingOf } from './harmony'
 import { beep } from './sampler'
 
 /** Loads what a song's band plays on. */
@@ -44,4 +45,13 @@ export function installBand(engine: AudioEngine, getSong: () => Arrangement): ()
     engine.setVoice('click', null)
     engine.setVoice('band', null)
   }
+}
+
+/** Plays one chord on the keys of this song's band, bass note first. */
+export function hearChord(engine: AudioEngine, song: Arrangement, symbol: string): void {
+  const keys = voicingOf(symbol, 'wide')
+  if (!keys.length) return
+  void engine.tryOut((ctx, into, time) => {
+    keys.forEach((key, i) => engine.sampler.note(ctx, into.keys, song.groove.keys.sound, key, time + i * 0.012, 1.1, 0.8))
+  })
 }

@@ -10,6 +10,12 @@
  *
  * The last one also ends the segue from those songs into the next one there.
  *
+ *   npm run song:save -- --timing --setlist february
+ *
+ * Adds when each line is sung, from the texts that song:check found, so that
+ * the page follows the words to the beat. It starts from what is on the site,
+ * not from a draft, and leaves alone every section that somebody timed.
+ *
  * It signs in with a code by email, like the app, and can do no more than that
  * person can. It shows every change and asks before saving. What somebody has
  * changed in the app meanwhile is left alone, unless the song is named together
@@ -18,17 +24,22 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
+import { songFromRow, type SongRow } from '../../src/content/from-database.ts'
+import type { Song } from '../../src/content/types.ts'
+import type { ChartDoc } from '../../src/features/music/chart-schema.ts'
 import type { Json } from '../../src/lib/database.types.ts'
 import { fateOf, songChanges, wordChanges } from './changes.ts'
-import { columnsFromSong } from './columns.ts'
+import { columnsFromSong, type SongColumns } from './columns.ts'
 import { must, openDatabase, readBook, setlistCalled, songsOn, type Setlist } from './database.ts'
 import { lastDraft, markSeen, readDraft, retireDraft, seenIn } from './draft.ts'
-import { WORK_DIR } from './research.ts'
+import { WORK_DIR, type Research } from './research.ts'
+import { addTiming, keepTiming, timingFor } from './timing.ts'
 
 const args = process.argv.slice(2)
 const flag = (name: string) => args.includes(name) && args.splice(args.indexOf(name), 1).length > 0
 const live = flag('--live')
 const overEdits = flag('--over-edits')
+const timing = flag('--timing')
 const setlist = flag('--setlist') ? (args.shift() ?? '') : undefined
 const noSegue = flag('--no-segue') ? (args.shift() ?? '').split(',').filter(Boolean) : []
 
@@ -45,6 +56,20 @@ async function choose<T>(question: string, options: Map<string, T>): Promise<T |
   }
 }
 
+/** The song as it is on the site, and when its lines are sung. */
+function timedFields(row: SongRow, words: string | undefined): SongColumns {
+  const file = join(WORK_DIR, row.slug, 'research.json')
+  const found = existsSync(file) ? timingFor(songFromRow(row, words), (JSON.parse(readFileSync(file, 'utf8')) as Research).texts) : null
+  if (!found) console.log(`\n${row.title}: no timed words that fit. Has song:check seen it?`)
+  const chart = row.chart as unknown as ChartDoc
+  return { ...(row as unknown as SongColumns), chart: (found ? addTiming(chart, found.timing) : chart) as unknown as SongColumns['chart'] }
+}
+
+function draftFields(draft: Song, row: SongRow | undefined): SongColumns {
+  const fields = columnsFromSong(draft)
+  return { ...fields, chart: keepTiming(fields.chart as unknown as ChartDoc, row?.chart as unknown as ChartDoc | undefined) as unknown as SongColumns['chart'] }
+}
+
 function wordsOf(slug: string): string | undefined {
   const file = join(WORK_DIR, slug, 'lyrics.txt')
   return (existsSync(file) && readFileSync(file, 'utf8').trim()) || undefined
@@ -55,7 +80,7 @@ try {
   // Before asking for a code, so that a mistyped name does not cost one.
   const first = await readBook(db)
   const slugs = setlist === undefined ? args : songsOn(setlistCalled(first, setlist))
-  const drafts = new Map(slugs.map((slug) => [slug, readDraft(slug) ?? (live ? null : lastDraft(slug))]))
+  const drafts = new Map(slugs.map((slug) => [slug, timing ? null : (readDraft(slug) ?? (live ? null : lastDraft(slug)))]))
   const unknown = slugs.filter((slug) => !drafts.get(slug) && !first.songs.has(slug))
   if (!slugs.length || unknown.length) {
     throw new Error(unknown.length ? `neither in the database nor a draft here: ${unknown.join(', ')}` : 'which songs?')
@@ -84,11 +109,12 @@ try {
   const plans = slugs.map((slug) => {
     const row = book.songs.get(slug)
     const draft = drafts.get(slug)
-    const fields = draft && columnsFromSong(draft)
     const saved = texts.find((text) => text.song_id === row?.id)
-    const words = wordsOf(slug)
+    const words = timing ? undefined : wordsOf(slug)
+    const fields = timing ? timedFields(row!, saved?.body) : draft && draftFields(draft, row)
     const seen = seenIn(slug, place)
-    const over = overEdits && args.includes(slug)
+    // Timing goes on top of whatever is there, so there is nothing to overwrite.
+    const over = timing || (overEdits && args.includes(slug))
     const inSong = fields ? songChanges(row, fields) : []
     const inWords = words ? wordChanges(saved?.body, words) : []
     const song = fateOf(inSong, row?.version, seen.song, over)

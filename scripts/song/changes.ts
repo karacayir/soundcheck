@@ -40,10 +40,15 @@ export function songChanges(row: SongRow | undefined, next: SongColumns): string
   if (!out.some((line) => line.startsWith('chart')) && [...a.keys()].join() !== [...b.keys()].join()) {
     out.push('chart  sections in another order')
   }
-  const cues = (chart: ChartDoc) => chart.cues.map((cue) => `${cue.at ?? ''}:${cue.text}`)
+  const cues = (chart: ChartDoc) => chart.cues.map((cue) => `${cue.at ?? ''}:${cue.bar ?? ''}:${cue.text}`)
   const added = cues(now).filter((cue) => !cues(was).includes(cue)).length
   const gone = cues(was).filter((cue) => !cues(now).includes(cue)).length
   if (added || gone) out.push(`cues  ${added} added, ${gone} taken out`)
+  const lines = (chart: ChartDoc) => Object.entries(chart.timing ?? {}).flatMap(([id, beats]) => beats.flatMap((beat, i) => (beat === null ? [] : [`${id}:${i}:${beat}`])))
+  const [timed, wasTimed] = [lines(now), lines(was)]
+  if (timed.length !== wasTimed.length || timed.some((line) => !wasTimed.includes(line))) {
+    out.push(`timing  ${timed.length} lines have their beat, ${wasTimed.length} had`)
+  }
   return out
 }
 

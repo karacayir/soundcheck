@@ -203,6 +203,126 @@
     mask-composite: add, intersect, add, intersect, add, intersect, add;
   }
 
+  /* Changed, and not saved yet: a stroke of a highlighter that runs dry
+     towards the end. It is drawn once, when the change is made. Words get a
+     bar in the margin, as in printed music, so that they can still be read. */
+  .sc-marked {
+    isolation: isolate;
+  }
+
+  .sc-marked::before {
+    inset: var(--sc-mark, 3px);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--sc-accent) 18%, transparent);
+  }
+
+  .sc-marked-line::before {
+    top: 3px;
+    bottom: 3px;
+    left: var(--sc-mark, -14px);
+    width: 9px;
+    background: var(--sc-accent);
+    opacity: 0.8;
+  }
+
+  .sc-marked::before,
+  .sc-marked-line::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    --sc-line-at: 55%;
+    animation: sc-mark 460ms var(--ease-smooth);
+    mask-image:
+      linear-gradient(to right, #000 var(--sc-line-at), transparent 0),
+      var(--sc-dust-75),
+      linear-gradient(to right, #000 calc(var(--sc-line-at) + 15%), transparent 0),
+      var(--sc-dust-50),
+      linear-gradient(to right, #000 calc(var(--sc-line-at) + 30%), transparent 0),
+      var(--sc-dust-25),
+      linear-gradient(to right, #000 calc(var(--sc-line-at) + 45%), transparent 0);
+    mask-composite: add, intersect, add, intersect, add, intersect, add;
+  }
+
+  /* Things that can be held and carried. A long press must not select text or
+     open a menu on them. */
+  .sc-hold {
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .sc-scroll-x {
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+
+  .sc-scroll-x::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* What hangs under the finger, and where it will land: on one beat of a bar,
+     or between two sections. */
+  .sc-ghost {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 80;
+    pointer-events: none;
+    max-width: 16rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border-radius: var(--radius-sm);
+    background: var(--sc-accent);
+    color: var(--sc-on-accent);
+    padding: 0.45rem 0.85rem;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    box-shadow: var(--sc-sh-lg);
+  }
+
+  [data-dragging],
+  [data-dragging] * {
+    cursor: grabbing !important;
+  }
+
+  .sc-bar[data-over]::after {
+    content: '';
+    position: absolute;
+    z-index: 2;
+    top: 3px;
+    bottom: 3px;
+    left: calc(var(--at) * 100%);
+    width: calc(100% / var(--beats));
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--sc-accent) 55%, transparent);
+    transition: left 90ms var(--ease-smooth);
+    pointer-events: none;
+  }
+
+  .sc-piece[data-over]::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--at) * (100% + 6px) - 5px);
+    width: 4px;
+    border-radius: 4px;
+    background: var(--sc-accent);
+  }
+
+  /* The line that is sung. Its words light up one by one when we know when. */
+  .sc-line[data-now][data-exact] [data-word] {
+    color: color-mix(in srgb, var(--sc-ink) 52%, transparent);
+    transition: color 260ms ease-out;
+  }
+
+  .sc-line[data-now][data-exact] [data-word][data-sung] {
+    color: var(--sc-ink);
+  }
+
   .sc-sh-lg {
     box-shadow: var(--sc-sh-lg);
   }
@@ -256,6 +376,12 @@
   }
   to {
     --sc-line-at: 100%;
+  }
+}
+
+@keyframes sc-mark {
+  from {
+    --sc-line-at: -45%;
   }
 }
 

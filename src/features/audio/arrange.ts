@@ -11,6 +11,8 @@ import { bassKey, harmonyOf, voicingOf } from './harmony'
 
 export interface PlayedBar {
   chords: string[]
+  /** Where in the bar each chord comes, from 0 to just under 1. */
+  at: number[]
   loud: boolean
   /** The whole band stops, and only the click goes on. */
   silent: boolean
@@ -39,6 +41,9 @@ const LOUD = /chorus|nakarat|hook|solo|sax|riff|hits|outro|instrumental|interlud
 const HELD_BACK = /pre-?chorus|breakdown|slow|quiet/i
 const SILENT = /^(stop|dur|es)$/i
 
+/** The band plays out in this section. */
+export const isLoud = (label: string) => LOUD.test(label) && !HELD_BACK.test(label)
+
 export function arrange(song: Song, style: string, keyOffset: number, tempo: number): Arrangement {
   const accidental = accidentalFor(song.key, keyOffset)
   return {
@@ -51,7 +56,8 @@ export function arrange(song: Song, style: string, keyOffset: number, tempo: num
       const count = bars.length * repeat
       return Array.from({ length: count }, (_, i) => ({
         chords: bars[i % bars.length]!.chords.map((chord) => transposeChord(chord, keyOffset, accidental)),
-        loud: LOUD.test(label) && !HELD_BACK.test(label),
+        at: bars[i % bars.length]!.at,
+        loud: isLoud(label),
         silent: SILENT.test(label.trim()),
         since: i,
         left: count - 1 - i,
@@ -188,10 +194,12 @@ function backbeat(song: Arrangement, pattern: string, since: number, n: number):
 /** The chord at a step, and the one after it. Null where nobody plays one. */
 function chordsAt(song: Arrangement, bar: PlayedBar, index: number, n: number): { chord: string | null; next: string | null } {
   const named = (symbol: string | undefined) => (symbol && symbol !== NO_CHORD && harmonyOf(symbol) ? symbol : null)
-  const count = bar.chords.length
-  if (count === 0) return { chord: null, next: null }
-  const at = Math.min(count - 1, Math.floor((n * count) / (song.beats * stepsOf(song))))
-  return { chord: named(bar.chords[at]), next: named(bar.chords[at + 1] ?? song.bars[index + 1]?.chords[0]) }
+  if (bar.chords.length === 0) return { chord: null, next: null }
+  // A third of a bar never falls on a step exactly.
+  const at = bar.at.findLastIndex((from) => from * song.beats * stepsOf(song) <= n + 0.001)
+  // Until the first chord of a bar comes, the one before it holds.
+  const chord = at < 0 ? song.bars[index - 1]?.chords.at(-1) : bar.chords[at]
+  return { chord: named(chord), next: named(bar.chords[at + 1] ?? song.bars[index + 1]?.chords[0]) }
 }
 
 function pitched(song: Arrangement, bar: PlayedBar, index: number): PlayedNote[] {

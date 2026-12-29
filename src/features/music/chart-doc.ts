@@ -1,5 +1,5 @@
 import type { Cue, Section, Song } from '../../content/types.ts'
-import type { ChartBar, ChartDoc, Frac } from './chart-schema.ts'
+import type { ChartBar, ChartDoc, Frac, Timing } from './chart-schema.ts'
 
 /** Shown in place of chords this version of the app cannot draw. */
 export const UNDRAWABLE = 'Notation this version cannot show yet'
@@ -7,7 +7,7 @@ export const UNDRAWABLE = 'Notation this version cannot show yet'
 const SIMILE = new Set(['%', '/', '-'])
 const NO_CHORD = new Set(['n.c.', 'nc', 'n.c', 'nochord'])
 
-function reduce(n: number, d: number): Frac {
+export function reduce(n: number, d: number): Frac {
   const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b))
   const g = gcd(n, d)
   return [n / g, d / g]
@@ -67,11 +67,16 @@ export function isBlank(bars: ChartBar[]): boolean {
   return bars.every(({ chords, ...rest }) => chords.length === 0 && Object.keys(rest).length === 0)
 }
 
-export function chartFromSong(song: Pick<Song, 'structure' | 'cues' | 'meter'>): ChartDoc {
+/** Bars with more on them than chords: another meter, an ending, a jump. No screen draws those yet. */
+export function isUndrawable(bars: ChartBar[]): boolean {
+  return bars.some(({ chords: _chords, simile: _simile, ...rest }) => Object.values(rest).some((value) => value !== undefined))
+}
+
+export function chartFromSong(song: Pick<Song, 'structure' | 'cues' | 'meter' | 'timing'>): ChartDoc {
   return {
     schema: 1,
     sections: song.structure.map((section) => {
-      const bars = barsFromString(section.chords, song.meter)
+      const bars = section.exact ?? barsFromString(section.chords, song.meter)
       return {
         id: section.id,
         label: section.label,
@@ -83,21 +88,31 @@ export function chartFromSong(song: Pick<Song, 'structure' | 'cues' | 'meter'>):
       }
     }),
     cues: song.cues,
+    ...(song.timing === undefined ? {} : { timing: song.timing }),
   }
 }
 
 /**
- * The shape today's screens read. A section they cannot draw yet comes out as
+ * The shape the screens read. A section they cannot draw yet comes out as
  * its number of empty bars with a note, never as a simplified, wrong chart.
  */
 export function songPartsFromChart(
   chart: ChartDoc,
   meter: string,
-): { structure: Section[]; cues: Cue[] } {
+): { structure: Section[]; cues: Cue[]; timing?: Timing } {
   return {
     structure: chart.sections.map((section) => {
       const blank = isBlank(section.bars)
       const chords = blank ? undefined : barsToString(section.bars, meter)
+      if (chords === null && !isUndrawable(section.bars)) {
+        return {
+          id: section.id,
+          label: section.label,
+          repeat: section.repeat,
+          ...(section.cue === undefined ? {} : { cue: section.cue }),
+          exact: section.bars,
+        }
+      }
       if (chords === null) {
         return {
           id: section.id,
@@ -117,5 +132,6 @@ export function songPartsFromChart(
       }
     }),
     cues: chart.cues,
+    ...(chart.timing === undefined ? {} : { timing: chart.timing }),
   }
 }

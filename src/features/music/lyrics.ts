@@ -52,22 +52,24 @@ function parseLine(line: string): LyricLine {
   const chunks: LyricChunk[] = []
   let cursor = 0
   let sawChord = false
+  /** Words after a chord are sung on it. */
+  const add = (text: string) => {
+    const last = chunks.at(-1)
+    if (last?.chord !== undefined && last.text === '') last.text = text
+    else chunks.push({ text })
+  }
 
   INLINE_CHORD_RE.lastIndex = 0
   let match: RegExpExecArray | null
   while ((match = INLINE_CHORD_RE.exec(line)) !== null) {
     sawChord = true
     const before = line.slice(cursor, match.index)
-    if (before) chunks.push({ text: before })
+    if (before) add(before)
     chunks.push({ chord: match[1]!.trim(), text: '' })
     cursor = match.index + match[0].length
   }
   const tail = line.slice(cursor)
-  if (tail) {
-    const last = chunks.at(-1)
-    if (last && last.chord !== undefined && last.text === '') last.text = tail
-    else chunks.push({ text: tail })
-  }
+  if (tail) add(tail)
   if (chunks.length === 0) chunks.push({ text: '' })
 
   const words = chunks.map((c) => c.text).join('').trim()

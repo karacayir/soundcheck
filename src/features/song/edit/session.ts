@@ -1,0 +1,261 @@
+import { getContent, patchSong } from '@/content'
+import type { SongRow } from '@/content/from-database'
+import type { Json } from '@/lib/database.types'
+import { explain, supabase } from '@/lib/backend'
+import { createStore, safeStorage } from '@/lib/store'
+import { docFromRow, rowFromDoc, songFromDoc, type SongDoc } from '../doc'
+import { mergeDocs, same } from '../merge'
+
+/**
+ * One person changing one song. Until they save it, it is theirs: a draft on
+ * their device that neither a dead battery nor the way to another song loses.
+ * Saving puts it together with what others saved meanwhile.
+ */
+
+export type SaveStatus =
+  | 'open'
+  | 'saving'
+  /** Saved as far as this person is concerned, but there is no connection. */
+  | 'waiting'
+  /** Somebody else changed the same places. Nothing was saved yet. */
+  | 'clash'
+
+export interface EditState {
+  doc: SongDoc
+  /** What the band has. The difference is what there is to save. */
+  stored: SongDoc
+  status: SaveStatus
+  /** Why it is waiting. */
+  problem: string
+  /** After a clash: the song with the other person's version of those places. */
+  theirs: SongDoc | null
+  /** The last thing that happened is that it was saved. `together`: with what somebody else had changed. */
+  saved: 'alone' | 'together' | null
+  canUndo: boolean
+  canRedo: boolean
+}
+
+const KEPT = 'soundcheck:edits:v2'
+export interface Draft {
+  before: SongDoc
+  doc: SongDoc
+  /** Save was pressed already. */
+  wanted?: boolean
+}
+
+function kept(): Record<string, Draft> {
+  try {
+    return (JSON.parse(safeStorage.read(KEPT) ?? '{}') as Record<string, Draft> | null) ?? {}
+  } catch {
+    return {}
+  }
+}
+
+/** By song: changes that the band does not have yet. */
+export const drafts = createStore(kept(), (all) => safeStorage.write(KEPT, JSON.stringify(all)))
+
+const AGAIN_AFTER_MS = 20_000
+/** Typing a word is one step to undo, not one for each letter. */
+const ONE_STEP_MS = 1500
+
+async function load(id: string): Promise<{ row: SongRow; doc: SongDoc; wordsVersion: number | null }> {
+  const db = await supabase()
+  const [song, lyrics] = await Promise.all([
+    db.from('songs').select('*').eq('id', id).single(),
+    db.from('song_lyrics').select('body, version').eq('song_id', id).maybeSingle(),
+  ])
+  if (song.error ?? lyrics.error) throw song.error ?? lyrics.error
+  return { row: song.data!, doc: docFromRow(song.data!, lyrics.data?.body ?? ''), wordsVersion: lyrics.data?.version ?? null }
+}
+
+export class EditSession {
+  readonly state
+  private past: SongDoc[] = []
+  private future: SongDoc[] = []
+  private step = { tag: '', at: 0 }
+  private timer: ReturnType<typeof setTimeout> | undefined
+  private saving: Promise<void> | null = null
+  /** Left while something was still on its way. There is never a second one for the same song. */
+  private static readonly left = new Map<string, EditSession>()
+  static readonly onItsWay = (song: string) => EditSession.left.has(song)
+
+  private constructor(
+    readonly song: string,
+    private readonly id: string,
+    private versions: { song: number; words: number | null },
+    start: Pick<EditState, 'doc' | 'stored' | 'status' | 'theirs'>,
+  ) {
+    this.state = createStore<EditState>({ ...start, problem: '', saved: null, canUndo: false, canRedo: false })
+    window.addEventListener('online', this.retry)
+  }
+
+  /**
+   * Straight from the database, never the copy on the device: an edit has to
+   * start from the newest version. A draft goes on top.
+   */
+  static async open(song: string): Promise<EditSession> {
+    const left = EditSession.left.get(song)
+    if (left) {
+      EditSession.left.delete(song)
+      return left
+    }
+    const id = getContent().remote?.songs[song]
+    if (!id) throw { message: 'network' }
+    const { row, doc: stored, wordsVersion } = await load(id)
+    const draft = drafts.get()[song]
+    const merged = draft && mergeDocs(draft.before, draft.doc, stored)
+    const session = new EditSession(song, id, { song: row.version, words: wordsVersion }, {
+      stored,
+      doc: merged?.doc ?? stored,
+      status: merged?.clash ? 'clash' : 'open',
+      theirs: merged?.clash ? merged.theirs : null,
+    })
+    session.keep()
+    if (draft?.wanted && !merged?.clash) void session.save()
+    return session
+  }
+
+  private get doc(): SongDoc {
+    return this.state.get().doc
+  }
+
+  private set(patch: Partial<EditState>): void {
+    this.state.set((state) => ({ ...state, ...patch, canUndo: this.past.length > 0, canRedo: this.future.length > 0 }))
+  }
+
+  /** Changes with the same tag, made in one go, are undone in one go. */
+  change(how: (doc: SongDoc) => SongDoc, tag = ''): void {
+    const before = this.doc
+    const doc = how(before)
+    if (doc === before) return
+    const now = Date.now()
+    if (!tag || tag !== this.step.tag || now - this.step.at > ONE_STEP_MS) this.past = [...this.past.slice(-199), before]
+    this.step = { tag, at: now }
+    this.future = []
+    this.show(doc)
+  }
+
+  undo = (): void => {
+    const before = this.past.pop()
+    if (!before) return
+    this.future.push(this.doc)
+    this.step.tag = ''
+    this.show(before)
+  }
+
+  redo = (): void => {
+    const next = this.future.pop()
+    if (!next) return
+    this.past.push(this.doc)
+    this.step.tag = ''
+    this.show(next)
+  }
+
+  private show(doc: SongDoc): void {
+    const { status } = this.state.get()
+    // Something new after Save was pressed has to be saved with a press of its own.
+    this.set({ doc, saved: null, ...(status === 'waiting' ? { status: 'open' as const, problem: '' } : {}) })
+    this.keep()
+  }
+
+  private keep(): void {
+    const { [this.song]: old, ...others } = drafts.get()
+    const { doc, stored, status } = this.state.get()
+    const wanted = status === 'waiting' || status === 'saving'
+    if (!same(doc, stored)) drafts.set({ ...others, [this.song]: { before: stored, doc, wanted } })
+    else if (old) drafts.set(others)
+  }
+
+  private retry = (): void => {
+    if (this.state.get().status === 'waiting') void this.save()
+  }
+
+  /** For the whole band. After a clash: with what is on screen now. */
+  save = (): Promise<void> => {
+    clearTimeout(this.timer)
+    this.saving ??= this.send().finally(() => {
+      this.saving = null
+      if (EditSession.left.get(this.song) === this) this.close()
+    })
+    return this.saving
+  }
+
+  private async send(together = false): Promise<void> {
+    const { doc, stored } = this.state.get()
+    if (same(doc, stored)) return this.set({ status: 'open', problem: '', theirs: null })
+    this.set({ status: 'saving', problem: '', theirs: null })
+    this.keep()
+    try {
+      const { error } = await (await supabase()).rpc('save_song', {
+        song: this.id,
+        base_version: this.versions.song,
+        fields: rowFromDoc(doc) as unknown as Json,
+        lyrics: doc.lyrics,
+        base_lyrics_version: this.versions.words ?? undefined,
+      })
+      if (error) throw error
+    } catch (error) {
+      if ((error as { code?: string }).code === 'PT409') {
+        const how = await this.catchUp()
+        if (how === 'fits') return this.send(true)
+        if (how === 'clash') return
+      }
+      this.set({ status: 'waiting', problem: explain(error) })
+      this.timer = setTimeout(this.retry, AGAIN_AFTER_MS)
+      return this.keep()
+    }
+    // A save raises the version of what it changed by one.
+    const songToo = !same(rowFromDoc(doc), rowFromDoc(stored))
+    const wordsToo = doc.lyrics !== stored.lyrics
+    this.versions = {
+      song: this.versions.song + (songToo ? 1 : 0),
+      words: wordsToo ? (this.versions.words ?? 0) + 1 : this.versions.words,
+    }
+    // Something may have been changed while it was on its way.
+    this.set({ stored: doc, status: 'open', saved: this.doc === doc ? (together ? 'together' : 'alone') : null })
+    this.keep()
+    this.share(doc)
+  }
+
+  /** Somebody else saved first. */
+  private async catchUp(): Promise<'fits' | 'clash' | 'offline'> {
+    try {
+      const { row, doc: newest, wordsVersion } = await load(this.id)
+      const { doc, stored } = this.state.get()
+      const merged = mergeDocs(stored, doc, newest)
+      this.versions = { song: row.version, words: wordsVersion }
+      // Undoing goes back over one's own steps, and not over what the others did.
+      this.past = this.past.map((step) => mergeDocs(stored, step, newest).doc)
+      this.future = []
+      this.set({ doc: merged.doc, stored: newest, status: merged.clash ? 'clash' : 'saving', theirs: merged.clash ? merged.theirs : null })
+      this.keep()
+      return merged.clash ? 'clash' : 'fits'
+    } catch {
+      return 'offline'
+    }
+  }
+
+  /** Back to what the band has. It can be undone until the page is left. */
+  discard(): void {
+    this.change(() => this.state.get().stored)
+    this.set({ status: 'open', problem: '', theirs: null })
+    this.keep()
+  }
+
+  /** The rest of the app shows it too, without asking the database. */
+  private share(doc: SongDoc): void {
+    const song = getContent().songs[this.song]
+    if (song) patchSong(this.song, songFromDoc(doc, song))
+  }
+
+  /** What was not saved stays on the device. What is on its way still goes. */
+  close(): void {
+    this.keep()
+    if (this.state.get().status === 'waiting' || this.saving) {
+      EditSession.left.set(this.song, this)
+    } else {
+      EditSession.left.delete(this.song)
+      window.removeEventListener('online', this.retry)
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { STYLE_IDS } from '../features/audio/grooves.ts'
+import { ChartBarSchema, TimingSchema } from '../features/music/chart-schema.ts'
 
 /**
  * Zod schemas for everything under `content/`.
@@ -87,6 +88,8 @@ export const SectionSchema = z.strictObject({
   bars: z.number().int().positive().optional(),
   /** One-line bar string: "| Am | Am#5 | Am6 | F |". `%` repeats the previous bar. */
   chords: z.string().optional(),
+  /** The bars in full, where a bar string cannot say it: a chord on the fourth beat, say. */
+  exact: z.array(ChartBarSchema).optional(),
   /** How many times the section is played back-to-back. */
   repeat: z.number().int().min(1).default(1),
   /** Short instruction shown inline on the chart. */
@@ -96,6 +99,8 @@ export const SectionSchema = z.strictObject({
 export const CueSchema = z.strictObject({
   /** Section id this cue belongs to. Omit for a whole-song cue. */
   at: slug.optional(),
+  /** Which bar of that section, from 0. */
+  bar: z.number().int().min(0).optional(),
   text: z.string().min(1),
 })
 
@@ -128,6 +133,8 @@ export const SongSchema = z.strictObject({
     .default({}),
   /** Plain text with `[Section]` headers. Inline `[Am]` chords are optional. */
   lyrics: z.string().optional(),
+  /** When the lines are sung, where somebody has said so. See `chart-schema.ts`. */
+  timing: TimingSchema.optional(),
   links: z
     .strictObject({
       spotify: z.string().url().optional(),

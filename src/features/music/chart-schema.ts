@@ -51,12 +51,30 @@ export const ChartSectionSchema = z.strictObject({
   bars: z.array(ChartBarSchema).max(2000),
 })
 
+/** A note for the band. On one bar of a section, on the section, or on the whole song. */
+export const ChartCueSchema = z.strictObject({
+  at: z.string().optional(),
+  /** Which bar of that section, from 0. */
+  bar: z.number().int().min(0).optional(),
+  text: z.string().min(1),
+})
+
+/**
+ * When each line of the words begins, in beats from the start of the section
+ * that it belongs to, by section id. Below zero is a pickup. `null` is a line
+ * nobody has placed: the app works out where it goes (see `score.ts`).
+ */
+export const TimingSchema = z.record(z.string(), z.array(z.number().nullable()))
+
 export const ChartDocSchema = z.strictObject({
   schema: z.literal(1),
   sections: z.array(ChartSectionSchema).max(200),
-  cues: z.array(z.strictObject({ at: z.string().optional(), text: z.string().min(1) })),
+  cues: z.array(ChartCueSchema),
+  timing: TimingSchema.optional(),
 })
 
 export type ChartDoc = z.infer<typeof ChartDocSchema>
 export type ChartBar = z.infer<typeof ChartBarSchema>
+export type ChartSectionDoc = z.infer<typeof ChartSectionSchema>
+export type Timing = z.infer<typeof TimingSchema>
 export type Frac = z.infer<typeof Fraction>

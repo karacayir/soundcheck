@@ -40,6 +40,13 @@ describe('what saving would change about a song', () => {
     expect(withSong({ structure: [...song.structure].reverse() })).toEqual(['chart  sections in another order'])
   })
 
+  it('notices a note on one bar, and lines that were given their beat', () => {
+    expect(withSong({ cues: [{ at: 'verse', bar: 2, text: 'Hold' }], timing: { verse: [-1, 4] } })).toEqual([
+      'cues  1 added, 0 taken out',
+      'timing  2 lines have their beat, 0 had',
+    ])
+  })
+
   it('lists everything for a new song', () => {
     expect(songChanges(undefined, columnsFromSong(song))).toContain('title: Grey Boats')
   })

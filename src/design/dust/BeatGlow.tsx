@@ -6,6 +6,8 @@ import { useDust } from './useDust'
 
 /** Each hit is mostly gone by the time the next one lands. */
 const DECAY_BEATS = 0.55
+/** Thrown up, and not switched on. */
+const RISES_S = 0.07
 
 /**
  * The beat, for the corner of your eye. Dust jumps along the bottom of the
@@ -43,15 +45,14 @@ export function BeatGlow({
       const force = [0, 0, 0, 0]
       hits.current.forEach((hit, i) => {
         at[i] = hit.at
-        const beats = Math.max(0, heard - hit.time) / (60 / tempo)
-        force[i] = hit.force * Math.exp(-beats / DECAY_BEATS)
+        const since = Math.max(0, heard - hit.time)
+        const risen = Math.min(1, since / RISES_S)
+        force[i] = hit.force * risen * risen * (3 - 2 * risen) * Math.exp(-since / (60 / tempo) / DECAY_BEATS)
       })
 
       const beats = Math.max(1, totalBars * beatsPerBar)
-      const progress =
-        position && !position.isCountIn && totalBars > 0
-          ? ((position.absBeat % beats) + 1) / beats
-          : -1
+      const beat = engine.beat
+      const progress = beat !== null && totalBars > 0 ? (beat % beats) / beats : -1
       return {
         uniforms: {
           uHeat: tempoHeat(tempo),

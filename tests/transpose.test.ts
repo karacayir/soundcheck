@@ -51,6 +51,8 @@ describe('transposeChord', () => {
   it('moves the slash bass too', () => {
     expect(transposeChord('E/G#', 1, 'flat')).toBe('F/A')
     expect(transposeChord('C/A', 2, 'sharp')).toBe('D/B')
+    // The third of A is a C#, in a key with flats too.
+    expect(transposeChord('E/G#', 5, 'flat')).toBe('A/C#')
   })
 
   it('spells with flats or sharps as asked', () => {
@@ -81,6 +83,9 @@ describe('accidentalFor', () => {
     expect(accidentalFor('Am', 2)).toBe('sharp')
     // C + 3 = Eb.
     expect(accidentalFor('C', 3)).toBe('flat')
+    // One flat each, though their names have none: Bb, never A#.
+    expect(accidentalFor('Am', 5)).toBe('flat')
+    expect(accidentalFor('C', 5)).toBe('flat')
   })
 
   it('still picks something sensible with no key on file', () => {

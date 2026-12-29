@@ -20,10 +20,13 @@ export function TopBar({
   back,
   backLabel,
   title,
+  shared = false,
 }: {
   back?: string
   backLabel?: string
   title?: string
+  /** Something else sticks to the middle of it: on a phone the label makes room. */
+  shared?: boolean
 }) {
   const account = useAccount()
   const scrolled = useSyncExternalStore(onScroll, () => window.scrollY > 24)
@@ -50,7 +53,7 @@ export function TopBar({
               strokeWidth={2.25}
               className="transition-transform duration-200 ease-[var(--ease-smooth)] group-hover:-translate-x-0.5"
             />
-            {backLabel ?? 'Back'}
+            <span className={cx(shared && scrolled && 'max-sm:sr-only')}>{backLabel ?? 'Back'}</span>
           </Link>
         ) : (
           <Link to="/" className="-ml-1 flex items-center gap-2.5 rounded-full px-2 py-1.5">
@@ -59,7 +62,7 @@ export function TopBar({
           </Link>
         )}
 
-        {title && (
+        {title && !shared && (
           <span
             className={cx(
               'sc-label ml-auto hidden truncate transition-opacity duration-300 sm:block',
@@ -75,7 +78,7 @@ export function TopBar({
           title={account.status === 'in' ? 'Account' : 'Sign in'}
           className={cx(
             'ml-auto flex size-9 shrink-0 items-center justify-center rounded-full bg-bg/75 transition-colors hover:bg-sunk',
-            title && 'sm:ml-3',
+            title && !shared && 'sm:ml-3',
             account.status === 'in' ? 'text-accent' : 'text-ink-3 hover:text-ink',
           )}
         >

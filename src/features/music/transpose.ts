@@ -47,10 +47,13 @@ export function transposeKey(key: string | undefined, semitones: number): string
   return parsed.minor ? MINOR_KEYS[next]! : MAJOR_KEYS[next]!
 }
 
+/** These have flats in their signature, and none in their name. */
+const FLAT_KEYS = new Set(['F', 'Dm', 'Gm', 'Cm', 'Fm'])
+
 /** Whether a key signature is written with flats. Drives every chord spelling. */
 export function accidentalFor(key: string | undefined, semitones: number): Accidental {
   const target = transposeKey(key, semitones)
-  if (target) return target.includes('b') ? 'flat' : 'sharp'
+  if (target) return target.includes('b') || FLAT_KEYS.has(target) ? 'flat' : 'sharp'
   // No key on file: default to sharps, except for the flat-side transpositions
   // where flats read better.
   return [1, 3, 5, 8, 10].includes(mod12(semitones)) ? 'flat' : 'sharp'
@@ -61,6 +64,20 @@ function transposeRoot(root: string, semitones: number, accidental: Accidental):
   if (chroma === undefined) return root
   const next = mod12(chroma + semitones)
   return accidental === 'flat' ? FLAT_NAMES[next]! : SHARP_NAMES[next]!
+}
+
+const LETTERS = 'CDEFGAB'
+
+/**
+ * The bass as many letters above its chord as before: `E/G#` becomes `A/C#`,
+ * also in D minor, where a lone C# would be called Db.
+ */
+function bassLike(root: string, bass: string, newRoot: string, semitones: number): string | null {
+  const steps = LETTERS.indexOf(bass[0]!) - LETTERS.indexOf(root[0]!) + 7
+  const letter = LETTERS[(LETTERS.indexOf(newRoot[0]!) + steps) % 7]!
+  const wanted = Note.chroma(transposeRoot(bass, semitones, 'sharp'))
+  const name = ['', '#', 'b'].map((sign) => letter + sign).find((note) => Note.chroma(note) === wanted)
+  return name && !['E#', 'B#', 'Cb', 'Fb'].includes(name) ? name : null
 }
 
 /**
@@ -80,7 +97,7 @@ export function transposeChord(
 
   const [, root, quality = '', bass] = match
   const newRoot = transposeRoot(root!, semitones, accidental)
-  const newBass = bass ? transposeRoot(bass, semitones, accidental) : undefined
+  const newBass = bass && (bassLike(root!, bass, newRoot, semitones) ?? transposeRoot(bass, semitones, accidental))
   return newBass ? `${newRoot}${quality}/${newBass}` : `${newRoot}${quality}`
 }
 

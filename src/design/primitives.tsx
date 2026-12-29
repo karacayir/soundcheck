@@ -233,6 +233,8 @@ export function Stepper({
   onDecrease,
   onIncrease,
   onReset,
+  onValue,
+  valueLabel,
   canDecrease = true,
   canIncrease = true,
   decreaseLabel,
@@ -244,6 +246,9 @@ export function Stepper({
   onDecrease: () => void
   onIncrease: () => void
   onReset?: () => void
+  /** For a value that can also be picked from more than one step away. */
+  onValue?: () => void
+  valueLabel?: string
   canDecrease?: boolean
   canIncrease?: boolean
   decreaseLabel: string
@@ -267,13 +272,14 @@ export function Stepper({
       </button>
       <button
         type="button"
-        onClick={onReset}
-        disabled={!onReset}
-        title={onReset ? 'Reset' : undefined}
+        onClick={onValue ?? onReset}
+        disabled={!onReset && !onValue}
+        aria-label={valueLabel}
+        title={valueLabel ?? (onReset ? 'Reset' : undefined)}
         className={cx(
           'sc-num flex min-w-11 items-center justify-center px-1 text-[16px] font-semibold',
           highlight ? 'text-accent' : 'text-ink',
-          onReset ? 'hover:opacity-70' : 'cursor-default',
+          onReset || onValue ? 'hover:opacity-70' : 'cursor-default',
         )}
       >
         {value}
