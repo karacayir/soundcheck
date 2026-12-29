@@ -48,10 +48,11 @@ describe('parseChords', () => {
 })
 
 describe('beatsPerBar', () => {
-  it('reads the numerator', () => {
+  it('counts what a band counts', () => {
     expect(beatsPerBar('4/4')).toBe(4)
     expect(beatsPerBar('3/4')).toBe(3)
-    expect(beatsPerBar('6/8')).toBe(6)
+    expect(beatsPerBar('7/8')).toBe(7)
+    expect(['6/8', '9/8', '12/8', '3/8'].map(beatsPerBar)).toEqual([2, 3, 4, 3])
   })
 
   it('falls back to 4 for nonsense', () => {

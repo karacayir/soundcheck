@@ -55,11 +55,18 @@ export function parseChords(input: string | undefined): Bar[] {
   return bars
 }
 
-/** Beats per bar from a meter string like `4/4` or `6/8`. */
+/** 6/8, 9/8 and 12/8: counted in dotted beats, each worth three eighths. */
+export function isCompound(meter: string): boolean {
+  const [top, bottom] = meter.split('/').map(Number)
+  return bottom === 8 && top! > 3 && top! % 3 === 0
+}
+
+/** Beats per bar as a band counts them, so two in `6/8`. The tempo is that of these beats. */
 export function beatsPerBar(meter: string): number {
   const [top] = meter.split('/')
   const n = Number(top)
-  return Number.isFinite(n) && n > 0 ? n : 4
+  if (!Number.isFinite(n) || n <= 0) return 4
+  return isCompound(meter) ? n / 3 : n
 }
 
 export function sectionToChart(section: Section): ChartSection {

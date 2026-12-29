@@ -28,7 +28,7 @@ export interface Setlist {
   id: string
   slug: string
   /** In the order they are played. Breaks have no song. */
-  items: Array<{ id: string; position: number; song?: string }>
+  items: Array<{ id: string; position: number; song?: string; segue?: boolean }>
 }
 
 export interface Book {
@@ -44,7 +44,7 @@ export async function readBook(db: Db): Promise<Book> {
   const [songs, lists, items] = await Promise.all([
     db.from('songs').select('*').eq('band_id', band.id).is('archived_at', null),
     db.from('setlists').select('id, slug').eq('band_id', band.id).is('archived_at', null),
-    db.from('setlist_items').select('id, setlist_id, song_id, position').eq('band_id', band.id).order('position'),
+    db.from('setlist_items').select('id, setlist_id, song_id, position, segue').eq('band_id', band.id).order('position'),
   ])
   const rows = must('reading the songs', songs)
   const slugs = new Map(rows.map((row) => [row.id, row.slug]))
@@ -57,7 +57,7 @@ export async function readBook(db: Db): Promise<Book> {
       ...list,
       items: all
         .filter((item) => item.setlist_id === list.id)
-        .map(({ id, position, song_id }) => ({ id, position, song: slugs.get(song_id ?? '') })),
+        .map(({ id, position, song_id, segue }) => ({ id, position, song: slugs.get(song_id ?? ''), segue })),
     })),
   }
 }

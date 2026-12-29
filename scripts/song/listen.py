@@ -226,7 +226,7 @@ def follow(rows, sound, shift, per_bar, near=None, cost=JUMP):
     chords = [parse(c) for c in symbols]
     shapes = np.stack([template((c[0] + shift) % 12, c[1], (c[2] + shift) % 12) if c else np.zeros(24) for c in chords])
     scores = sound @ shapes.T
-    scores[:, [c == OPEN for c in symbols]] = REST
+    scores[:, [c is None for c in chords]] = REST  # no chord written: the same as nothing to hear
     at = np.array([[symbols.index(c) for c in row[4]] for row in rows])
     first, last = np.array([row[2] for row in rows]), np.array([row[3] for row in rows])
     n, best = len(rows), (-np.inf, 0, [])
@@ -280,9 +280,8 @@ def explained(rows, path, sound, lead, per_bar):
     out = []
     for i, row in enumerate(path):
         symbols = rows[row][4] if row is not None else [OPEN] * per_bar
-        chords = [(c, parse(c)) for c in symbols]
-        out.append(np.mean([template(*c) @ sound[lead + i * per_bar + k] if c else REST if symbol == OPEN else 0
-                            for k, (symbol, c) in enumerate(chords)]))
+        chords = [parse(c) for c in symbols]
+        out.append(np.mean([template(*c) @ sound[lead + i * per_bar + k] if c else REST for k, c in enumerate(chords)]))
     return np.array(out)
 
 
@@ -572,7 +571,8 @@ def measure(folder):
                 sound = np.concatenate([np.roll(part, -shift, 1) for part in (sound[:, :12], sound[:, 12:])], 1)
             fit, lead, path_ = tried[shift]
             ceiling = clearness(sound, lead, per_bar, len(path_))
-            written = np.array([row is None or OPEN not in rows[row][4] for row in path_])
+            # A voice alone can sound like a chord, so bars with none written are not held against the chart.
+            written = np.array([row is None or any(parse(c) for c in rows[row][4]) for row in path_])
             # Where no chord can be made out, the chart is neither right nor wrong.
             clear = written & (ceiling >= CLEAR)
             found |= {"clear": [int(clear.sum()), int(written.sum())], "bars": compare(rows, path_, clear, sound, lead, per_bar, bonus)}

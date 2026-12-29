@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { Song } from '@/content/types'
-import { beatsPerBar, flattenBars, songToChart, totalBars } from '@/features/music/chart'
+import { beatsPerBar, flattenBars, isCompound, songToChart, totalBars } from '@/features/music/chart'
 import { accidentalFor, transposeChord } from '@/features/music/transpose'
 import { createStore, safeStorage, useStore } from '@/lib/store'
 import { installBand, type BandState, type Channel } from './band'
@@ -112,11 +112,19 @@ export function useSongBand(
   const stateRef = useRef<BandState>({
     style,
     beatsPerBar: bpb,
+    compound: isCompound(song.meter),
     bars,
     levels: mixer.levels,
     accentFirstBeat: true,
   })
-  stateRef.current = { style, beatsPerBar: bpb, bars, levels: mixer.levels, accentFirstBeat: true }
+  stateRef.current = {
+    style,
+    beatsPerBar: bpb,
+    compound: isCompound(song.meter),
+    bars,
+    levels: mixer.levels,
+    accentFirstBeat: true,
+  }
 
   useEffect(() => installBand(engine, () => stateRef.current), [])
 

@@ -106,6 +106,11 @@ export function keyInNotes(notes: string | undefined): string | null {
   return transposeKey(notes?.match(/\b[Rr]ecord is in ([A-G][#b]?m?)(?![\w#])/)?.[1], 0)
 }
 
+/** How many bars the record plays before the chart begins, when the notes say that the band leaves them out. */
+export function leftOutInNotes(notes: string | undefined): number {
+  return Number(notes?.match(/\bleaves out the record's first (\d+) bars\b/)?.[1] ?? 0)
+}
+
 /* ---------------------------------------------------------------- chords -- */
 
 /**
