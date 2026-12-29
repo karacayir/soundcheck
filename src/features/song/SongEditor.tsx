@@ -8,6 +8,7 @@ import { refreshContent } from '@/content/sync'
 import { Field, Input, Problem, Select, TextArea } from '@/design/form'
 import { Button, Callout, IconButton, SectionHead } from '@/design/primitives'
 import { useAccount } from '@/features/account/account'
+import { isCompound } from '@/features/music/chart'
 import { explain, supabase } from '@/lib/backend'
 import { NotFound } from '@/routes/NotFound'
 import { draftFromRow, newSection, problemWith, rowFromDraft, type SectionDraft, type SongDraft } from './edit'
@@ -112,7 +113,7 @@ export function SongEditor() {
               <Field label="Time">
                 <Input placeholder="4/4" {...text('meter')} />
               </Field>
-              <Field label="Tempo">
+              <Field label="Tempo" hint={isCompound(draft.meter) && 'Of the dotted beats: two to a bar of 6/8.'}>
                 <Input inputMode="numeric" placeholder="120" {...text('tempo')} />
               </Field>
               <Field label="Length">
