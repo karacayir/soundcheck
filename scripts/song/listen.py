@@ -138,6 +138,16 @@ def tempo(onsets, hints):
     return float(bpm[score.argmax()])
 
 
+def divides(onsets, bpm):
+    """How regularly notes fall halfway between beats, and on thirds of a beat."""
+    env = onsets - onsets.mean()
+    spectrum = np.abs(np.fft.rfft(env, 2 * len(env))) ** 2
+    similar = np.fft.irfft(spectrum)[: len(env)] / np.arange(len(env), 0, -1)
+    lags = np.arange(8)[:, None] + [0.5, 1 / 3, 2 / 3]
+    two, *three = np.interp(lags * 60 * ENV_FPS / bpm, np.arange(len(similar)), similar / similar[0]).mean(0)
+    return {"2": round(float(two), 2), "3": round(float(np.mean(three)), 2)}
+
+
 def beats(onsets, bpm):
     """When every beat falls, and the exact tempo. In half a minute nobody drifts far."""
     x = np.arange(len(onsets))
@@ -555,7 +565,7 @@ def measure(folder):
         times, bpm = beats(onsets, tempo(onsets, job["tempos"]))
         sound = per_beat(tones, times)
         found = {"name": path.name, "seconds": round(len(onsets) / ENV_FPS, 1),
-                 "bpm": round(bpm, 1), "counts": counts(tones, onsets, times, sound)}
+                 "bpm": round(bpm, 1), "counts": counts(tones, onsets, times, sound), "divides": divides(onsets, bpm)}
 
         found |= places[index]
         starts = found["starts"]

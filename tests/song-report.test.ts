@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Song } from '../src/content/types.ts'
 import {
-  agreedTempo, chordReport, chordVerdict, coverage, fitVerdict, formFromTiming, formProblems, keyInNotes, keyVerdict, leftOutInNotes, lineUp, meterVerdict, parseTimed,
+  agreedTempo, chordReport, chordVerdict, coverage, divisionVerdict, fitVerdict, formFromTiming, formProblems, keyInNotes, keyVerdict, leftOutInNotes, lineUp, meterVerdict, parseTimed,
   readByChart, singAlong, tempoVerdict,
   type Measured,
 } from '../scripts/song/report.ts'
@@ -35,10 +35,22 @@ describe('tempo', () => {
 describe('meter', () => {
   it('tells three from four, and says when it cannot', () => {
     expect(meterVerdict('4/4', [{ counts: { 3: 7.5, 4: -1 } }])).toEqual({ verdict: 'wrong', heard: 3 })
-    expect(meterVerdict('6/8', [{ counts: { 3: 7.5, 4: -1 } }]).verdict).toBe('right')
+    expect(meterVerdict('9/8', [{ counts: { 3: 7.5, 4: -1 } }]).verdict).toBe('right')
+    expect(meterVerdict('6/8', [{ counts: { 3: -1, 4: 5.3 } }]).verdict).toBe('right')
     expect(meterVerdict('4/4', [{ counts: { 3: 0.2, 4: 1.3 } }]).verdict).toBe('unsure')
     expect(meterVerdict('7/8', [{ counts: { 3: 5, 4: 1 } }]).verdict).toBe('unsure')
     expect(meterVerdict('4/4', []).verdict).toBe('unsure')
+  })
+
+  it('hears whether beats divide in two or in three', () => {
+    const inThree = [{ divides: { 2: -0.13, 3: 0.05 } }, { divides: { 2: -0.11, 3: 0.07 } }]
+    const inTwo = [{ divides: { 2: 0.42, 3: -0.13 } }]
+    const verdict = (meter: string, feel: Song['feel'], measured: typeof inTwo) => divisionVerdict({ meter, feel }, measured).verdict
+    expect([verdict('6/8', 'straight', inThree), verdict('4/4', 'shuffle', inThree), verdict('4/4', 'straight', inTwo)]).toEqual(['right', 'right', 'right'])
+    expect([verdict('4/4', 'straight', inThree), verdict('6/8', 'straight', inTwo)]).toEqual(['wrong', 'wrong'])
+    expect(verdict('4/4', 'swing', inTwo)).toBe('unsure')
+    expect(verdict('4/4', 'straight', [{ divides: { 2: 0.02, 3: -0.04 } }])).toBe('unsure')
+    expect(verdict('4/4', 'straight', [])).toBe('unsure')
   })
 })
 

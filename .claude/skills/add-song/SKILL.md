@@ -63,7 +63,8 @@ the second half of a verse, the last bar before the chorus, and everything nobod
 - Round a section to the length its chords need. A line sung early moves the count by a bar, from
   one section to the next; the sum of the two is right.
 - `6/8`, `9/8` and `12/8` are counted in dotted beats, two, three or four to the bar, and `tempo` is
-  theirs: a slow `6/8` has a `tempo` near 70, not 210.
+  theirs: a slow `6/8` has a `tempo` near 70, not 210. Catalogues often give one and a half times
+  that, so a `3/4` near 100 may be a slow `6/8`: try both and keep the one whose `beats` agree.
 - If the band leaves out an intro, write `The band leaves out the record's first 26 bars.` in the notes.
   The check then looks for the rest of the chart that much later on the record.
 - When the key is marked ✗, the chords are compared in the chart's own key all the same. If they fit,
