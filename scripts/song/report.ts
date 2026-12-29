@@ -3,7 +3,7 @@
  * answers, never two: right, wrong, and "nobody has checked this yet".
  */
 import type { Section, Song } from '../../src/content/types.ts'
-import { parseChords } from '../../src/features/music/chart.ts'
+import { beatsPerBar, isCompound, parseChords } from '../../src/features/music/chart.ts'
 import { transposeKey } from '../../src/features/music/transpose.ts'
 import { plain, type Stanza } from './sections.ts'
 
@@ -37,6 +37,8 @@ export interface Measured {
   bpm: number
   /** How clearly the bars have three beats, and four. */
   counts?: Record<'3' | '4', number>
+  /** How regularly notes fall halfway between beats, and on thirds of a beat. */
+  divides?: Record<'2' | '3', number>
   /** An earlier preview with the same 30 seconds in it. */
   sameAs?: string
   /** Second in the song where the preview begins; null when the words did not tell. */
@@ -75,15 +77,30 @@ export function tempoVerdict(written: number | undefined, agreed: number | null)
   return written !== undefined && Math.abs(written - agreed) <= 0.75 ? 'right' : 'wrong'
 }
 
-/** Only tells three from four; 6/8 and 12/8 are heard as threes. */
+/** Only tells three beats from four, or from two. */
 export function meterVerdict(meter: string, measured: Pick<Measured, 'counts'>[]): { verdict: Verdict; heard: 3 | 4 | null } {
   const all = measured.flatMap((m) => (m.counts ? [m.counts] : []))
   const [three, four] = (['3', '4'] as const).map((n) => all.reduce((sum, c) => sum + c[n], 0) / all.length)
-  const top = Number(meter.split('/')[0])
-  const written = top % 3 === 0 ? 3 : top % 4 === 0 || top === 2 ? 4 : null
+  const beats = beatsPerBar(meter)
+  const written = beats % 3 === 0 ? 3 : beats % 4 === 0 || beats === 2 ? 4 : null
   if (!all.length || written === null || Math.abs(three! - four!) < 1.5) return { verdict: 'unsure', heard: null }
   const heard = three! > four! ? 3 : 4
   return { verdict: heard === written ? 'right' : 'wrong', heard }
+}
+
+/**
+ * Whether the beats divide the way the song is written: in three in 6/8 and in a
+ * shuffle, in two elsewhere. In the band's songs the two are 0.1 apart or more.
+ * A swing may also be one of sixteenths, which this does not hear.
+ */
+export function divisionVerdict(song: Pick<Song, 'meter' | 'feel'>, measured: Pick<Measured, 'divides'>[]): { verdict: Verdict; heard: 2 | 3 | null } {
+  const all = measured.flatMap((m) => (m.divides ? [m.divides[3] - m.divides[2]] : []))
+  const lead = all.reduce((sum, x) => sum + x, 0) / all.length
+  if (!all.length || Math.abs(lead) < 0.08) return { verdict: 'unsure', heard: null }
+  const heard = lead > 0 ? 3 : 2
+  if (isCompound(song.meter)) return { verdict: heard === 3 ? 'right' : 'wrong', heard }
+  if (song.feel === 'swing' || song.feel === 'shuffle') return { verdict: heard === 3 ? 'right' : 'unsure', heard }
+  return { verdict: heard === 2 ? 'right' : 'wrong', heard }
 }
 
 /* ------------------------------------------------------------------- key -- */
