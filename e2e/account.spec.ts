@@ -184,7 +184,7 @@ test('a wrong code is explained, the right one signs in', async ({ page, context
 
 test('an invited member picks their name, and can sign out', async ({ page, context }) => {
   await backend(context, { joined: false })
-  await page.goto('/join#secret')
+  await page.goto('/join?band=funky-monkey#secret')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Join Funky Monkey')
   await signIn(page)
   // The name the band has for them is filled in, ready to be corrected.

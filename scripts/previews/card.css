@@ -1,0 +1,46 @@
+/* One picture, 1200 × 630. Seen at a third of that on a phone, so everything is large. */
+body {
+  position: relative;
+  width: 1200px;
+  height: 630px;
+  margin: 0;
+  overflow: hidden;
+  background: #07080f;
+  color: #fff0dc;
+  font-family: 'Geist Variable';
+  font-weight: 500;
+  -webkit-font-smoothing: antialiased;
+}
+
+canvas {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  image-rendering: pixelated;
+}
+
+header {
+  position: absolute;
+  top: 56px;
+  left: 64px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 40px;
+  letter-spacing: -0.035em;
+}
+
+svg {
+  width: 44px;
+}
+
+h1 {
+  position: absolute;
+  left: 60px;
+  margin: 0;
+  font-size: 116px;
+  font-weight: 500;
+  line-height: 0.96;
+  letter-spacing: -0.055em;
+  text-wrap: balance;
+}

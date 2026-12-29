@@ -24,4 +24,4 @@ select band_id, id, 'owner', '\\x${hash}', now() + interval '1 day'
 from public.band_members
 where slug = '${member}' and band_id = (select id from public.bands where slug = '${band.slug}')
 returning expires_at;`)
-console.error(`${new URL('/join', site).href}#${token}`)
+console.error(`${new URL(`/join?band=${band.slug}`, site).href}#${token}`)

@@ -32,6 +32,7 @@ npm run dev            # http://localhost:5173
 | `npm test` | Unit tests (chart parsing, transposition, lyrics, content) |
 | `npm run test:e2e` | Browser tests, including offline and the transport |
 | `npm run icons` | Regenerates the PWA icons from `public/favicon.svg`'s motif |
+| `npm run previews` | Redraws the pictures shown under shared links |
 
 ## Routes
 
@@ -145,6 +146,7 @@ The app plays shortened versions of both, evened out in loudness.
 | Dust | [`src/design/dust/`](src/design/dust/) | One shared WebGL renderer, the clock it runs on, and everything drawn with it. |
 | Type | [`src/design/fonts.css`](src/design/fonts.css) | Geist for words, Geist Mono for data. |
 | Shell | [`src/app/Shell.tsx`](src/app/Shell.tsx) | Top bar, page heading, logo. |
+| Link previews | [`worker/`](worker/) | What WhatsApp and others show under a link. Runs on Cloudflare. |
 
 ### Some decisions worth knowing about
 
@@ -205,6 +207,14 @@ something yet, because that is what is actually true.
 accident, whatever the phone is set to. The printable setlist is the exception:
 it is black on white, because it is headed for paper.
 
+**A shared link says what it opens.** Chat apps read a page without running it,
+so the name of the band, show or song has to be in the HTML before it is sent. A
+small script on Cloudflare puts it there, from the database, and gives up after a
+second rather than keep anybody waiting. The secret of an invite comes after the
+`#`, which no server ever sees, so those links carry the band's name as well:
+`/join?band=funky-monkey#…`. The pictures are drawn once with the app's own dust,
+by [`scripts/previews/`](scripts/previews/).
+
 **No sync layer yet.** When follow-along sync is added, it plugs in at the
 transport: `engine.start()`/`engine.stop()` and the current song id are the only
 state that has to travel. Nothing else in the app needs to know.
@@ -218,9 +228,10 @@ between the tests and the live site.
 
 Setup and the shape of the pipeline: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-The output is a plain static build, so anything else works too — `vercel.json`
-and `public/_redirects` route all paths to `index.html` for Vercel and
-Cloudflare/Netlify respectively.
+Anything that serves files works too — `vercel.json` and `public/_redirects`
+route all paths to `index.html` for Vercel and Cloudflare/Netlify respectively.
+Only the link previews need Cloudflare: elsewhere every link shows the one for
+the whole site, which is written in `index.html`.
 
 ```bash
 npm run build   # → dist/

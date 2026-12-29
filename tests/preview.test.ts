@@ -1,0 +1,141 @@
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import worker from '../worker/index.ts'
+import { CARDS, previewFor, SITE, withPreview, type Ask } from '../worker/preview.ts'
+
+const LIVE = 'https://soundcheck-live.pages.dev'
+const page = readFileSync('index.html', 'utf8')
+
+/** A database with one row in every table. */
+const rows: Record<string, object> = {
+  bands: { name: 'Funky Monkey' },
+  events: {
+    title: 'The Gig',
+    held_on: '2027-02-14',
+    starts_at: '20:30:00',
+    venue: 'Club',
+    rsvp_open: false,
+    bands: { name: 'Funky Monkey' },
+    setlists: {
+      setlist_items: [
+        { songs: { archived_at: null } },
+        { songs: { archived_at: null } },
+        { songs: { archived_at: '2026-12-01' } },
+        { songs: null },
+      ],
+    },
+  },
+  songs: { title: 'Taş', artist: 'Gökhan Türkmen', key: 'Am', tempo: 90, bands: { name: 'Funky Monkey' } },
+}
+const ask = (own: Record<string, object | null> = {}) =>
+  vi.fn(async (table: string) => [{ ...rows, ...own }[table]].filter(Boolean)) as unknown as Ask
+const down: Ask = () => Promise.reject(new Error('down'))
+const at = (path: string, from: Ask = ask()) => previewFor(new URL(path, LIVE), from)
+
+describe('what a link says', () => {
+  it('names the band somebody is invited to', async () => {
+    expect(await at('/join?band=funky-monkey')).toMatchObject({
+      title: 'Join Funky Monkey on Soundcheck',
+      card: 'invite',
+    })
+  })
+
+  it('still looks like an invite without the name', async () => {
+    const plain = { title: 'Join your band on Soundcheck', card: 'invite' }
+    expect(await at('/join')).toMatchObject(plain)
+    expect(await at('/join?band=gone', ask({ bands: null }))).toMatchObject(plain)
+    expect(await at('/join?band=funky-monkey', down)).toMatchObject(plain)
+  })
+
+  it('tells when and where a show is, and counts what is really played', async () => {
+    const show = {
+      title: 'The Gig · Funky Monkey',
+      description: 'Sun 14 February 2027, 20:30 · Club · 2 songs. Running order, lyrics and charts.',
+      card: 'show',
+    }
+    expect(await at('/bands/funky-monkey/gig')).toEqual(show)
+    expect(await at('/bands/funky-monkey/gig/print')).toEqual(show)
+  })
+
+  it('leaves out what is not known yet', async () => {
+    const events = { ...rows['events'], held_on: null, starts_at: null, venue: null, setlists: null }
+    expect((await at('/bands/funky-monkey/gig', ask({ events }))).description).toBe('Running order, lyrics and charts.')
+  })
+
+  it('invites guests to a show that takes answers', async () => {
+    const preview = await at('/bands/funky-monkey/gig', ask({ events: { ...rows['events'], rsvp_open: true } }))
+    expect(preview.card).toBe('invite')
+    expect(preview.description).toMatch(/Are you coming\?$/)
+  })
+
+  it('names a song', async () => {
+    expect(await at('/bands/funky-monkey/gig/tas')).toEqual({
+      title: 'Taş · Gökhan Türkmen',
+      description: 'How Funky Monkey plays it: Am, 90 BPM, lyrics and chart.',
+      card: 'song',
+    })
+  })
+
+  it('is about the site everywhere else, without asking the database', async () => {
+    const asked = ask()
+    for (const path of ['/', '/bands', '/account', '/nothing/here']) expect(await at(path, asked)).toBe(SITE)
+    expect(asked).not.toHaveBeenCalled()
+  })
+})
+
+describe('the page', () => {
+  it('has the preview of the site to begin with', () => {
+    expect(withPreview(page, SITE, LIVE)).toBe(page)
+  })
+
+  it('takes any title without breaking', () => {
+    const html = withPreview(page, { ...SITE, title: '"><script>$& R&B' }, LIVE)
+    expect(html).toContain('content="&#34;&#62;&#60;script&#62;$&#38; R&#38;B"')
+  })
+
+  // An app that opens og:url instead of the link would lose the invite's secret.
+  it('names no other address to open', () => {
+    expect(page).not.toMatch(/og:url|rel="canonical"/)
+  })
+
+  it.each(Object.keys(CARDS))('has a picture that WhatsApp accepts: %s', (card) => {
+    const file = `public/previews/${card}.jpg`
+    expect(existsSync(file)).toBe(true)
+    expect(statSync(file).size).toBeLessThan(600_000)
+  })
+})
+
+describe('on Cloudflare', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const files = { fetch: vi.fn(async () => new Response(page, { headers: { etag: '"file"', 'x-kept': 'yes' } })) }
+  const open = (address: string) => worker.fetch(new Request(address), { ASSETS: files })
+
+  it('puts the preview of the address in the page, with the picture from the same site', async () => {
+    const database = vi.fn(async (_url: string) => Response.json([rows['bands']]))
+    vi.stubGlobal('fetch', database)
+    const response = await open('https://dev.soundcheck-live.pages.dev/join?band=funky-monkey')
+    const html = await response.text()
+    expect(html).toContain('content="Join Funky Monkey on Soundcheck"')
+    expect(html).toContain('content="https://dev.soundcheck-live.pages.dev/previews/invite.jpg"')
+    expect(html).toContain('<div id="root"></div>')
+
+    // Dev reads its own database, like the app does there.
+    await open(`${LIVE}/join?band=funky-monkey`)
+    const [dev, live] = database.mock.calls.map(([url]) => new URL(url).host)
+    expect(dev).not.toBe(live)
+
+    // The file's own etag would make every address look like the same page.
+    expect(response.headers.get('etag')).toBeNull()
+    expect(response.headers.get('x-kept')).toBe('yes')
+  })
+
+  it('opens the app all the same when the database is down', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new Error('down')))
+    for (const path of ['/bands/funky-monkey/gig', '/bands/%E0%A4%A']) {
+      const response = await open(LIVE + path)
+      expect(response.status).toBe(200)
+      expect(await response.text()).toBe(page)
+    }
+  })
+})
