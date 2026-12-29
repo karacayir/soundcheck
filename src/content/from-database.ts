@@ -18,9 +18,6 @@ export const TABLES = [
 
 type Table = (typeof TABLES)[number]
 
-/** For the band only. A signed-out visitor is refused, so do not ask. */
-export const PRIVATE: readonly Table[] = ['song_lyrics']
-
 export type Rows = { [T in Table]: Tables<T>[] }
 export type SongRow = Tables<'songs'>
 

@@ -14,6 +14,8 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "icons": "tsx scripts/make-icons.ts",
+    "song:check": "tsx scripts/song/check.ts",
+    "song:save": "tsx scripts/song/save.ts",
     "db:import-sql": "tsx scripts/import-content.ts",
     "db:test": "scripts/test-access-rules.sh",
     "db:describe": "tsx scripts/describe-schema.ts",

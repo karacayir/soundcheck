@@ -8,15 +8,9 @@
  * songs in the app, the YAML is the older copy.
  */
 import { loadContent } from '../build/load-content.ts'
-import { chartFromSong } from '../src/features/music/chart-doc.ts'
-import { ChartDocSchema } from '../src/features/music/chart-schema.ts'
+import { columnsFromSong } from './song/columns.ts'
 
 const { band, concerts, songs } = loadContent()
-
-const seconds = (duration: string) => {
-  const [m, s] = duration.split(':').map(Number)
-  return m! * 60 + s!
-}
 
 const payload = {
   band: { slug: band.slug, name: band.name, tagline: band.tagline },
@@ -25,24 +19,7 @@ const payload = {
   member_roles: band.members.flatMap((m) =>
     m.roles.map((role, position) => ({ member: m.id, role, position })),
   ),
-  songs: Object.values(songs).map((song) => ({
-    slug: song.id,
-    title: song.title,
-    artist: song.artist,
-    key: song.key,
-    meter: song.meter,
-    tempo: song.tempo,
-    feel: song.feel,
-    style: song.style,
-    duration_seconds: song.duration === undefined ? undefined : seconds(song.duration),
-    notes: song.notes,
-    transition_in: song.transitions.in,
-    transition_out: song.transitions.out,
-    links: song.links,
-    tags: song.tags,
-    chart: ChartDocSchema.parse(chartFromSong(song)),
-    lyrics: song.lyrics,
-  })),
+  songs: Object.values(songs).map((song) => ({ slug: song.id, ...columnsFromSong(song), lyrics: song.lyrics })),
   concerts: concerts.map((c) => ({
     slug: c.slug,
     title: c.title,

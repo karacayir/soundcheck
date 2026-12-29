@@ -65,7 +65,7 @@ try {
 
   const guest = await signIn(address('guest'))
   const words = await guest.from('song_lyrics').select('*').eq('band_id', band)
-  check('a guest gets no lyrics', words.error === null && words.data.length === 0)
+  check('a guest gets no lyrics of a private band', words.error === null && words.data.length === 0)
   ok('a guest answers', await guest.from('event_rsvps')
     .upsert({ event_id: event.id, band_id: band, name: 'G', status: 'going', guests: 1 }, { onConflict: 'event_id,user_id' }).select())
   ok('and changes the answer', await guest.from('event_rsvps')

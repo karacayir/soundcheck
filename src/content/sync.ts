@@ -1,7 +1,7 @@
 import { engine } from '@/features/audio/engine'
 import { supabase } from '@/lib/backend'
 import { BAND_SLUG, setDataset } from '.'
-import { datasetFromRows, PRIVATE, TABLES, type Rows } from './from-database'
+import { datasetFromRows, TABLES, type Rows } from './from-database'
 
 const EVERY_MS = 60_000
 
@@ -15,17 +15,9 @@ async function load(): Promise<void> {
   const band = bands[0]
   if (!band) return
 
-  const { data: session, error: sessionError } = await db.auth.getSession()
-  // A sign-in that could not be renewed on bad wifi is not a sign-out: carrying
-  // on would replace the copy on this device with one that has no lyrics.
-  if (sessionError) throw sessionError
   const rows = { bands } as Partial<Rows>
   await Promise.all(
     TABLES.filter((table) => table !== 'bands').map(async (table) => {
-      if (PRIVATE.includes(table) && !session.session) {
-        rows[table] = []
-        return
-      }
       const result = await db.from(table).select('*').eq('band_id', band.id)
       if (result.error) throw result.error
       Object.assign(rows, { [table]: result.data })

@@ -7,7 +7,7 @@ declare
   owner_a uuid := gen_random_uuid();
   editor_a uuid := gen_random_uuid();
   stranger uuid := gen_random_uuid();
-  a uuid; z uuid; song_a uuid; song_z uuid; gig uuid; list uuid; item uuid;
+  a uuid; z uuid; song_a uuid; song_z uuid; song_old uuid; gig uuid; list uuid; item uuid;
   token text; other uuid; info jsonb;
   sing uuid; play uuid; person uuid;
   n integer; v integer;
@@ -20,7 +20,9 @@ begin
   insert into public.band_users (band_id, user_id, access) values (a, owner_a, 'owner'), (a, editor_a, 'editor');
   insert into public.songs (band_id, slug, title) values (a, 'one', 'One') returning id into song_a;
   insert into public.songs (band_id, slug, title) values (z, 'one', 'One') returning id into song_z;
-  insert into public.song_lyrics (song_id, band_id, body) values (song_a, a, 'la la');
+  insert into public.song_lyrics (song_id, band_id, body) values (song_a, a, 'la la'), (song_z, z, 'psst');
+  insert into public.songs (band_id, slug, title, archived_at) values (a, 'old', 'Old', now()) returning id into song_old;
+  insert into public.song_lyrics (song_id, band_id, body) values (song_old, a, 'gone');
   insert into public.band_roles (band_id, slug, label, position) values (a, 'sing', 'Sing', 0) returning id into sing;
   insert into public.band_roles (band_id, slug, label, position) values (a, 'play', 'Play', 1) returning id into play;
   insert into public.band_members (band_id, slug, first_name, position) values (a, 'p', 'P', 0) returning id into person;
@@ -38,9 +40,13 @@ begin
   assert n = 0, 'signed-out visitor must not see a private band''s songs';
   select count(*) into n from public.bands where id = z;
   assert n = 0, 'signed-out visitor must not see a private band';
+  select count(*) into n from public.song_lyrics where song_id = song_a;
+  assert n = 1, 'signed-out visitor should read a public band''s lyrics';
+  select count(*) into n from public.song_lyrics where song_id in (song_z, song_old);
+  assert n = 0, 'signed-out visitor must not read lyrics of a private band or an archived song';
   begin
-    perform 1 from public.song_lyrics;
-    assert false, 'signed-out visitor must not read lyrics';
+    update public.song_lyrics set body = 'hacked' where song_id = song_a;
+    assert false, 'signed-out visitor must not edit lyrics';
   exception when insufficient_privilege then null; end;
   begin
     perform 1 from public.band_users;
@@ -54,8 +60,11 @@ begin
   -- signed in, not in the band --------------------------------------------
   set local role authenticated;
   perform set_config('request.jwt.claims', json_build_object('sub', stranger, 'role', 'authenticated')::text, true);
-  select count(*) into n from public.song_lyrics where band_id = a;
-  assert n = 0, 'stranger must not read lyrics';
+  select count(*) into n from public.song_lyrics where band_id in (a, z);
+  assert n = 1, 'stranger should read the lyrics of visible songs only';
+  update public.song_lyrics set body = 'hacked' where song_id = song_a;
+  get diagnostics n = row_count;
+  assert n = 0, 'stranger must not edit lyrics';
   select count(*) into n from public.song_revisions where band_id = a;
   assert n = 0, 'stranger must not read history';
   select count(*) into n from public.band_users where band_id = a;
@@ -75,7 +84,7 @@ begin
   -- band editor -----------------------------------------------------------
   perform set_config('request.jwt.claims', json_build_object('sub', editor_a, 'role', 'authenticated')::text, true);
   select count(*) into n from public.song_lyrics where band_id = a;
-  assert n = 1, 'editor should read lyrics';
+  assert n = 2, 'editor should read lyrics, of archived songs too';
   update public.songs set title = 'Two' where id = song_a and version = 1;
   get diagnostics n = row_count;
   assert n = 1, 'editor should edit songs';
