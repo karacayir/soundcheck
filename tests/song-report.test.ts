@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Song } from '../src/content/types.ts'
 import {
-  agreedTempo, chordReport, chordVerdict, coverage, fitVerdict, formFromTiming, formProblems, keyInNotes, keyVerdict, lineUp, meterVerdict, parseTimed,
+  agreedTempo, chordReport, chordVerdict, coverage, fitVerdict, formFromTiming, formProblems, keyInNotes, keyVerdict, leftOutInNotes, lineUp, meterVerdict, parseTimed,
   readByChart, singAlong, tempoVerdict,
   type Measured,
 } from '../scripts/song/report.ts'
@@ -64,6 +64,11 @@ describe('key', () => {
     expect(keyInNotes('The record is in Dbm, we are not.')).toBe('C#m')
     expect(keyInNotes('The record is in a box. Marked medium swing.')).toBeNull()
     expect(keyInNotes(undefined)).toBeNull()
+  })
+  it('finds in the notes how much of the record the band leaves out', () => {
+    expect(leftOutInNotes("Starts at Verse 1. The band leaves out the record's first 26 bars, its intro.")).toBe(26)
+    expect(leftOutInNotes('The band leaves out the second chorus.')).toBe(0)
+    expect(leftOutInNotes(undefined)).toBe(0)
   })
 })
 

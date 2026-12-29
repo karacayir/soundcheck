@@ -62,14 +62,18 @@ the second half of a verse, the last bar before the chorus, and everything nobod
 
 - Round a section to the length its chords need. A line sung early moves the count by a bar, from
   one section to the next; the sum of the two is right.
-- A `6/8` counts six to the bar, so `tempo` is that of the eighths.
+- `6/8`, `9/8` and `12/8` are counted in dotted beats, two, three or four to the bar, and `tempo` is
+  theirs: a slow `6/8` has a `tempo` near 70, not 210.
+- If the band leaves out an intro, write `The band leaves out the record's first 26 bars.` in the notes.
+  The check then looks for the rest of the chart that much later on the record.
 - When the key is marked ✗, the chords are compared in the chart's own key all the same. If they fit,
   only the key differs. Move a published sheet to the key of the record. If the band plays it elsewhere
   on purpose, write `The record is in C#m.` in the notes, and the check accepts it.
 - The check cannot tell a power chord from a major or minor one, and it may hear the singer's note as
   part of the chord (`B` as `Bmaj7`). Neither makes the chart wrong.
 - **A chart from the band's own iReal book shows how they play it.** Its notes say so. Do not change it
-  to match the record: report the difference and ask.
+  to match the record: report the difference and ask. Such a book often writes a loop once and leaves
+  the running order to the band. Writing it out in full, with the same chords, changes nothing in it.
 
 Then run the check again. Repeat until nothing is marked ✗.
 
@@ -105,6 +109,8 @@ npm run song:save -- --live hysteria    # the live site
 
 It lists every change and asks. For a song on no setlist it also asks where it goes and who plays it,
 because the app shows songs on setlists only. What the band has edited in the app since is left alone.
+If two songs no longer run into each other, add `--setlist february --no-segue get-lucky`, naming the
+first of the two.
 
 ## 5. Report
 

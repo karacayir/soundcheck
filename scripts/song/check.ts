@@ -16,14 +16,14 @@ import { join, relative } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { songFromRow } from '../../src/content/from-database.ts'
 import type { Song } from '../../src/content/types.ts'
-import { beatsPerBar } from '../../src/features/music/chart.ts'
+import { beatsPerBar, isCompound } from '../../src/features/music/chart.ts'
 import { barsFromString } from '../../src/features/music/chart-doc.ts'
 import { transposeKey } from '../../src/features/music/transpose.ts'
 import { columnsFromSong } from './columns.ts'
 import { openDatabase, readBook, setlistCalled, songsOn } from './database.ts'
 import { draftOf, markSeen, readDraft, seenIn, startSong, writeDraft } from './draft.ts'
 import {
-  agreedTempo, chordReport, coverage, fitVerdict, formFromTiming, formProblems, hasChords, keyInNotes, keyVerdict, lineUp, meterVerdict,
+  agreedTempo, chordReport, coverage, fitVerdict, formFromTiming, formProblems, hasChords, keyInNotes, keyVerdict, leftOutInNotes, lineUp, meterVerdict,
   parseTimed, readAlong, readByChart, singAlong, tempoVerdict,
   type FormPart, type Measured, type Verdict,
 } from './report.ts'
@@ -83,9 +83,28 @@ const unknown = slugs.filter((slug) => !songs[slug])
 if (unknown.length) stop(`neither in the database nor a draft here: ${unknown.join(', ')}`)
 if (!slugs.length) stop('which song? For a new one: "Artist" "Title"')
 
+/** Everything is measured in the smallest beats a meter counts, so in 6/8 in eighths. */
+const eighths = (song: Song) => (isCompound(song.meter) ? 3 : 1)
+const countsPerBar = (song: Song) => beatsPerBar(song.meter) * eighths(song)
+const countsPerMinute = (song: Song) => song.tempo && song.tempo * eighths(song)
+
 const secondsOf = (duration?: string) => {
   const [m, s] = (duration ?? '').split(':').map(Number)
   return duration ? m! * 60 + s! : undefined
+}
+
+/** What the band leaves out is still on the record, so it is put back in before the two are compared. */
+const LEFT_OUT = 'left-out'
+for (const slug of slugs) {
+  const song = songs[slug]!
+  const bars = leftOutInNotes(song.notes)
+  if (!bars || !song.tempo) continue
+  const seconds = secondsOf(song.duration)
+  songs[slug] = {
+    ...song,
+    duration: seconds ? clock(seconds + (bars * beatsPerBar(song.meter) * 60) / song.tempo) : undefined,
+    structure: [{ id: LEFT_OUT, label: 'Left out', repeat: 1, bars }, ...song.structure],
+  }
 }
 
 /* ------------------------------------------------------- look up, listen -- */
@@ -120,15 +139,16 @@ for (const [slug, r] of found) {
 
 const stanzasOf = (text: Text) => labelStanzas(text.text)
 const formOf = (song: Song, r: Research, bpm: number, text = r.texts[0]): FormPart[] =>
-  text?.timed ? formFromTiming(parseTimed(text.timed), stanzasOf(text), r.recording.seconds, bpm, beatsPerBar(song.meter)) : []
+  text?.timed ? formFromTiming(parseTimed(text.timed), stanzasOf(text), r.recording.seconds, bpm, countsPerBar(song)) : []
 
 /** The catalogue's tempo at the level the chart counts, or the usual one for a new song. */
 function hints(song: Song, r: Research): number[] {
   const { bpm } = r.recording
-  if (!bpm) return song.tempo ? [song.tempo] : []
-  const near = song.tempo ?? 110
+  const written = countsPerMinute(song)
+  if (!bpm) return written ? [written] : []
+  const near = written ?? 110
   const folded = [bpm / 2, bpm, bpm * 2].sort((a, b) => Math.abs(Math.log(a / near)) - Math.abs(Math.log(b / near)))[0]!
-  return song.tempo ? [folded, song.tempo] : [folded]
+  return written ? [folded, written] : [folded]
 }
 
 function writeJob(song: Song, r: Research): string {
@@ -137,7 +157,7 @@ function writeJob(song: Song, r: Research): string {
   const job = {
     key: song.key,
     seconds: r.recording.seconds,
-    beats: beatsPerBar(song.meter),
+    beats: countsPerBar(song),
     tempos,
     // Bars nobody has written chords for still take their time.
     sections: song.structure.map((s) => ({
@@ -232,19 +252,21 @@ for (const slug of slugs) {
   if (isNew && meterVerdict(song.meter, measured).heard === 3) song.meter = '3/4'
   const played = agreedTempo(measured, recording.bpm) ?? measured[0]?.bpm
   if (isNew && played) song.tempo = Math.round(played)
-  const beats = beatsPerBar(song.meter)
+  const beats = countsPerBar(song)
+  const written = countsPerMinute(song)
   row(recording.confirmed ? 'right' : 'unsure', 'record',
     `${recording.album}, ${clock(recording.seconds)}${recording.confirmed ? ', two shops agree' : ', only one shop has it'}` +
       (recording.others.length ? ` (also exists as ${recording.others.slice(0, 4).join(', ')})` : ''))
 
   const agreed = agreedTempo(measured, recording.bpm)
-  const tempo = tempoVerdict(song.tempo, agreed)
-  row(tempo, 'tempo', `${song.tempo ?? 'missing'}${tempo === 'right' ? '' : ` → measured ${measured.map((m) => m.bpm).join(' and ')}, catalogue ${recording.bpm ?? 'silent'}`}`)
+  const tempo = tempoVerdict(written, agreed)
+  row(tempo, 'tempo', `${song.tempo ?? 'missing'}${tempo === 'right' ? '' : ` → measured ${measured.map((m) => Math.round((m.bpm / eighths(song)) * 10) / 10).join(' and ')}, catalogue ${recording.bpm ?? 'silent'}`}`)
 
   const meter = meterVerdict(song.meter, measured)
   row(meter.verdict, 'meter', `${song.meter}${meter.verdict === 'wrong' ? ` → counts in ${meter.heard}` : ''}`)
 
   let whole = false
+  const leftOut = leftOutInNotes(song.notes)
   if (song.structure.some(hasChords)) {
     const key = keyVerdict(measured)
     const other = key.verdict === 'wrong' ? transposeKey(song.key, key.shift) : null
@@ -257,6 +279,7 @@ for (const slug of slugs) {
     const [unclear, heard] = [bars.reduce((n, [c, of]) => n + of - c, 0), bars.reduce((n, [, of]) => n + of, 0)]
     row(verdict, 'fit', `the chart explains ${Math.round(fit * 100)}% of what is played${unclear * 4 > heard ? `; in ${unclear} of ${heard} bars no chord can be made out` : ''}`)
     for (const s of chordReport(song, measured)) {
+      if (s.section.id === LEFT_OUT) continue
       const notes = s.problems.map((p) => `bar ${p.bar} ${p.written} → ${p.heard}${p.verdict === 'unsure' ? '?' : ''}`)
       if (!s.section.chords) {
         row('unsure', 'chords', `${s.section.label}: ${s.bars} bars, no chords written yet`)
@@ -270,12 +293,12 @@ for (const slug of slugs) {
   } else row('wrong', 'chords', song.structure.length ? 'none written yet' : 'no chart yet')
 
   if (song.structure.length) {
-    const length = coverage(song, recording.seconds, agreed ?? song.tempo ?? 120, beats)
+    const length = coverage(song, recording.seconds, agreed ?? written ?? 120, beats)
     whole = Math.abs(length.chart - length.recording) <= 3
-    row(whole ? 'right' : 'wrong', 'length', `chart ${length.chart} bars, recording ${length.recording}`)
+    row(whole ? 'right' : 'wrong', 'length', `chart ${length.chart - leftOut} bars${leftOut ? ` and ${leftOut} left out on purpose` : ''}, recording ${length.recording}`)
   }
 
-  const speed = agreed ?? song.tempo ?? 120
+  const speed = agreed ?? written ?? 120
   const best = pickText(r, measured)
   if (!best) row('wrong', 'words', r.texts.length ? 'no text matches what is sung' : 'none found for a recording of this length')
   else {
@@ -313,7 +336,7 @@ for (const slug of slugs) {
   for (const m of measured.filter((m) => !m.sameAs)) {
     const form = best ? formOf(song, r, speed, best.text) : []
     for (const part of whole && m.read.some((b) => b.row != null) ? readByChart(song, m) : readAlong(m, form)) {
-      const where = part.bar ? `bar ${part.bar} ${part.label ?? '–'}` : 'somewhere'
+      const where = part.bar ? `bar ${part.bar - leftOut} ${part.label ?? '–'}` : 'somewhere'
       console.log(paint(2)(`    heard      ${where}: | ${part.chords.join(' | ')} |`))
     }
     for (const h of m.heard.filter((h) => h.alike >= 0.6 && h.of >= 2 * h.bars)) {

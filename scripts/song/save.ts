@@ -6,6 +6,10 @@
  *   npm run song:save -- hysteria deli                 the development site
  *   npm run song:save -- --live --setlist february     the live one
  *
+ *   npm run song:save -- --setlist february --no-segue hysteria,deli
+ *
+ * The last one also ends the segue from those songs into the next one there.
+ *
  * It signs in with a code by email, like the app, and can do no more than that
  * person can. It shows every change and asks before saving. What somebody has
  * changed in the app meanwhile is left alone, unless the song is named together
@@ -26,6 +30,7 @@ const flag = (name: string) => args.includes(name) && args.splice(args.indexOf(n
 const live = flag('--live')
 const overEdits = flag('--over-edits')
 const setlist = flag('--setlist') ? (args.shift() ?? '') : undefined
+const noSegue = flag('--no-segue') ? (args.shift() ?? '').split(',').filter(Boolean) : []
 
 const { db, place, site } = openDatabase(live)
 const terminal = createInterface({ input: process.stdin, output: process.stdout })
@@ -56,6 +61,10 @@ try {
     throw new Error(unknown.length ? `neither in the database nor a draft here: ${unknown.join(', ')}` : 'which songs?')
   }
 
+  if (noSegue.length && setlist === undefined) throw new Error('--no-segue needs --setlist, to say on which one')
+  const elsewhere = noSegue.filter((slug) => !slugs.includes(slug))
+  if (elsewhere.length) throw new Error(`not on ${setlist}: ${elsewhere.join(', ')}`)
+
   console.log(`Saving to ${site}.`)
   const email = await ask('Your email address: ')
   // A typo must not make a new account.
@@ -84,17 +93,19 @@ try {
     const inWords = words ? wordChanges(saved?.body, words) : []
     const song = fateOf(inSong, row?.version, seen.song, over)
     const text = fateOf(inWords, saved?.version, seen.words, over)
+    const segues = noSegue.includes(slug) ? setlistCalled(book, setlist!).items.filter((item) => item.song === slug && item.segue) : []
 
     console.log(`\n${draft?.title ?? row!.title}${row ? '' : '  (new)'}`)
     for (const line of [...inSong, ...inWords]) console.log(`  ${line}`)
-    if (song === 'same' && text === 'same') console.log('  already the same')
+    if (segues.length) console.log(`  segue on ${setlist}: straight into the next song → none`)
+    if (song === 'same' && text === 'same' && !segues.length) console.log('  already the same')
     if (draft && song === 'same' && live) retireDraft(slug)
     if (song === 'theirs') console.log(`  LEFT ALONE: the song. Somebody changed it in the app, last on ${row!.updated_at.slice(0, 10)}.`)
     if (text === 'theirs') console.log(`  LEFT ALONE: the words. Somebody changed them in the app, last on ${saved!.updated_at.slice(0, 10)}.`)
     if (song === 'theirs' || text === 'theirs') {
       console.log(`  To replace what is there: npm run song:save -- ${live ? '--live ' : ''}--over-edits ${slug}`)
     }
-    return { slug, row, draft, fields, saved, words, seen, song, text }
+    return { slug, row, draft, fields, saved, words, seen, song, text, segues }
   })
 
   // The app only shows songs that are on a setlist.
@@ -110,11 +121,11 @@ try {
     onto.set(slug, { list, like: await choose(`Who plays it? The same people as on which song there? (such as ${example}, or nothing for nobody yet) `, others) })
   }
 
-  const work = plans.filter(({ slug, song, text }) => song === 'save' || text === 'save' || onto.has(slug))
+  const work = plans.filter(({ slug, song, text, segues }) => song === 'save' || text === 'save' || onto.has(slug) || segues.length > 0)
   if (!work.length) console.log('\nNothing to save.')
   else if ((await ask(`\nSave ${work.length} song(s) to ${site}? [y/N] `)).toLowerCase() !== 'y') console.log('Nothing was saved.')
   else {
-    for (const { slug, row, draft, fields, saved, words, seen, song, text } of work) {
+    for (const { slug, row, draft, fields, saved, words, seen, song, text, segues } of work) {
       let song_id = row?.id
       if (!song_id) {
         song_id = must(slug, await db.from('songs').insert({ band_id, slug, ...fields! }).select('id').single()).id
@@ -136,6 +147,10 @@ try {
       markSeen(slug, place, { song: after(song, row?.version, seen.song), words: after(text, saved?.version, seen.words) })
       if (draft && song === 'save' && live) retireDraft(slug)
 
+      if (segues.length) {
+        const ended = await db.from('setlist_items').update({ segue: false }).in('id', segues.map((item) => item.id)).select('id')
+        if (must(`${slug}, segue`, ended).length !== segues.length) throw new Error(`${slug}: the segue could not be changed`)
+      }
       const { list, like } = onto.get(slug) ?? {}
       if (list) {
         const position = Math.max(-1, ...list.items.map((item) => item.position)) + 1

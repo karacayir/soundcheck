@@ -88,6 +88,8 @@ is there only until `song:save` has put it on the live site, together with the
 words. For a new song that also asks which setlist it goes on and who plays it.
 It signs in with a code by email like the app does, shows every change before it
 saves, and leaves alone what somebody has edited in the app meanwhile.
+`--setlist february --no-segue get-lucky` also ends the segue from that song into
+the next.
 The development site is a separate database: save there too to see it there, also
 after the live site has it.
 
