@@ -17,21 +17,30 @@ const PATIENCE_MS = 1000
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    if (request.method !== 'GET') return env.ASSETS.fetch(request)
-
-    const url = new URL(request.url)
-    const [page, preview] = await Promise.all([
-      // By its address alone. With the browser's headers the answer could be
-      // "you already have it", and there would be no page to put anything in.
-      env.ASSETS.fetch(new URL('/', url)),
-      previewFor(url, askAt(url.hostname)).catch(() => SITE),
-    ])
-    const headers = new Headers(page.headers)
-    // These describe the file, not what is made of it here.
-    headers.delete('etag')
-    headers.delete('content-length')
-    return new Response(withPreview(await page.text(), preview, url.origin), { status: page.status, headers })
+    if (request.method === 'GET') {
+      try {
+        const page = await pageWithPreview(new URL(request.url), env)
+        if (page.ok) return page
+      } catch {
+        // Then without a preview: the app has to open whatever happens here.
+      }
+    }
+    return env.ASSETS.fetch(request)
   },
+}
+
+async function pageWithPreview(url: URL, env: Env): Promise<Response> {
+  const [page, preview] = await Promise.all([
+    // By its address alone. With the browser's headers the answer could be
+    // "you already have it", and there would be no page to put anything in.
+    env.ASSETS.fetch(new URL('/', url)),
+    previewFor(url, askAt(url.hostname)).catch(() => SITE),
+  ])
+  const headers = new Headers(page.headers)
+  // These describe the file, not what is made of it here.
+  headers.delete('etag')
+  headers.delete('content-length')
+  return new Response(withPreview(await page.text(), preview, url.origin), { status: page.status, headers })
 }
 
 function askAt(hostname: string): Ask {

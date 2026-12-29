@@ -138,4 +138,14 @@ describe('on Cloudflare', () => {
       expect(await response.text()).toBe(page)
     }
   })
+
+  it('hands over the plain page when putting a preview in it goes wrong', async () => {
+    const failures = [() => Promise.reject(new Error('no file')), async () => new Response('', { status: 500 })]
+    for (const failure of failures) {
+      const fetch = vi.fn(async () => new Response(page)).mockImplementationOnce(failure)
+      const response = await worker.fetch(new Request(LIVE), { ASSETS: { fetch } })
+      expect(response.status).toBe(200)
+      expect(await response.text()).toBe(page)
+    }
+  })
 })
