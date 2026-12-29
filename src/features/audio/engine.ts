@@ -1,3 +1,4 @@
+import { EvenClock } from './clock'
 import { CHANNELS, Desk, type Channel, type Fader } from './desk'
 import { Sampler } from './sampler'
 
@@ -17,9 +18,9 @@ import { Sampler } from './sampler'
 export interface BeatEvent {
   /** AudioContext time this beat lands on. */
   time: number
-  /** Beat index from the start of the chart. Negative during the count-in. */
+  /** Beat index from the start of the chart. The count-in has the beats before where it leads to. */
   absBeat: number
-  /** Bar index from the start of the chart. Negative during the count-in. */
+  /** Bar index from the start of the chart. */
   bar: number
   /** 0-based position within the bar. */
   beatInBar: number
@@ -56,10 +57,15 @@ export class AudioEngine {
   /** Scheduled-but-not-yet-heard beats, so the UI playhead can lag correctly. */
   private queue: BeatEvent[] = []
   private listeners = new Set<() => void>()
+  private even = new EvenClock()
 
   readonly sampler = new Sampler()
   playing = false
   position: BeatEvent | null = null
+  /** The beat that play begins on: the top, or wherever somebody pointed. */
+  cue = 0
+  /** Where the count-in leads to. Every beat before it is click only. */
+  private origin = 0
 
   options: TransportOptions = {
     bpm: 120,
@@ -88,9 +94,10 @@ export class AudioEngine {
     return this.ctx?.state ?? 'uninitialised'
   }
 
-  /** The clock beats are timed against, for visuals that decay between them. */
+  /** The clock beats are timed against, for everything that is drawn between them. */
   get audioTime(): number {
-    return this.ctx?.currentTime ?? 0
+    if (!this.ctx) return 0
+    return this.ctx.state === 'running' ? this.even.read(this.ctx.currentTime, performance.now() / 1000) : this.ctx.currentTime
   }
 
   setLevel(fader: Fader, gain: number): void {
@@ -115,6 +122,8 @@ export class AudioEngine {
 
   configure(patch: Partial<TransportOptions>): void {
     this.options = { ...this.options, ...patch }
+    const { beatsPerBar, totalBars } = this.options
+    this.cue = totalBars && this.cue >= totalBars * beatsPerBar ? 0 : this.cue - (this.cue % beatsPerBar)
     this.emit()
   }
 
@@ -127,7 +136,8 @@ export class AudioEngine {
     if (this.ending) clearTimeout(this.ending)
     this.ending = null
     this.sampler.silence(ctx.currentTime)
-    this.absBeat = -this.options.countInBars * this.options.beatsPerBar
+    this.origin = this.cue
+    this.absBeat = this.origin - this.options.countInBars * this.options.beatsPerBar
     this.queue = []
     this.position = null
     // A beat of headroom so the very first hit is never clipped by scheduling.
@@ -155,6 +165,44 @@ export class AudioEngine {
     this.emit()
   }
 
+  /**
+   * Goes to a beat. While playing the music jumps there at once, so a singer who
+   * taps the line they are on has the app with them again. Otherwise it is where
+   * play begins, from the start of that bar.
+   */
+  seek(beat: number): void {
+    const { beatsPerBar, totalBars } = this.options
+    const last = totalBars > 0 ? totalBars * beatsPerBar - 1 : Infinity
+    const to = Math.min(last, Math.max(0, Math.round(beat)))
+    this.cue = to - (to % beatsPerBar)
+    if (this.playing && this.ctx) {
+      if (this.ending) clearTimeout(this.ending)
+      this.ending = null
+      const now = this.ctx.currentTime
+      this.sampler.silence(now)
+      this.queue = []
+      this.origin = this.absBeat = to
+      this.nextBeatTime = now + 0.06
+      this.tick()
+    }
+    this.emit()
+  }
+
+  /** The beat that is heard now, with its fraction. Null while stopped or counting in. */
+  get beat(): number | null {
+    if (!this.playing || !this.position || !this.ctx || this.position.isCountIn) return null
+    const since = (this.audioTime - this.position.time) / this.position.spb
+    return this.position.absBeat + Math.min(1, Math.max(0, since))
+  }
+
+  /** Something short outside the song: the chord that somebody just picked. */
+  async tryOut(play: (ctx: AudioContext, into: Record<Channel, AudioNode>, time: number) => void): Promise<void> {
+    const ctx = await this.unlock()
+    if (this.playing) return
+    this.sampler.silence(ctx.currentTime)
+    play(ctx, this.desk!.inputs, ctx.currentTime + 0.03)
+  }
+
   async toggle(): Promise<void> {
     if (this.playing) this.stop()
     else await this.start()
@@ -170,7 +218,7 @@ export class AudioEngine {
 
     while (!over() && this.nextBeatTime < ctx.currentTime + SCHEDULE_AHEAD_S) {
       const spb = 60 / Math.max(20, this.options.bpm)
-      const isCountIn = this.absBeat < 0
+      const isCountIn = this.absBeat < this.origin
       const bar = Math.floor(this.absBeat / beatsPerBar)
       const beatInBar = ((this.absBeat % beatsPerBar) + beatsPerBar) % beatsPerBar
 
@@ -198,7 +246,10 @@ export class AudioEngine {
 
     // The last chord may ring on, so this does not silence it the way a tap on stop does.
     if (over() && !this.ending) {
-      this.ending = setTimeout(() => this.finish(), Math.max(0, this.nextBeatTime - ctx.currentTime) * 1000)
+      this.ending = setTimeout(() => {
+        this.cue = 0
+        this.finish()
+      }, Math.max(0, this.nextBeatTime - ctx.currentTime) * 1000)
     }
 
     this.advancePlayhead(ctx.currentTime)

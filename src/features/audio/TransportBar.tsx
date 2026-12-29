@@ -1,4 +1,4 @@
-import { Pause, Play } from 'lucide-react'
+import { Pause, Play, X } from 'lucide-react'
 import { useCallback, useRef, useState } from 'react'
 import { Num, cx } from '@/design/primitives'
 import { engine } from './engine'
@@ -53,8 +53,20 @@ export function BeatIndicator({ beatsPerBar }: { beatsPerBar: number }) {
   )
 }
 
-export function BarCounter({ totalBars }: { totalBars: number }) {
+export function BarCounter({ totalBars, from }: { totalBars: number; from: number | null }) {
   const { position, playing } = useTransport()
+  if (!playing && from !== null) {
+    return (
+      <button
+        type="button"
+        aria-label={`Begins at bar ${from}. Go back to the top`}
+        onClick={() => engine.seek(0)}
+        className="sc-num -my-1 flex items-center gap-1 py-1 text-[11.5px] font-medium whitespace-nowrap text-accent"
+      >
+        from {from} <X size={11} strokeWidth={2.5} />
+      </button>
+    )
+  }
   if (!playing || !position) return null
   if (position.isCountIn) {
     return (

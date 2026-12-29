@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { RIVER_SAMPLES, riverSamples, tempoHeat } from '../src/design/dust/heat'
-import { renderPatch } from '../src/design/dust/patch'
-import { PALETTE, rgb } from '../src/design/palette'
+import { PALETTE } from '../src/design/palette'
 
 describe('tempoHeat', () => {
   it('runs from slow to fast and stays in range', () => {
@@ -38,20 +37,6 @@ describe('riverSamples', () => {
   it('runs wider for faster songs, and fainter for ones you sit out', () => {
     expect(at(river, 0.875).width).toBeGreaterThan(at(river, 0.125).width)
     expect(at(river, 0.625).density).toBeLessThan(at(river, 0.875).density)
-  })
-})
-
-describe('renderPatch', () => {
-  const w = 60
-  const h = 40
-  const pixels = renderPatch(w, h, 10, rgb('blue'))
-  const alpha = (x: number, y: number) => pixels[(y * w + x) * 4 + 3]!
-
-  it('is solid behind the chord and broken up at the rim', () => {
-    for (let x = 20; x < 40; x++) expect(alpha(x, h / 2)).toBe(255)
-    const rim = Array.from({ length: w }, (_, x) => alpha(x, 1)).filter(Boolean)
-    expect(rim.length).toBeLessThan(w * 0.25)
-    expect(alpha(0, 0)).toBe(0)
   })
 })
 

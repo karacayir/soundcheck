@@ -41,7 +41,7 @@ npm run dev            # http://localhost:5173
 /bands                                     every band
 /bands/funky-monkey                        concerts + roster
 /bands/funky-monkey/february               the setlist
-/bands/funky-monkey/february/bad-romance   one song: lyrics or chart
+/bands/funky-monkey/february/bad-romance   one song: read it, follow it, edit it
 /bands/funky-monkey/february/print         printable running order
 ```
 
@@ -49,8 +49,22 @@ Old flat URLs (`/funky-monkey/february/...`) redirect to the `/bands` ones.
 
 ## Editing the setlist
 
-**The band edits songs in the app**, after signing in. What they save lives in
-Supabase; see [`docs/DATABASE.md`](docs/DATABASE.md).
+**The band edits songs in the app**, on the page they read them on: sign in, open
+a song and press the pencil, or hold a bar or a line. While the pencil is on,
+everything on the page can be changed, for the whole band. What was changed is
+marked, listed, and can be taken back one by one; the band gets it when it is
+saved, and until then it is kept on the device. When two people changed the same
+song, both keep their work, down to a single bar or line. Only where they
+changed the same thing, the second one is asked. With the pencil off, a
+different key or tempo is only yours. What they save lives in Supabase; see
+[`docs/DATABASE.md`](docs/DATABASE.md).
+
+**Concert mode** is for playing along with the band and not with the app. The
+page moves by itself in silence: it knows how long every part is, and waits
+where a chorus is played four times. Nobody plays exactly at the written tempo,
+so it claims no more than the part you are in. Scroll, and it goes on from
+there. Tap a line or a bar, or press a pedal when the next part begins, and it
+also learns how fast the band really plays.
 
 [`content/`](content/) is the copy bundled into the app for a phone's very first
 visit, and what a new database is filled from. Changing it does not change a
@@ -92,6 +106,10 @@ It signs in with a code by email like the app does, shows every change before it
 saves, and leaves alone what somebody has edited in the app meanwhile.
 `--setlist february --no-segue get-lucky` also ends the segue from that song into
 the next.
+`song:save -- --timing --setlist february` adds when each line is sung, from the
+timed words that `song:check` found, so that the page follows the singer to the
+beat. Without it the app works out a place for every line from the chart. In the
+app, "Tap words in" does the same by ear, and what somebody placed there stays.
 The development site is a separate database: save there too to see it there, also
 after the live site has it.
 
@@ -136,6 +154,9 @@ The app plays shortened versions of both, evened out in loudness.
 | Accounts | [`src/features/account/`](src/features/account/) | Sign-in by code, invites, who may edit. |
 | Schemas | [`src/content/schema.ts`](src/content/schema.ts) | Build-time only; zod never reaches the browser bundle. |
 | Chart parsing | [`src/features/music/chart.ts`](src/features/music/chart.ts) | `"\| Am \| C F \|"` → bars. |
+| The score | [`src/features/music/score.ts`](src/features/music/score.ts) | Chart and words on one line of beats. Both ways of reading, and the follower, draw from it. |
+| Reading and following | [`src/features/score/`](src/features/score/) | The song as words with chords, or as chords with words. A tap on either goes there. `walk.ts` and `useConcert.ts`: going along with a live band. |
+| Editing | [`src/features/song/`](src/features/song/) | `doc.ts`: every change as a pure function. `changes.ts`: what is different, and the way back. `merge.ts`: two people at once. `edit/session.ts`: drafts, undo, saving, working offline. |
 | Transposition | [`src/features/music/transpose.ts`](src/features/music/transpose.ts) | Spells chords to the destination key's accidental. |
 | Transport | [`src/features/audio/engine.ts`](src/features/audio/engine.ts) | One AudioContext, one lookahead scheduler. |
 | Grooves | [`src/features/audio/grooves.ts`](src/features/audio/grooves.ts) | Per genre: its instruments, and a pattern for quiet and one for loud parts. |
@@ -185,8 +206,8 @@ setlist is the energy of the night, it thins to nothing at the break, and it
 fades beside the songs you sit out. Each show's card carries the same shape as
 a waveform. On a song, dust jumps along the bottom of the screen on every beat,
 left to right through the bar, colourless until the count-in is over, which
-makes the click readable from the corner of your eye. A block of dust marks the
-sounding bar, new pages open through a ring of it from where you tapped, and
+makes the click readable from the corner of your eye. Below the chord that
+sounds, a thin line of it follows the beat, settles, and blows away. New pages open through a ring of it from where you tapped, and
 nothing it does ever takes a tap away from you.
 
 **Dust settles.** It moves while someone is touching the app and comes to rest
@@ -241,7 +262,7 @@ npm run build   # → dist/
 
 Working today: setlist with per-song lineup, the "who are you" identity picker,
 lyrics and chart views, transposition, tempo override and tap tempo, click with
-count-in, chord-driven backing band, offline/PWA, screen wake lock, stage mode,
+count-in, chord-driven backing band, offline/PWA, screen wake lock, concert mode,
 keyboard and pedal navigation, and a printable setlist.
 
 The interface is in English throughout; song titles, artists and lyrics stay in

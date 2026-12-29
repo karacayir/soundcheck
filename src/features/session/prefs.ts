@@ -19,6 +19,10 @@ export interface Prefs {
   view: ViewMode | null
   /** Lyric font size in px. */
   lyricSize: number
+  /** Chords above the words, for somebody who sings and plays. */
+  chordsInLyrics: boolean
+  /** Words below the bars. */
+  lyricsInChords: boolean
   /** Keep the screen awake while a song is open. */
   keepAwake: boolean
   songs: Record<string, SongPrefs>
@@ -28,6 +32,8 @@ const DEFAULTS: Prefs = {
   memberId: null,
   view: null,
   lyricSize: 30,
+  chordsInLyrics: true,
+  lyricsInChords: true,
   keepAwake: true,
   songs: {},
 }

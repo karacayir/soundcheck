@@ -3,6 +3,8 @@ import { cx } from '../primitives'
 import { CELL } from './gl'
 import { useDust } from './useDust'
 
+const WARMS_MS = 250
+
 /** Centre and radii, as fractions of the canvas. */
 export type Blob = readonly [x: number, y: number, rx: number, ry: number]
 
@@ -28,16 +30,17 @@ export function Aura({
   className?: string
 }) {
   // Eased, so changing the tempo warms or cools the cloud instead of cutting.
-  const shown = useRef(heat)
+  const shown = useRef({ heat, at: 0 })
   const pointer = useRef({ x: 0, y: 0, strength: 0, at: 0 })
 
   const ref = useDust('aura', (now, canvas) => {
-    shown.current += (heat - shown.current) * 0.12
+    const since = Math.min(100, now - shown.current.at)
+    shown.current = { heat: shown.current.heat + (heat - shown.current.heat) * (1 - Math.exp(-since / WARMS_MS)), at: now }
     const p = pointer.current
     const strength = p.strength * Math.exp(-(now - p.at) / 700)
     return {
       uniforms: {
-        uHeat: shown.current,
+        uHeat: shown.current.heat,
         uSpread: spread,
         uDensity: density,
         uBlob: canvas.clientWidth > 640 ? wideBlob : blob,

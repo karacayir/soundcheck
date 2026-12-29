@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { Song } from '@/content/types'
 import { createStore, safeStorage, useStore } from '@/lib/store'
 import { arrange } from './arrange'
-import { bringInstruments, installBand } from './band'
+import { bringInstruments, hearChord, installBand } from './band'
 import { CHANNELS, type Fader } from './desk'
 import { engine } from './engine'
 
@@ -88,8 +88,11 @@ export function useTransport() {
   return { position: snapshot, playing }
 }
 
-/** Wires a song into the transport: its band, its instruments, tempo, meter and count-in. */
-export function useSongBand(song: Song, style: string, countIn: number, keyOffset: number, tempo: number): void {
+/**
+ * Wires a song into the transport: its band, its instruments, tempo, meter and
+ * count-in. Gives back a way to hear a single chord on those instruments.
+ */
+export function useSongBand(song: Song, style: string, countIn: number, keyOffset: number, tempo: number): (symbol: string) => void {
   const arrangement = useMemo(() => arrange(song, style, keyOffset, tempo), [song, style, keyOffset, tempo])
 
   // A ref so the voices see fresh state without being re-registered each render.
@@ -104,5 +107,13 @@ export function useSongBand(song: Song, style: string, countIn: number, keyOffse
   }, [tempo, beats, countIn, bars.length])
 
   // Leaving a song should never leave a click running in someone's pocket.
-  useEffect(() => () => engine.stop(), [song.id])
+  useEffect(
+    () => () => {
+      engine.stop()
+      engine.cue = 0
+    },
+    [song.id],
+  )
+
+  return useCallback((symbol) => hearChord(engine, current.current, symbol), [])
 }

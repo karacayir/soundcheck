@@ -3,7 +3,6 @@ import { BAND_SLUG } from '@/content'
 import { AccountScreen } from '@/features/account/AccountScreen'
 import { JoinScreen } from '@/features/account/JoinScreen'
 import { SetlistScreen } from '@/features/setlist/SetlistScreen'
-import { SongEditor } from '@/features/song/SongEditor'
 import { SongScreen } from '@/features/song/SongScreen'
 import { BandScreen } from '@/routes/BandScreen'
 import { BandsScreen } from '@/routes/BandsScreen'
@@ -26,7 +25,8 @@ export function App() {
         {/* Static segment before the dynamic one so "print" is not read as a song id. */}
         <Route path="/bands/:bandSlug/:concertSlug/print" element={<PrintScreen />} />
         <Route path="/bands/:bandSlug/:concertSlug/:songId" element={<SongScreen />} />
-        <Route path="/bands/:bandSlug/:concertSlug/:songId/edit" element={<SongEditor />} />
+        {/* Where editing was a page of its own. */}
+        <Route path="/bands/:bandSlug/:concertSlug/:songId/edit" element={<Navigate to="..?edit" relative="path" replace />} />
         {/* The old flat URLs people may have bookmarked. */}
         <Route path={`/${BAND_SLUG}`} element={<Navigate to={`/bands/${BAND_SLUG}`} replace />} />
         <Route

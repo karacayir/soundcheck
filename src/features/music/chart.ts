@@ -1,4 +1,5 @@
 import type { Section, Song } from '@/content/types'
+import type { ChartBar } from './chart-schema'
 
 /**
  * Chart format: one line per section.
@@ -12,8 +13,12 @@ import type { Section, Song } from '@/content/types'
  */
 
 export interface Bar {
-  /** Chord symbols in this bar, in order. Empty means "same as it was". */
+  /** Chord symbols in this bar, in order. Empty means that nobody has written any. */
   chords: string[]
+  /** Where in the bar each of them is played, from 0 to just under 1. */
+  at: number[]
+  /** Written as `%`: the bar before, again. */
+  same?: true
   /** 1-based bar number within the section, before repeats are expanded. */
   index: number
 }
@@ -45,12 +50,34 @@ export function parseChords(input: string | undefined): Bar[] {
     const tokens = cell.split(/\s+/).filter(Boolean)
 
     if (tokens.length === 1 && REPEAT_TOKENS.has(tokens[0]!)) {
-      bars.push({ chords: [...(bars.at(-1)?.chords ?? [])], index: bars.length + 1 })
+      bars.push(again(bars))
       continue
     }
 
     const chords = tokens.map((t) => (NO_CHORD_TOKENS.has(t.toLowerCase()) ? NO_CHORD : t))
-    bars.push({ chords, index: bars.length + 1 })
+    bars.push({ chords, at: chords.map((_, i) => i / chords.length), index: bars.length + 1 })
+  }
+  return bars
+}
+
+function again(bars: Bar[]): Bar {
+  const before = bars.at(-1)
+  return { chords: [...(before?.chords ?? [])], at: [...(before?.at ?? [])], same: true, index: bars.length + 1 }
+}
+
+/** The bars of a chart document, with every chord on its own beat. */
+export function barsFromDoc(doc: ChartBar[], meter: string): Bar[] {
+  const [top, bottom] = meter.split('/').map(Number)
+  const bars: Bar[] = []
+  for (const { simile, chords } of doc) {
+    if (simile) bars.push(again(bars))
+    else {
+      bars.push({
+        chords: chords.map((chord) => chord.symbol),
+        at: chords.map(({ at: [n, d] }) => (n / d) * (bottom! / top!)),
+        index: bars.length + 1,
+      })
+    }
   }
   return bars
 }
@@ -69,8 +96,8 @@ export function beatsPerBar(meter: string): number {
   return isCompound(meter) ? n / 3 : n
 }
 
-export function sectionToChart(section: Section): ChartSection {
-  const bars = parseChords(section.chords)
+export function sectionToChart(section: Section, meter = '4/4'): ChartSection {
+  const bars = section.exact ? barsFromDoc(section.exact, meter) : parseChords(section.chords)
   return {
     id: section.id,
     label: section.label,
@@ -82,11 +109,11 @@ export function sectionToChart(section: Section): ChartSection {
 }
 
 function emptyBars(count: number): Bar[] {
-  return Array.from({ length: count }, (_, i) => ({ chords: [], index: i + 1 }))
+  return Array.from({ length: count }, (_, i) => ({ chords: [], at: [], index: i + 1 }))
 }
 
 export function songToChart(song: Song): ChartSection[] {
-  return song.structure.map(sectionToChart)
+  return song.structure.map((section) => sectionToChart(section, song.meter))
 }
 
 /** Total bars in the song with repeats expanded — used for the playback timeline. */
