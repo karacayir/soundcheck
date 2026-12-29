@@ -1,0 +1,168 @@
+/**
+ * What a chat app shows under a link. WhatsApp, iMessage, Telegram and the rest
+ * read it from the page's <head> without running any of its scripts, so it has
+ * to be in the HTML already when that leaves the server.
+ */
+
+/** The pictures in public/previews/, and what is written on each (see scripts/previews/). */
+export const CARDS = {
+  site: 'Everything the band needs, on the stand.',
+  invite: 'You’re invited.',
+  show: 'The whole set, in one link.',
+  song: 'Words if you sing. The chart if you play.',
+} as const
+
+export type Card = keyof typeof CARDS
+
+export interface Preview {
+  title: string
+  description: string
+  card: Card
+}
+
+/** Reads rows from the database as somebody who is not signed in: only what is public comes back. */
+export type Ask = <Row>(table: string, query: Record<string, string>) => Promise<Row[]>
+
+/** For every address without a preview of its own, and whenever the database does not answer. */
+export const SITE: Preview = {
+  title: 'Soundcheck',
+  description: 'The stage companion for bands: setlist, lyrics, charts, key and tempo.',
+  card: 'site',
+}
+
+export async function previewFor(url: URL, ask: Ask): Promise<Preview> {
+  const [section, band, show, song] = url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
+  if (section === 'join') return invitePreview(url.searchParams.get('band'), ask)
+  if (section !== 'bands' || !band) return SITE
+  if (!show) return bandPreview(band, ask)
+  if (!song || song === 'print') return showPreview(band, show, ask)
+  return songPreview(band, song, ask)
+}
+
+/** The invite itself comes after the #, which never gets here. The band's name is all there is to tell. */
+async function invitePreview(slug: string | null, ask: Ask): Promise<Preview> {
+  const name = slug && (await bandName(slug, ask).catch(() => null))
+  return {
+    title: `Join ${name || 'your band'} on Soundcheck`,
+    description:
+      'There is a place for you in the band. Every song opens the way you need it: words if you sing, the chart if you play.',
+    card: 'invite',
+  }
+}
+
+async function bandPreview(slug: string, ask: Ask): Promise<Preview> {
+  const name = await bandName(slug, ask)
+  if (!name) return SITE
+  return { title: name, description: 'Every show, with its setlist, lyrics and charts.', card: 'site' }
+}
+
+async function bandName(slug: string, ask: Ask): Promise<string | undefined> {
+  const [band] = await ask<{ name: string }>('bands', { select: 'name', slug: `eq.${slug}` })
+  return band?.name
+}
+
+interface ShowRow {
+  title: string
+  held_on: string | null
+  starts_at: string | null
+  venue: string | null
+  rsvp_open: boolean
+  bands: { name: string }
+  setlists: { setlist_items: { songs: { archived_at: string | null } | null }[] } | null
+}
+
+async function showPreview(band: string, slug: string, ask: Ask): Promise<Preview> {
+  const [show] = await ask<ShowRow>('events', {
+    select:
+      'title,held_on,starts_at,venue,rsvp_open,bands!inner(name),setlists(setlist_items(songs(archived_at)))',
+    slug: `eq.${slug}`,
+    'bands.slug': `eq.${band}`,
+    archived_at: 'is.null',
+  })
+  if (!show) return SITE
+
+  const when = [show.held_on && day(show.held_on), show.starts_at?.slice(0, 5)].filter(Boolean).join(', ')
+  // Breaks have no song, and the app leaves out archived ones.
+  const songs = show.setlists?.setlist_items.filter((item) => item.songs && !item.songs.archived_at).length ?? 0
+  const facts = [when, show.venue, songs > 0 && `${songs} song${songs === 1 ? '' : 's'}`].filter(Boolean)
+  return {
+    title: `${show.title} · ${show.bands.name}`,
+    description: [facts.join(' · '), show.rsvp_open ? 'Are you coming?' : 'Running order, lyrics and charts.']
+      .filter(Boolean)
+      .join('. '),
+    card: show.rsvp_open ? 'invite' : 'show',
+  }
+}
+
+interface SongRow {
+  title: string
+  artist: string | null
+  key: string | null
+  tempo: number | null
+  bands: { name: string }
+}
+
+async function songPreview(band: string, slug: string, ask: Ask): Promise<Preview> {
+  const [song] = await ask<SongRow>('songs', {
+    select: 'title,artist,key,tempo,bands!inner(name)',
+    slug: `eq.${slug}`,
+    'bands.slug': `eq.${band}`,
+    archived_at: 'is.null',
+  })
+  if (!song) return SITE
+  const facts = [song.key, song.tempo && `${song.tempo} BPM`, 'lyrics and chart'].filter(Boolean)
+  return {
+    title: [song.title, song.artist].filter(Boolean).join(' · '),
+    description: `How ${song.bands.name} plays it: ${facts.join(', ')}.`,
+    card: 'song',
+  }
+}
+
+/** `Sun 14 February 2027`. Whether a comma follows the weekday depends on the runtime, so none does. */
+function day(date: string): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+    .format(new Date(date))
+    .replace(',', '')
+}
+
+const START = '<!-- preview -->'
+const END = '<!-- /preview -->'
+
+/**
+ * Puts a preview in the page, in place of the one between the two comments in
+ * index.html. No og:url: some apps open that address instead of the one that
+ * was shared, and an invite would arrive without its secret.
+ */
+export function withPreview(html: string, preview: Preview, origin: string): string {
+  const from = html.indexOf(START)
+  const to = html.indexOf(END)
+  if (from < 0 || to < from) return html
+
+  const tags = {
+    'og:type': 'website',
+    'og:site_name': 'Soundcheck',
+    'og:title': preview.title,
+    'og:description': preview.description,
+    // Has to be a full address: WhatsApp does not look up relative ones.
+    'og:image': `${origin}/previews/${preview.card}.jpg`,
+    'og:image:type': 'image/jpeg',
+    'og:image:width': '1200',
+    'og:image:height': '630',
+    'og:image:alt': CARDS[preview.card],
+  }
+  const lines = Object.entries(tags).map(([name, value]) => `<meta property="${name}" content="${escape(value)}" />`)
+  // X reads the rest from the tags above.
+  lines.push('<meta name="twitter:card" content="summary_large_image" />')
+  return html.slice(0, from) + [START, ...lines, END].join('\n    ') + html.slice(to + END.length)
+}
+
+/** Titles are typed by people, and end up inside an attribute. */
+function escape(text: string): string {
+  return text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
+}

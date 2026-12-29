@@ -23,8 +23,9 @@ interface Invite {
 }
 
 /**
- * `/join#<secret>`. The secret sits after the #, which browsers never send to
- * a server, so it stays out of access logs.
+ * `/join?band=<slug>#<secret>`. The secret sits after the #, which browsers
+ * never send to a server, so it stays out of access logs. The band is only
+ * there for the link's preview (see worker/preview.ts).
  */
 export function JoinScreen() {
   const account = useAccount()

@@ -58,7 +58,7 @@ export function PeopleSheet({ open, onClose }: { open: boolean; onClose: () => v
     act(async () => {
       const { data, error } = await (await supabase()).rpc('create_invite', { band: bandId!, ...args })
       if (error) return { error }
-      const url = `${window.location.origin}/join#${data}`
+      const url = `${window.location.origin}/join?band=${band.slug}#${data}`
       setLink({ who, url })
       // Shown as well as copied: some browsers refuse the clipboard here.
       await navigator.clipboard?.writeText(url).catch(() => {})

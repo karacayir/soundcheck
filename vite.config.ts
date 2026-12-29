@@ -38,6 +38,8 @@ export default defineConfig({
         // Fonts and audio are NOT precached by default — without these the app
         // half-works offline, which is worse than not working at all.
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,mp3,wav,json}'],
+        // The first is for chat apps, the second for Cloudflare.
+        globIgnores: ['previews/**', '_routes.json'],
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
         // Take control on the very first load, so someone opening the app for
