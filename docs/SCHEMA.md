@@ -400,7 +400,7 @@ and only rows where:
 
 ### song_lyrics
 
-Lyrics. Apart from songs because only the band may see them.
+Lyrics, with a version of their own. Whoever can see the song can read them.
 
 | Column | Type | | What it is |
 | --- | --- | --- | --- |
@@ -414,13 +414,14 @@ Lyrics. Apart from songs because only the band may see them.
 
 | Who | Can | Columns |
 | --- | --- | --- |
+| Signed out | read | all |
 | Signed in | read | all |
 | Signed in | add | `song_id`, `band_id`, `body` |
 | Signed in | change | `body` |
 
 and only rows where:
 
-- **read** (band reads): `private.can_edit_band(band_id)`
+- **read** (read): `(EXISTS ( SELECT 1 FROM songs s WHERE (s.id = song_lyrics.song_id)))`
 - **add** (band adds): `private.can_edit_band(band_id)`
 - **change** (band updates): `private.can_edit_band(band_id)`
 

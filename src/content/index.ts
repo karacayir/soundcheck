@@ -1,6 +1,6 @@
 import bundled from 'virtual:soundcheck-content'
 import { createStore, safeStorage, useStore } from '@/lib/store'
-import type { Concert, Dataset, Member, Role, SetlistItem, Song } from './types'
+import type { Concert, Dataset, Member, Role, SetlistItem } from './types'
 
 /**
  * What the band plays, from three places in order of preference:
@@ -104,13 +104,6 @@ export function setDataset(dataset: Dataset): void {
   current = dataset
   safeStorage.write(KEY, next)
   store.set(build(dataset))
-}
-
-/** On sign-out: what only the band may see leaves the device too. */
-export function forgetPrivate(): void {
-  const songs: Record<string, Song> = {}
-  for (const [id, { lyrics: _lyrics, ...song }] of Object.entries(current.songs)) songs[id] = song
-  setDataset({ ...current, songs })
 }
 
 /** Which roles a member covers in a given song, if any. */

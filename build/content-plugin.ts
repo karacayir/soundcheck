@@ -14,11 +14,7 @@ export function contentPlugin(): Plugin {
   let server: ViteDevServer | undefined
 
   function build(): string {
-    const dataset = loadContent()
-    // Lyrics are for the band only, and anything bundled is public. They come
-    // from the database, after sign-in.
-    for (const song of Object.values(dataset.songs)) delete song.lyrics
-    return `export default ${JSON.stringify(dataset)}`
+    return `export default ${JSON.stringify(loadContent())}`
   }
 
   return {

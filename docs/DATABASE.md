@@ -23,8 +23,8 @@ database answers. Nothing is replaced while a song is playing.
 
 | | Signed out | Signed in | Band editor | Band owner |
 | --- | --- | --- | --- | --- |
-| Songs, setlists, events, roster of a public band | read | read | read, edit | read, edit |
-| Lyrics, edit history | no | no | yes | yes |
+| Songs, lyrics, setlists, events, roster of a public band | read | read | read, edit | read, edit |
+| Edit history | no | no | yes | yes |
 | RSVP to an event that is open for it | no | own answer | sees all answers | sees all answers |
 | Invite or remove people, band name, visibility | no | no | no | yes |
 

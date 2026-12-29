@@ -7,7 +7,7 @@
  */
 import { isDeepStrictEqual } from 'node:util'
 import { loadContent } from '../build/load-content.ts'
-import { datasetFromRows, PRIVATE, TABLES, type Rows } from '../src/content/from-database.ts'
+import { datasetFromRows, TABLES, type Rows } from '../src/content/from-database.ts'
 import { ChartDocSchema } from '../src/features/music/chart-schema.ts'
 
 type Row = Record<string, unknown>
@@ -33,7 +33,8 @@ const rows = Object.fromEntries(
   await Promise.all(
     TABLES.map(async (table) => {
       if (table === 'bands') return [table, [band]]
-      if (PRIVATE.includes(table)) return [table, []]
+      // The words are only ever in the database.
+      if (table === 'song_lyrics') return [table, []]
       return [table, await get(table, `band_id=eq.${band.id}`)]
     }),
   ),
@@ -54,12 +55,11 @@ function compare(path: string, want: unknown, got: unknown): void {
   } else problems.push(`${path}: yaml ${JSON.stringify(a)} / database ${JSON.stringify(b)}`)
 }
 
-// Lyrics are private, so a signed-out reader must not get them.
-const publicSongs = Object.fromEntries(
-  Object.entries(expected.songs).map(([id, { lyrics: _private, ...song }]) => [id, song]),
+const songs = Object.fromEntries(
+  Object.entries(expected.songs).map(([id, { lyrics: _words, ...song }]) => [id, song]),
 )
 compare('band', expected.band, actual.band)
-compare('songs', publicSongs, actual.songs)
+compare('songs', songs, actual.songs)
 compare('concerts', expected.concerts, actual.concerts)
 
 if (problems.length) {

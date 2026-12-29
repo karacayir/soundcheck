@@ -21,7 +21,7 @@ async function backend(context: BrowserContext, options: { joined: boolean; conf
     ],
     member_roles: [{ member_id: 'm1', role_id: 'r1', band_id, position: 0 }],
     songs: [song('s1', 'first', 'First Song'), song('s2', 'second', 'Second Song')],
-    song_lyrics: [{ song_id: 's1', band_id, body: '[Verse 1]\nSecret words', version: 1 }],
+    song_lyrics: [{ song_id: 's1', band_id, body: '[Verse 1]\nSung words', version: 1 }],
     events: [{
       id: 'e1', band_id, slug: 'gig', title: 'The Gig', held_on: '2027-02-14', starts_at: '20:30:00',
       venue: 'Club', doors: null, notes: null, setlist_id: 'l1', rsvp_open: true, archived_at: null,
@@ -91,7 +91,6 @@ async function backend(context: BrowserContext, options: { joined: boolean; conf
       state.rsvp = request.postDataJSON()
       return route.fulfill({ status: 201, headers: { 'access-control-allow-origin': '*' } })
     }
-    if (path === 'song_lyrics' && !(signedIn && state.joined)) return json([])
     const rows = tables[path] ?? []
     const id = url.searchParams.get('id') ?? url.searchParams.get('song_id')
     const found = id ? rows.filter((r) => `eq.${String(r['id'] ?? r['song_id'])}` === id) : rows
@@ -106,15 +105,22 @@ async function signIn(page: import('@playwright/test').Page) {
   await page.getByLabel(/Code sent to guest@example.test/).fill('123456')
 }
 
-test('shows what is in the database, and keeps it when the connection goes', async ({ page, context }) => {
+test('shows what is in the database without signing in, and keeps it when the connection goes', async ({ page, context }) => {
   await backend(context, { joined: false })
   await page.goto('/bands/funky-monkey/gig')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('The Gig')
   await expect(page.getByText('2027-02-14, 20:30')).toBeVisible()
+  const words = async () => {
+    await page.goto('/bands/funky-monkey/gig/first')
+    await page.getByRole('tab', { name: 'Lyrics' }).click()
+    await expect(page.getByText('Sung words')).toBeVisible()
+  }
+  await words()
 
   await context.unrouteAll()
   await context.route(/\.supabase\.co\//, (route) => route.abort())
-  await page.reload()
+  await words()
+  await page.goto('/bands/funky-monkey/gig')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('The Gig')
 })
 
@@ -156,7 +162,7 @@ test('a wrong code is explained, the right one signs in', async ({ page, context
   await expect(page.getByRole('link', { name: 'Edit song' })).toHaveCount(0)
 })
 
-test('an invited member picks their name, sees lyrics, and loses them on signing out', async ({ page, context }) => {
+test('an invited member picks their name, and can sign out', async ({ page, context }) => {
   await backend(context, { joined: false })
   await page.goto('/join#secret')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Join Funky Monkey')
@@ -173,15 +179,11 @@ test('an invited member picks their name, sees lyrics, and loses them on signing
   await expect(page.getByText('Selçuk Example')).toBeVisible()
 
   await page.goto('/bands/funky-monkey/gig/first')
-  await page.getByRole('tab', { name: 'Lyrics' }).click()
-  await expect(page.getByText('Secret words')).toBeVisible()
-  await page.getByRole('tab', { name: 'Chords' }).click()
   await expect(page.getByRole('listitem').filter({ hasText: 'Selçuk Example' })).toBeVisible()
 
   await page.goto('/account')
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in')
-  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(/Secret words/)
 })
 
 test('a band member edits a song', async ({ page, context }) => {
