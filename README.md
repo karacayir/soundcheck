@@ -25,6 +25,8 @@ npm run dev            # http://localhost:5173
 | `npm run dev` | Dev server, with hot reload on content edits |
 | `npm run build` | Validates content, then builds to `dist/` |
 | `npm run content:check` | Validates every YAML file and reports what is still empty |
+| `npm run song:check -- hysteria` | Checks a song's chart and words against the record |
+| `npm run song:save -- hysteria` | Puts what was changed into the database, after showing it |
 | `npm run typecheck` | TypeScript, no emit |
 | `npm test` | Unit tests (chart parsing, transposition, lyrics, content) |
 | `npm run test:e2e` | Browser tests, including offline and the transport |
@@ -64,6 +66,38 @@ Everything is validated by Zod at build time, so a mistyped name fails the
 build with a file and field name instead of showing a blank cell during the
 second set. CI runs the same check on every pull request.
 
+### Adding a song, or checking one
+
+In Claude Code, `/add-song` does all but the last step, which needs a code from
+your email. By hand:
+
+```bash
+npm run song:check -- "Duman" "Senden Daha Güzel"      # a new song: looks it up and starts a draft
+npm run song:check -- hysteria                         # one the band has, or --setlist february
+npm run song:check -- --draft hysteria                 # the same, and starts a draft to change it
+npm run song:save -- --live senden-daha-guzel          # without --live: the development site
+```
+
+`song:check` reads the song from the live database, finds the record and its
+words in public catalogues, and listens to the 30 seconds that shops give away.
+It says what the record agrees with (✓), what it contradicts (✗) and what it
+could not hear (? and ·). It never guesses a chart.
+
+A draft is a file, `songs.local/<song>/song.yaml`, to write in and check again. It
+is there only until `song:save` has put it on the live site, together with the
+words. For a new song that also asks which setlist it goes on and who plays it.
+It signs in with a code by email like the app does, shows every change before it
+saves, and leaves alone what somebody has edited in the app meanwhile.
+The development site is a separate database: save there too to see it there, also
+after the live site has it.
+
+Git ignores `songs.local/`. The words belong to their writers and this
+repository is public, so they are only ever kept there and in the database.
+
+The check needs [pipx](https://pipx.pypa.io) and 3 GB of free memory, and
+downloads a speech model of 1.6 GB the first time. It keeps what it has heard:
+a new song takes about a minute, the next check of it seconds.
+
 ## Architecture
 
 | Concern | Where | Notes |
@@ -102,9 +136,8 @@ venue; `skipWaiting: false` plus a "Güncelle" prompt means a new version never
 reloads the page in front of an audience.
 
 **Charts come from the band's own iReal Pro book.** Fourteen songs carry real
-charts transcribed from it, so the keys are the ones the band actually plays
-rather than the ones on the records — You Give Love A Bad Name in Cm, Price Tag
-in F, Cake By The Ocean in Em, I Want It That Way in F#m. Bad Romance was
+charts transcribed from it, so the keys are the ones the band actually plays.
+Kandırdım is in Dm on purpose, where the record is in C#m. Bad Romance was
 decoded straight from the band's `.html` export (`irealb://` payloads
 de-obfuscate with a 50-character block permutation: swap `i ↔ 49-i` for
 `i ∈ [0,5) ∪ [10,24)`, leaving a trailing block shorter than 50 characters
@@ -170,5 +203,4 @@ keyboard and pedal navigation, and a printable setlist.
 The interface is in English throughout; song titles, artists and lyrics stay in
 whatever language they belong to.
 
-Not built yet: follow-along sync between devices, and score upload. Lyrics are
-the band's to add — see [`content/README.md`](content/README.md).
+Not built yet: follow-along sync between devices, and score upload.
