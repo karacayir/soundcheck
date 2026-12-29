@@ -22,6 +22,8 @@ test('works with the network switched off', async ({ page, context }) => {
 
   await page.goto('/bands/funky-monkey/february/bad-romance')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bad Romance')
+  // The band is on the phone too.
+  expect(await page.evaluate(async () => (await fetch('/samples/drums-rock.mp3')).ok)).toBe(true)
 
   await page.goto('/bands/funky-monkey/february')
   await expect(page.getByText('SHORT BREAK')).toBeVisible()
@@ -44,6 +46,48 @@ test('the click advances through the bar', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Stop' }).click()
   await expect(page.getByText(/bar \d+\/\d+/)).toBeHidden()
+})
+
+test('everybody has their own mix, with everything on to begin with', async ({ page }) => {
+  // What the app kept when the band was off by default.
+  await page.addInitScript(() =>
+    localStorage.setItem('soundcheck:mixer:v1', JSON.stringify({ levels: { click: 1, drums: 0, bass: 0, keys: 0 }, volume: 0.1 })),
+  )
+  await page.goto('/bands/funky-monkey/february/bad-romance')
+  await page.getByRole('button', { name: 'Sound' }).click()
+  const names = ['Master', 'Click', 'Drums', 'Bass', 'Guitar', 'Keys']
+  await expect(page.getByRole('slider')).toHaveCount(names.length)
+  for (const name of names) {
+    await expect(page.getByRole('slider', { name: `${name} level` })).toHaveAttribute('aria-valuenow', '75')
+    await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true')
+  }
+
+  await page.getByRole('button', { name: 'Guitar', exact: true }).click()
+  const bass = page.getByRole('slider', { name: 'Bass level' })
+  const box = (await bass.boundingBox())!
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.8)
+  await expect(bass).toHaveAttribute('aria-valuenow', '20')
+
+  await page.goto('/bands/funky-monkey/february/uptown-funk')
+  await page.getByRole('button', { name: 'Sound' }).click()
+  await expect(bass).toHaveAttribute('aria-valuenow', '20')
+  await expect(page.getByRole('button', { name: 'Guitar', exact: true })).toHaveAttribute('aria-pressed', 'false')
+  await page.getByRole('button', { name: 'Reset' }).click()
+  await expect(bass).toHaveAttribute('aria-valuenow', '75')
+  await expect(page.getByRole('button', { name: 'Guitar', exact: true })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('the band is heard, on recorded instruments', async ({ page }) => {
+  await page.goto('/bands/funky-monkey/february/uptown-funk')
+  await page.getByLabel('Count-in').selectOption('None')
+  await page.getByRole('button', { name: 'Play' }).click()
+  await expect(page.getByText(/bar 2\//)).toBeVisible({ timeout: 10_000 })
+  await page.getByRole('button', { name: 'Sound' }).click()
+  // The light in a fader is what it plays.
+  for (const name of ['Master', 'Drums', 'Bass']) {
+    const light = page.getByRole('slider', { name: `${name} level` }).locator('div div').first()
+    await expect.poll(() => light.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).d), { timeout: 10_000 }).toBeGreaterThan(0.3)
+  }
 })
 
 test('the dust comes to rest, so a phone on a stand is not running its GPU', async ({ page }) => {

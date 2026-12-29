@@ -7,10 +7,11 @@ import { expect, test } from './fixtures'
 async function backend(context: BrowserContext, options: { joined: boolean; conflict?: boolean }) {
   const { songs } = loadContent()
   const band_id = 'band-1'
-  const song = (id: string, slug: string, title: string) => ({
+  const song = (id: string, slug: string, title: string, own: object = {}) => ({
     id, band_id, slug, title, artist: 'Somebody', key: 'Am', meter: '4/4', tempo: 119, feel: 'straight',
-    style: 'pop', duration_seconds: 200, notes: null, transition_in: null, transition_out: null,
+    style: 'pop', count_in: 1, duration_seconds: 200, notes: null, transition_in: null, transition_out: null,
     links: {}, tags: [], version: 3, archived_at: null, chart: chartFromSong(songs['bad-romance']!),
+    ...own,
   })
   const tables: Record<string, Record<string, unknown>[]> = {
     bands: [{ id: band_id, slug: 'funky-monkey', name: 'Funky Monkey', tagline: null }],
@@ -20,7 +21,14 @@ async function backend(context: BrowserContext, options: { joined: boolean; conf
       { id: 'm2', band_id, slug: 'misra', first_name: 'Mısra', last_name: 'Taşçı', position: 1 },
     ],
     member_roles: [{ member_id: 'm1', role_id: 'r1', band_id, position: 0 }],
-    songs: [song('s1', 'first', 'First Song'), song('s2', 'second', 'Second Song')],
+    songs: [
+      song('s1', 'first', 'First Song'),
+      // Over in two seconds.
+      song('s2', 'second', 'Second Song', {
+        tempo: 240,
+        chart: chartFromSong({ ...songs['bad-romance']!, structure: [{ id: 'a', label: 'A', chords: '| Am | F |', repeat: 1 }] }),
+      }),
+    ],
     song_lyrics: [{ song_id: 's1', band_id, body: '[Verse 1]\nSung words', version: 1 }],
     events: [{
       id: 'e1', band_id, slug: 'gig', title: 'The Gig', held_on: '2027-02-14', starts_at: '20:30:00',
@@ -33,7 +41,12 @@ async function backend(context: BrowserContext, options: { joined: boolean; conf
     setlist_lineup: [{ item_id: 'i0', role_id: 'r1', member_id: 'm1', band_id, position: 0 }],
     event_rsvps: [],
   }
-  const state = { joined: options.joined, saved: null as Record<string, unknown> | null, rsvp: null as unknown }
+  const state = {
+    joined: options.joined,
+    saved: null as Record<string, unknown> | null,
+    sound: [] as unknown[],
+    rsvp: null as unknown,
+  }
   const user = { id: 'user-1', aud: 'authenticated', email: 'guest@example.test', phone: '', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01' }
 
   await context.route(/\.supabase\.co\//, async (route: Route) => {
@@ -86,6 +99,13 @@ async function backend(context: BrowserContext, options: { joined: boolean; conf
     }
     if (path === 'band_users') {
       return json(state.joined && signedIn ? [{ access: 'editor', bands: { slug: 'funky-monkey' }, band_members: { id: 'm1', slug: 'selcuk' } }] : [])
+    }
+    if (path === 'songs' && request.method() === 'PATCH') {
+      // Row level security: nobody else finds a row to change.
+      if (!state.joined || !signedIn) return json([])
+      state.sound.push(request.postDataJSON())
+      Object.assign(tables['songs']![0]!, request.postDataJSON())
+      return json([{ id: 's1' }])
     }
     if (path === 'event_rsvps' && request.method() === 'POST') {
       state.rsvp = request.postDataJSON()
@@ -204,6 +224,48 @@ test('a band member edits a song', async ({ page, context }) => {
 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Better Title')
   expect(state.saved).toMatchObject({ base_version: 3, base_lyrics_version: 1, fields: { tempo: 96 } })
+})
+
+test('a groove picked by the band is saved for everybody', async ({ page, context }) => {
+  const state = await backend(context, { joined: true })
+  await page.goto('/account')
+  await signIn(page)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Selçuk')
+  await page.goto('/bands/funky-monkey/gig/first')
+  await expect(page.getByRole('link', { name: 'Edit song' })).toBeVisible()
+  await expect(page.getByLabel('Groove')).toHaveValue('pop')
+
+  await page.getByLabel('Groove').selectOption('Reggae')
+  await expect(page.getByRole('status')).toHaveText('Saved for the whole band.')
+  await page.getByLabel('Count-in').selectOption('2 bars')
+  await expect(page.getByRole('status')).toHaveText('Saved for the whole band.')
+  await expect.poll(() => state.sound).toEqual([{ style: 'reggae' }, { count_in: 2 }])
+
+  await page.goto('/bands/funky-monkey/gig/first')
+  await expect(page.getByLabel('Groove')).toHaveValue('reggae')
+  await expect(page.getByLabel('Count-in')).toHaveValue('2')
+})
+
+test('a groove picked by anybody else stays on their phone, until they leave the song', async ({ page, context }) => {
+  const state = await backend(context, { joined: false })
+  await page.goto('/bands/funky-monkey/gig/first')
+  await page.getByLabel('Groove').selectOption('Funk')
+  await expect(page.getByRole('status')).toHaveText('Only on this phone, until you leave this song.')
+  await page.getByRole('button', { name: 'Next song' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Second Song')
+  await page.getByRole('button', { name: 'Previous song' }).click()
+  await expect(page.getByLabel('Groove')).toHaveValue('pop')
+  expect(state.sound).toEqual([])
+})
+
+test('the band stops after the last bar', async ({ page, context }) => {
+  await backend(context, { joined: false })
+  await page.goto('/bands/funky-monkey/gig/second')
+  await page.getByLabel('Count-in').selectOption('None')
+  await page.getByRole('button', { name: 'Play' }).click()
+  await expect(page.getByText('bar 2/2')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible()
+  await expect(page.getByText(/bar \d/)).toBeHidden()
 })
 
 test('somebody else saving first is not overwritten', async ({ page, context }) => {

@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react'
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react'
 import { cx } from './primitives'
 
@@ -35,6 +36,33 @@ export function TextArea({ className, ...rest }: TextareaHTMLAttributes<HTMLText
 
 export function Select({ className, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
   return <select className={cx(FIELD, 'h-11 appearance-none', className)} {...rest} />
+}
+
+/** A choice among the other figures of a song, in the shape of a `Stepper`. */
+export function PillSelect({
+  highlight = false,
+  children,
+  ...rest
+}: SelectHTMLAttributes<HTMLSelectElement> & { highlight?: boolean }) {
+  return (
+    <span className="relative inline-flex">
+      <select
+        className={cx(
+          'sc-tight h-10 cursor-pointer appearance-none rounded-full pr-9 pl-4 text-[15px] font-semibold transition-colors',
+          highlight ? 'bg-accent-soft text-accent' : 'bg-sunk text-ink',
+        )}
+        {...rest}
+      >
+        {children}
+      </select>
+      <ChevronDown
+        aria-hidden
+        size={14}
+        strokeWidth={2.25}
+        className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-ink-3"
+      />
+    </span>
+  )
 }
 
 export function Problem({ children }: { children: ReactNode }) {

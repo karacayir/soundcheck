@@ -15,17 +15,18 @@ import type { SetlistItem } from '@/content/types'
 import { Dot, Page, PageAura, TopBar } from '@/app/Shell'
 import { BeatGlow } from '@/design/dust/BeatGlow'
 import { tempoHeat } from '@/design/dust/heat'
+import { PillSelect } from '@/design/form'
 import { Chip, IconButton, Num, Segmented, Stepper, cx } from '@/design/primitives'
 import { useAccount } from '@/features/account/account'
 import {
   BarCounter,
   BeatIndicator,
-  MixerSheet,
   PlayButton,
   useTapTempo,
 } from '@/features/audio/TransportBar'
 import { engine } from '@/features/audio/engine'
-import type { StyleId } from '@/features/audio/styles'
+import { GROOVES, STYLE_IDS } from '@/features/audio/grooves'
+import { SoundSheet } from '@/features/audio/SoundSheet'
 import { useSongBand, useTransport } from '@/features/audio/useBand'
 import { MusicianView } from '@/features/musician/MusicianView'
 import { beatsPerBar, songToChart, totalBars } from '@/features/music/chart'
@@ -34,6 +35,7 @@ import { resolveView, setPrefs, setSongPrefs, usePrefs, useSongPrefs } from '@/f
 import { SingerView } from '@/features/singer/SingerView'
 import { useWakeLock } from '@/features/stage/useWakeLock'
 import { NotFound } from '@/routes/NotFound'
+import { COUNT_INS, useSongSound } from './sound'
 
 type SongItem = Extract<SetlistItem, { kind: 'song' }> & { number: number }
 
@@ -87,10 +89,10 @@ function SongScreenBody({
   const prefs = usePrefs()
   const memberId = prefs.memberId
   const songPrefs = useSongPrefs(song.id)
-  const [mixerOpen, setMixerOpen] = useState(false)
+  const [soundOpen, setSoundOpen] = useState(false)
   const [stage, setStage] = useState(false)
   const [autoScroll, setAutoScroll] = useState(false)
-  const [style, setStyle] = useState<StyleId>(song.style as StyleId)
+  const sound = useSongSound(song)
 
   const myRoles = rolesInSong(item, memberId)
   const view = resolveView(prefs, myRoles)
@@ -99,7 +101,7 @@ function SongScreenBody({
   const bpb = beatsPerBar(song.meter)
   const bars = useMemo(() => totalBars(songToChart(song)), [song])
 
-  useSongBand(song, style, songPrefs.keyOffset, tempo)
+  useSongBand(song, sound.style, sound.countIn, songPrefs.keyOffset, tempo)
   useWakeLock(prefs.keepAwake)
 
   const { position, playing } = useTransport()
@@ -202,6 +204,36 @@ function SongScreenBody({
                   </div>
                 </div>
 
+                <label>
+                  <span className="sc-label mb-1.5 block">Groove</span>
+                  <PillSelect
+                    value={sound.style}
+                    highlight={sound.onlyHere.style}
+                    onChange={(e) => sound.change({ style: e.target.value })}
+                  >
+                    {STYLE_IDS.map((id) => (
+                      <option key={id} value={id}>
+                        {GROOVES[id].label}
+                      </option>
+                    ))}
+                  </PillSelect>
+                </label>
+
+                <label>
+                  <span className="sc-label mb-1.5 block">Count-in</span>
+                  <PillSelect
+                    value={sound.countIn}
+                    highlight={sound.onlyHere.countIn}
+                    onChange={(e) => sound.change({ countIn: Number(e.target.value) })}
+                  >
+                    {COUNT_INS.map((label, bars) => (
+                      <option key={bars} value={bars}>
+                        {label}
+                      </option>
+                    ))}
+                  </PillSelect>
+                </label>
+
                 {membership && (
                   <Link
                     to={`${base}/${song.id}/edit`}
@@ -215,6 +247,12 @@ function SongScreenBody({
               {transposed && (
                 <p className="sc-num mt-3 text-[13px] font-medium text-accent">
                   {song.key} → {transposedKey} ({offsetLabel(songPrefs.keyOffset)})
+                </p>
+              )}
+
+              {sound.note && (
+                <p role="status" className="mt-3 text-[13px] font-medium text-ink-2">
+                  {sound.note}
                 </p>
               )}
 
@@ -272,7 +310,7 @@ function SongScreenBody({
               <BarCounter totalBars={bars} />
             </div>
 
-            <IconButton onClick={() => setMixerOpen(true)} aria-label="Sound" title="Sound">
+            <IconButton onClick={() => setSoundOpen(true)} aria-label="Sound" title="Sound">
               <SlidersHorizontal size={16} strokeWidth={2} />
             </IconButton>
 
@@ -298,7 +336,7 @@ function SongScreenBody({
         </div>
       </nav>
 
-      <MixerSheet open={mixerOpen} onClose={() => setMixerOpen(false)} style={style} onStyleChange={setStyle} />
+      <SoundSheet open={soundOpen} onClose={() => setSoundOpen(false)} />
       <AudioWarning />
     </>
   )

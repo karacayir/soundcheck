@@ -6,7 +6,8 @@ that every member opens on stage.
 Tap a song and you get the lineup for *that* song plus two purpose-built
 reading modes: **Singer view** (lyrics, large, section-labelled) and **Musician
 view** (chart, key, tempo, cues, transitions). Key and tempo are adjustable per
-person like iReal Pro, with a click track and a chord-driven backing band.
+person like iReal Pro, with a click track and a backing band on recorded
+instruments that follows the chords.
 
 It replaces the spreadsheet the band used to run concerts from, and it keeps
 working when the venue wifi dies.
@@ -100,6 +101,29 @@ The check needs [pipx](https://pipx.pypa.io) and 3 GB of free memory, and
 downloads a speech model of 1.6 GB the first time. It keeps what it has heard:
 a new song takes about a minute, the next check of it seconds.
 
+### Changing how the band sounds
+
+A genre is an entry in [`grooves.ts`](src/features/audio/grooves.ts): which
+instruments, how loud, and what they play, written as one character per
+sixteenth. The top of that file explains the characters. A new genre also needs
+its name in the `songs_style_check` constraint, in a migration.
+
+The instruments are made from free recordings by
+[`scripts/samples/build.py`](scripts/samples/build.py), which only has to run
+again to change one of them. Nearly all of the recordings are in the public
+domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)): Virtuosity
+Drums, Big Rusty Drums, the Versilian Community Sample Library, Black And Blue
+Basses, Black And Green Guitars, Shinyguitar and several from FreePats. The
+script names the source and the version of each. Two ask to be credited, which
+the app does at the bottom of Sound:
+
+- Rhodes: [jRhodes3d](https://github.com/sfzinstruments/jlearman.jRhodes3d) by
+  Jeff Learman, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- Wurlitzer: EP200 by [Greg Sullivan](http://www.sullivang.net/),
+  [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+
+The app plays shortened versions of both, evened out in loudness.
+
 ## Architecture
 
 | Concern | Where | Notes |
@@ -113,8 +137,10 @@ a new song takes about a minute, the next check of it seconds.
 | Chart parsing | [`src/features/music/chart.ts`](src/features/music/chart.ts) | `"\| Am \| C F \|"` → bars. |
 | Transposition | [`src/features/music/transpose.ts`](src/features/music/transpose.ts) | Spells chords to the destination key's accidental. |
 | Transport | [`src/features/audio/engine.ts`](src/features/audio/engine.ts) | One AudioContext, one lookahead scheduler. |
-| Voices | [`src/features/audio/synth.ts`](src/features/audio/synth.ts) | Everything is synthesised — no samples to precache. |
-| Grooves | [`src/features/audio/styles.ts`](src/features/audio/styles.ts) | Eighth-note grid per style. |
+| Grooves | [`src/features/audio/grooves.ts`](src/features/audio/grooves.ts) | Per genre: its instruments, and a pattern for quiet and one for loud parts. |
+| Playing | [`src/features/audio/arrange.ts`](src/features/audio/arrange.ts) | A song and a bar in, notes out. Pure, so it is tested without sound. |
+| Instruments | [`src/features/audio/sampler.ts`](src/features/audio/sampler.ts) | Plays the recordings in `public/samples/`. |
+| Mix | [`src/features/audio/desk.ts`](src/features/audio/desk.ts) | Faders, a small room, a limiter. |
 | Design tokens | [`src/design/tokens.css`](src/design/tokens.css) | The five inks, quiet dark surfaces. |
 | Dust | [`src/design/dust/`](src/design/dust/) | One shared WebGL renderer, the clock it runs on, and everything drawn with it. |
 | Type | [`src/design/fonts.css`](src/design/fonts.css) | Geist for words, Geist Mono for data. |
@@ -122,11 +148,16 @@ a new song takes about a minute, the next check of it seconds.
 
 ### Some decisions worth knowing about
 
-**Audio is synthesised, not sampled.** The click is a lookahead-scheduled
-oscillator with no dependencies and no assets: it works on a dead connection
-the first time the app is opened. The backing band (keys, bass, drums) is built
-from the same clock. That keeps the entire offline precache at ~510 KB and
-means there is only ever one clock to go out of sync.
+**The band plays recorded instruments, and they are on the phone.** Seventeen
+of them, 5 MB in all, kept offline with the rest of the app, and a song loads
+only the five or six it needs. The click never waits for them: without its
+recording it beeps. Click and band run on one clock, so there is only ever one
+to go out of sync.
+
+**The song says how it is played, everybody decides how they hear it.** Groove
+and count-in belong to the song: what a band member picks on the song page is
+saved for everybody, and anybody else only tries it out. The faders under Sound
+are personal and stay on the phone.
 
 **Chord charts are one-line bar strings.** `"| Am | C F | Am | C G |"` parses in
 about thirty lines, transposes, renders as a grid, and feeds playback. There is

@@ -1,6 +1,6 @@
 import bundled from 'virtual:soundcheck-content'
 import { createStore, safeStorage, useStore } from '@/lib/store'
-import type { Concert, Dataset, Member, Role, SetlistItem } from './types'
+import type { Concert, Dataset, Member, Role, SetlistItem, Song } from './types'
 
 /**
  * What the band plays, from three places in order of preference:
@@ -104,6 +104,12 @@ export function setDataset(dataset: Dataset): void {
   current = dataset
   safeStorage.write(KEY, next)
   store.set(build(dataset))
+}
+
+/** Something about a song that was just saved from here: no need to fetch it, and it may change while playing. */
+export function patchSong(id: string, patch: Partial<Song>): void {
+  const song = current.songs[id]
+  if (song) setDataset({ ...current, songs: { ...current.songs, [id]: { ...song, ...patch } } })
 }
 
 /** Which roles a member covers in a given song, if any. */

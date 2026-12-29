@@ -14,6 +14,7 @@ const edited = {
   tempo: song.tempo,
   feel: song.feel,
   style: song.style,
+  count_in: song.countIn,
   duration_seconds: 294,
   notes: song.notes,
   transition_in: song.transitions.in,

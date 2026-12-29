@@ -14,6 +14,7 @@ export function columnsFromSong(song: Song) {
     tempo: song.tempo ?? null,
     feel: song.feel,
     style: song.style,
+    count_in: song.countIn,
     duration_seconds: song.duration === undefined ? null : m! * 60 + s!,
     notes: song.notes ?? null,
     transition_in: song.transitions.in ?? null,

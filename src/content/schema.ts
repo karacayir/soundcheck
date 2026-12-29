@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { STYLE_IDS } from '../features/audio/grooves.ts'
 
 /**
  * Zod schemas for everything under `content/`.
@@ -110,8 +111,10 @@ export const SongSchema = z.strictObject({
     .default('4/4'),
   tempo: z.number().int().min(20).max(400).optional(),
   feel: z.enum(['straight', 'swing', 'shuffle', 'halftime', 'double']).default('straight'),
-  /** Backing-band groove. See `src/features/audio/styles.ts`. */
-  style: z.enum(['pop', 'rock', 'funk', 'ballad', 'latin', 'disco']).default('pop'),
+  /** What the backing band plays. See `src/features/audio/grooves.ts`. */
+  style: z.enum(STYLE_IDS).default('pop'),
+  /** Bars of click before the first bar. */
+  countIn: z.number().int().min(0).max(2).default(1),
   /** "4:54" */
   duration: z
     .string()

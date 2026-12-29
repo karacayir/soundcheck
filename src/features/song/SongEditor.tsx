@@ -8,13 +8,14 @@ import { refreshContent } from '@/content/sync'
 import { Field, Input, Problem, Select, TextArea } from '@/design/form'
 import { Button, Callout, IconButton, SectionHead } from '@/design/primitives'
 import { useAccount } from '@/features/account/account'
+import { GROOVES, STYLE_IDS } from '@/features/audio/grooves'
 import { isCompound } from '@/features/music/chart'
 import { explain, supabase } from '@/lib/backend'
 import { NotFound } from '@/routes/NotFound'
+import { COUNT_INS } from './sound'
 import { draftFromRow, newSection, problemWith, rowFromDraft, type SectionDraft, type SongDraft } from './edit'
 
 const FEELS = ['straight', 'swing', 'shuffle', 'halftime', 'double']
-const STYLES = ['pop', 'rock', 'funk', 'ballad', 'latin', 'disco']
 
 type TextKey = Exclude<keyof SongDraft, 'sections'>
 
@@ -126,10 +127,21 @@ export function SongEditor() {
                   ))}
                 </Select>
               </Field>
-              <Field label="Backing groove">
+              <Field label="Groove">
                 <Select {...text('style')}>
-                  {STYLES.map((style) => (
-                    <option key={style}>{style}</option>
+                  {STYLE_IDS.map((style) => (
+                    <option key={style} value={style}>
+                      {GROOVES[style].label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Count-in">
+                <Select {...text('countIn')}>
+                  {COUNT_INS.map((label, bars) => (
+                    <option key={bars} value={bars}>
+                      {label}
+                    </option>
                   ))}
                 </Select>
               </Field>
