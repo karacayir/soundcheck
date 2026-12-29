@@ -11,6 +11,7 @@ export interface SongDraft {
   tempo: string
   feel: string
   style: string
+  countIn: string
   duration: string
   notes: string
   transitionIn: string
@@ -40,6 +41,7 @@ export function draftFromRow(row: SongRow, lyrics: string): SongDraft {
     tempo: row.tempo === null ? '' : String(row.tempo),
     feel: row.feel,
     style: row.style,
+    countIn: String(row.count_in),
     duration: clock(row.duration_seconds) ?? '',
     notes: row.notes ?? '',
     transitionIn: row.transition_in ?? '',
@@ -93,6 +95,7 @@ export function rowFromDraft(draft: SongDraft, original: SongRow) {
     tempo: draft.tempo.trim() ? Number(draft.tempo) : null,
     feel: draft.feel,
     style: draft.style,
+    count_in: Number(draft.countIn),
     duration_seconds: draft.duration.trim() ? m! * 60 + s! : null,
     notes: orNull(draft.notes),
     transition_in: orNull(draft.transitionIn),

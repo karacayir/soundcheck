@@ -604,6 +604,7 @@ export type Database = {
           artist: string | null;
           band_id: string;
           chart: NonNullable<Json>;
+          count_in: number;
           created_at: string;
           duration_seconds: number | null;
           feel: string;
@@ -628,6 +629,7 @@ export type Database = {
           artist?: string | null;
           band_id: string;
           chart?: NonNullable<Json>;
+          count_in?: number;
           created_at?: string;
           duration_seconds?: number | null;
           feel?: string;
@@ -651,6 +653,7 @@ export type Database = {
           artist?: string | null;
           band_id?: string;
           chart?: NonNullable<Json>;
+          count_in?: number;
           created_at?: string;
           duration_seconds?: number | null;
           feel?: string;

@@ -1,63 +1,65 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { Song } from '@/content/types'
-import { beatsPerBar, flattenBars, isCompound, songToChart, totalBars } from '@/features/music/chart'
-import { accidentalFor, transposeChord } from '@/features/music/transpose'
 import { createStore, safeStorage, useStore } from '@/lib/store'
-import { installBand, type BandState, type Channel } from './band'
+import { arrange } from './arrange'
+import { bringInstruments, installBand } from './band'
+import { CHANNELS, type Fader } from './desk'
 import { engine } from './engine'
-import type { StyleId } from './styles'
 
-const MIXER_KEY = 'soundcheck:mixer:v1'
+const MIXER_KEY = 'soundcheck:mixer:v2'
+export const FADERS = ['master', ...CHANNELS] as const
 
+/** Everybody's own, kept on this phone. Nothing here changes a song. */
 export interface MixerState {
-  levels: Record<Channel, number>
-  countInBars: number
-  loop: boolean
-  volume: number
+  /** From 0 to 1. `NORMAL` is as the band was mixed, above it is louder. */
+  levels: Record<Fader, number>
+  muted: Record<Fader, boolean>
 }
 
-const MIXER_DEFAULTS: MixerState = {
-  // Click on, band off: on stage you want the click and nothing else.
-  levels: { click: 1, drums: 0, bass: 0, keys: 0 },
-  countInBars: 1,
-  loop: true,
-  volume: 0.8,
-}
+export const NORMAL = 0.75
+
+const all = <T>(value: T) => Object.fromEntries(FADERS.map((fader) => [fader, value])) as Record<Fader, T>
+const MIXER_DEFAULTS: MixerState = { levels: all(NORMAL), muted: all(false) }
 
 function loadMixer(): MixerState {
-  const raw = safeStorage.read(MIXER_KEY)
-  if (!raw) return MIXER_DEFAULTS
   try {
-    const parsed = JSON.parse(raw) as Partial<MixerState>
-    return { ...MIXER_DEFAULTS, ...parsed, levels: { ...MIXER_DEFAULTS.levels, ...parsed.levels } }
+    const kept = JSON.parse(safeStorage.read(MIXER_KEY) ?? '{}') as Partial<MixerState>
+    return { levels: { ...MIXER_DEFAULTS.levels, ...kept.levels }, muted: { ...MIXER_DEFAULTS.muted, ...kept.muted } }
   } catch {
     return MIXER_DEFAULTS
   }
 }
 
+function applyMixer({ levels, muted }: MixerState): void {
+  // Squared, so that the same move of the finger sounds like the same step everywhere.
+  for (const fader of FADERS) engine.setLevel(fader, muted[fader] ? 0 : (levels[fader] / NORMAL) ** 2)
+}
+
 export const mixerStore = createStore<MixerState>(loadMixer(), (value) => {
   safeStorage.write(MIXER_KEY, JSON.stringify(value))
-  engine.setVolume(value.volume)
+  applyMixer(value)
 })
+applyMixer(mixerStore.get())
 
 export function useMixer(): MixerState {
   return useStore(mixerStore)
 }
 
-export function setChannel(channel: Channel, level: number): void {
-  mixerStore.set((prev) => ({ ...prev, levels: { ...prev.levels, [channel]: level } }))
+/** Moving a fader brings a muted channel back. */
+export function setLevel(fader: Fader, level: number): void {
+  mixerStore.set((prev) => ({ levels: { ...prev.levels, [fader]: level }, muted: { ...prev.muted, [fader]: false } }))
 }
 
-export function toggleChannel(channel: Channel): void {
-  mixerStore.set((prev) => ({
-    ...prev,
-    levels: { ...prev.levels, [channel]: prev.levels[channel] > 0 ? 0 : 1 },
-  }))
+export function toggleMute(fader: Fader): void {
+  mixerStore.set((prev) => ({ ...prev, muted: { ...prev.muted, [fader]: !prev.muted[fader] } }))
 }
 
-export function setMixer(patch: Partial<MixerState>): void {
-  mixerStore.set((prev) => ({ ...prev, ...patch }))
+export function resetMixer(): void {
+  mixerStore.set(MIXER_DEFAULTS)
 }
+
+export const isMixerUntouched = (state: MixerState) =>
+  FADERS.every((fader) => state.levels[fader] === NORMAL && !state.muted[fader])
 
 /** Live transport position, re-rendered once per animation frame while playing. */
 export function useTransport() {
@@ -86,59 +88,20 @@ export function useTransport() {
   return { position: snapshot, playing }
 }
 
-/**
- * Wires a song into the transport: builds the transposed bar timeline, keeps
- * tempo/meter/style in sync, and installs the four voices.
- */
-export function useSongBand(
-  song: Song,
-  style: StyleId,
-  keyOffset: number,
-  tempo: number,
-): void {
-  const mixer = useMixer()
-
-  const bars = useMemo(() => {
-    const accidental = accidentalFor(song.key, keyOffset)
-    return flattenBars(songToChart(song)).map((bar) => ({
-      chords: bar.chords.map((c) => transposeChord(c, keyOffset, accidental)),
-    }))
-  }, [song, keyOffset])
-
-  const bpb = beatsPerBar(song.meter)
-  const chartBars = useMemo(() => totalBars(songToChart(song)), [song])
+/** Wires a song into the transport: its band, its instruments, tempo, meter and count-in. */
+export function useSongBand(song: Song, style: string, countIn: number, keyOffset: number, tempo: number): void {
+  const arrangement = useMemo(() => arrange(song, style, keyOffset, tempo), [song, style, keyOffset, tempo])
 
   // A ref so the voices see fresh state without being re-registered each render.
-  const stateRef = useRef<BandState>({
-    style,
-    beatsPerBar: bpb,
-    compound: isCompound(song.meter),
-    bars,
-    levels: mixer.levels,
-    accentFirstBeat: true,
-  })
-  stateRef.current = {
-    style,
-    beatsPerBar: bpb,
-    compound: isCompound(song.meter),
-    bars,
-    levels: mixer.levels,
-    accentFirstBeat: true,
-  }
+  const current = useRef(arrangement)
+  current.current = arrangement
+  useEffect(() => installBand(engine, () => current.current), [])
 
-  useEffect(() => installBand(engine, () => stateRef.current), [])
-
+  const { groove, beats, bars } = arrangement
+  useEffect(() => void bringInstruments(engine, current.current), [groove])
   useEffect(() => {
-    engine.configure({
-      bpm: tempo,
-      beatsPerBar: bpb,
-      countInBars: mixer.countInBars,
-      totalBars: chartBars,
-      loop: mixer.loop,
-    })
-  }, [tempo, bpb, chartBars, mixer.countInBars, mixer.loop])
-
-  useEffect(() => engine.setVolume(mixer.volume), [mixer.volume])
+    engine.configure({ bpm: tempo, beatsPerBar: beats, countInBars: countIn, totalBars: bars.length })
+  }, [tempo, beats, countIn, bars.length])
 
   // Leaving a song should never leave a click running in someone's pocket.
   useEffect(() => () => engine.stop(), [song.id])

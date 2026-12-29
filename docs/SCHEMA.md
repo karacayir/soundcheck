@@ -466,7 +466,7 @@ A song as this band plays it.
 | `meter` | text | starts as `'4/4'` | Time signature, such as 4/4 or 7/8. Single bars in the chart can differ. |
 | `tempo` | smallint | optional | Beats per minute. |
 | `feel` | text | starts as `'straight'` | How the beat is divided. One of `straight`, `swing`, `shuffle`, `halftime`, `double`. |
-| `style` | text | starts as `'pop'` | Which groove the backing band plays. One of `pop`, `rock`, `funk`, `ballad`, `latin`, `disco`. |
+| `style` | text | starts as `'pop'` | Which groove the backing band plays, and on which instruments. One of `pop`, `rock`, `hardrock`, `funk`, `disco`, `dance`, `rnb`, `ballad`, `reggae`, `latin`. |
 | `duration_seconds` | integer | optional | How long it takes. |
 | `notes` | text | optional | Anything the band should remember. |
 | `transition_in` | text | optional | How to get into it from the song before. |
@@ -478,6 +478,7 @@ A song as this band plays it.
 | `archived_at` | timestamp with time zone | optional | When it was put away. Only the band still sees it. |
 | `created_at` | timestamp with time zone |  | When it was added. |
 | `updated_at` | timestamp with time zone |  | When it last changed. |
+| `count_in` | smallint | starts as `1` | Bars of click before the first bar. |
 
 - `band_id` → [bands](#bands), deleted with it
 
@@ -485,8 +486,8 @@ A song as this band plays it.
 | --- | --- | --- |
 | Signed out | read | all |
 | Signed in | read | all |
-| Signed in | add | `id`, `band_id`, `slug`, `title`, `artist`, `key`, `meter`, `tempo`, `feel`, `style`, `duration_seconds`, `notes`, `transition_in`, `transition_out`, `links`, `tags`, `chart` |
-| Signed in | change | `slug`, `title`, `artist`, `key`, `meter`, `tempo`, `feel`, `style`, `duration_seconds`, `notes`, `transition_in`, `transition_out`, `links`, `tags`, `chart`, `archived_at` |
+| Signed in | add | `id`, `band_id`, `slug`, `title`, `artist`, `key`, `meter`, `tempo`, `feel`, `style`, `duration_seconds`, `notes`, `transition_in`, `transition_out`, `links`, `tags`, `chart`, `count_in` |
+| Signed in | change | `slug`, `title`, `artist`, `key`, `meter`, `tempo`, `feel`, `style`, `duration_seconds`, `notes`, `transition_in`, `transition_out`, `links`, `tags`, `chart`, `archived_at`, `count_in` |
 
 and only rows where:
 

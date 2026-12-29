@@ -43,6 +43,7 @@ export function songFromRow(row: SongRow, lyrics?: string): Song {
     tempo: row.tempo,
     feel: row.feel,
     style: row.style,
+    countIn: row.count_in,
     duration: clock(row.duration_seconds),
     notes: row.notes,
     transitions: compact({ in: row.transition_in, out: row.transition_out }),

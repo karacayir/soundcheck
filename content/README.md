@@ -67,7 +67,9 @@ artist: "Lady Gaga"
 key: Am                # the written key. Everyone can transpose on their own phone.
 tempo: 119             # BPM
 meter: "4/4"
-style: pop             # backing groove: pop, rock, funk, ballad, latin, disco
+style: pop             # backing groove: pop, rock, hardrock, funk, disco, dance,
+                       # rnb, ballad, reggae, latin
+countIn: 1             # optional: bars of click before the first bar, 0 to 2
 feel: swing            # optional: straight (default), swing, shuffle, halftime, double
 duration: "4:54"
 ```

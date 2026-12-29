@@ -5,6 +5,8 @@ import type { SongColumns } from './columns.ts'
 
 const LABEL: Partial<Record<keyof SongColumns, string>> = {
   duration_seconds: 'length',
+  style: 'groove',
+  count_in: 'count-in',
   transition_in: 'way in',
   transition_out: 'way out',
 }

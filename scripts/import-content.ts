@@ -79,11 +79,12 @@ begin
   left join public.band_roles r on r.band_id = b and r.slug = x.role;
 
   insert into public.songs (band_id, slug, title, artist, key, meter, tempo, feel, style,
-    duration_seconds, notes, transition_in, transition_out, links, tags, chart)
-  select b, slug, title, artist, key, meter, tempo, feel, style, duration_seconds, notes,
+    count_in, duration_seconds, notes, transition_in, transition_out, links, tags, chart)
+  select b, slug, title, artist, key, meter, tempo, feel, style, count_in, duration_seconds, notes,
     transition_in, transition_out, links, tags, chart
   from jsonb_to_recordset(p -> 'songs') as x(slug text, title text, artist text, key text,
-    meter text, tempo smallint, feel text, style text, duration_seconds integer, notes text,
+    meter text, tempo smallint, feel text, style text, count_in smallint,
+    duration_seconds integer, notes text,
     transition_in text, transition_out text, links jsonb, tags text[], chart jsonb);
 
   insert into public.song_lyrics (song_id, band_id, body)

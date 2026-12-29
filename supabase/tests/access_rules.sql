@@ -139,6 +139,13 @@ begin
   select count(*) into n from public.songs s join public.song_lyrics l on l.song_id = s.id
     where s.id = song_a and s.title = 'Three' and l.body = 'new words';
   assert n = 1, 'save_song should save the song and its lyrics';
+  -- the song page changes these two by themselves, and an app from before
+  -- there was a count-in does not send one
+  update public.songs set style = 'reggae', count_in = 2 where id = song_a;
+  select version into n from public.songs where id = song_a and count_in = 2;
+  perform public.save_song(song_a, n, '{"title":"Three","meter":"4/4","feel":"straight","style":"reggae","chart":{"schema":1,"sections":[],"cues":[]}}', 'new words', 3);
+  select count(*) into n from public.songs where id = song_a and style = 'reggae' and count_in = 2;
+  assert n = 1, 'save_song without a count-in should leave it as it is';
   begin
     perform public.save_song(song_a, 3, '{"title":"Half","meter":"4/4","feel":"straight","style":"pop","chart":{"schema":1,"sections":[],"cues":[]}}', 'old words', 1);
     assert false, 'save_song must refuse stale lyrics';

@@ -1,3 +1,6 @@
+import { CHANNELS, Desk, type Channel, type Fader } from './desk'
+import { Sampler } from './sampler'
+
 /**
  * The transport.
  *
@@ -7,9 +10,8 @@
  * `setTimeout` jitter therefore never reaches the audio: it only decides *when
  * we think about* scheduling, never when a sound actually happens.
  *
- * Everything is synthesised, so there are no samples to download, decode, or
- * precache. The click works on a dead wifi connection the first time you open
- * the app.
+ * The band plays recorded instruments, kept on the phone with the rest of the
+ * app. The click does not wait for them: without its recording it beeps.
  */
 
 export interface BeatEvent {
@@ -26,7 +28,7 @@ export interface BeatEvent {
   spb: number
 }
 
-export type Voice = (event: BeatEvent, ctx: AudioContext, out: GainNode) => void
+export type Voice = (event: BeatEvent, ctx: AudioContext, into: Record<Channel, AudioNode>) => void
 
 const LOOKAHEAD_MS = 25
 const SCHEDULE_AHEAD_S = 0.12
@@ -36,15 +38,17 @@ export interface TransportOptions {
   beatsPerBar: number
   /** Bars of click before bar 1. */
   countInBars: number
-  /** Total bars in the chart; playback loops after this. 0 = run forever. */
+  /** Total bars in the chart; the band stops after them. 0 = run forever. */
   totalBars: number
-  loop: boolean
 }
 
 export class AudioEngine {
   private ctx: AudioContext | null = null
-  private master: GainNode | null = null
+  private desk: Desk | null = null
   private timer: ReturnType<typeof setInterval> | null = null
+  private ending: ReturnType<typeof setTimeout> | null = null
+  private levels: Partial<Record<Fader, number>> = {}
+  private room = 1
 
   private nextBeatTime = 0
   private absBeat = 0
@@ -53,6 +57,7 @@ export class AudioEngine {
   private queue: BeatEvent[] = []
   private listeners = new Set<() => void>()
 
+  readonly sampler = new Sampler()
   playing = false
   position: BeatEvent | null = null
 
@@ -61,10 +66,7 @@ export class AudioEngine {
     beatsPerBar: 4,
     countInBars: 1,
     totalBars: 0,
-    loop: true,
   }
-
-  volume = 0.8
 
   /* ------------------------------------------------------------ lifecycle -- */
 
@@ -74,9 +76,9 @@ export class AudioEngine {
       const Ctor: typeof AudioContext =
         window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
       this.ctx = new Ctor({ latencyHint: 'interactive' })
-      this.master = this.ctx.createGain()
-      this.master.gain.value = this.volume
-      this.master.connect(this.ctx.destination)
+      this.desk = new Desk(this.ctx)
+      for (const fader of ['master', ...CHANNELS] as const) this.desk.set(fader, this.levels[fader] ?? 1)
+      this.desk.setRoom(this.room)
     }
     if (this.ctx.state !== 'running') await this.ctx.resume()
     return this.ctx
@@ -91,11 +93,19 @@ export class AudioEngine {
     return this.ctx?.currentTime ?? 0
   }
 
-  setVolume(value: number): void {
-    this.volume = Math.max(0, Math.min(1, value))
-    if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.01)
-    }
+  setLevel(fader: Fader, gain: number): void {
+    this.levels[fader] = gain
+    this.desk?.set(fader, gain)
+  }
+
+  setRoom(amount: number): void {
+    this.room = amount
+    this.desk?.setRoom(amount)
+  }
+
+  /** How loud a channel is right now, from 0 to 1. */
+  loudness(fader: Fader): number {
+    return this.desk?.level(fader) ?? 0
   }
 
   setVoice(id: string, voice: Voice | null): void {
@@ -114,6 +124,9 @@ export class AudioEngine {
     const ctx = await this.unlock()
     if (this.playing) return
 
+    if (this.ending) clearTimeout(this.ending)
+    this.ending = null
+    this.sampler.silence(ctx.currentTime)
     this.absBeat = -this.options.countInBars * this.options.beatsPerBar
     this.queue = []
     this.position = null
@@ -126,8 +139,16 @@ export class AudioEngine {
   }
 
   stop(): void {
+    // Also the last chord of a song that is already over.
+    if (this.ctx) this.sampler.silence(this.ctx.currentTime)
+    this.finish()
+  }
+
+  private finish(): void {
     if (this.timer) clearInterval(this.timer)
+    if (this.ending) clearTimeout(this.ending)
     this.timer = null
+    this.ending = null
     this.playing = false
     this.queue = []
     this.position = null
@@ -141,12 +162,13 @@ export class AudioEngine {
 
   private tick(): void {
     const ctx = this.ctx
-    const master = this.master
-    if (!ctx || !master || !this.playing) return
+    const desk = this.desk
+    if (!ctx || !desk || !this.playing) return
 
-    const { beatsPerBar, totalBars, loop } = this.options
+    const { beatsPerBar, totalBars } = this.options
+    const over = () => totalBars > 0 && this.absBeat >= totalBars * beatsPerBar
 
-    while (this.nextBeatTime < ctx.currentTime + SCHEDULE_AHEAD_S) {
+    while (!over() && this.nextBeatTime < ctx.currentTime + SCHEDULE_AHEAD_S) {
       const spb = 60 / Math.max(20, this.options.bpm)
       const isCountIn = this.absBeat < 0
       const bar = Math.floor(this.absBeat / beatsPerBar)
@@ -163,7 +185,7 @@ export class AudioEngine {
 
       for (const voice of this.voices.values()) {
         try {
-          voice(event, ctx, master)
+          voice(event, ctx, desk.inputs)
         } catch {
           /* one broken voice must never take the click down */
         }
@@ -172,16 +194,11 @@ export class AudioEngine {
 
       this.absBeat += 1
       this.nextBeatTime += spb
+    }
 
-      if (totalBars > 0 && this.absBeat >= totalBars * beatsPerBar) {
-        if (loop) this.absBeat = 0
-        else {
-          // Let the tail ring out, then stop.
-          const stopAt = (this.nextBeatTime - ctx.currentTime) * 1000 + 200
-          setTimeout(() => this.stop(), stopAt)
-          break
-        }
-      }
+    // The last chord may ring on, so this does not silence it the way a tap on stop does.
+    if (over() && !this.ending) {
+      this.ending = setTimeout(() => this.finish(), Math.max(0, this.nextBeatTime - ctx.currentTime) * 1000)
     }
 
     this.advancePlayhead(ctx.currentTime)
