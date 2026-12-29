@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures'
+import { expect, test, type Page } from './fixtures'
 
 /**
  * The two claims that actually matter at a venue: it keeps working when the
@@ -77,17 +77,37 @@ test('everybody has their own mix, with everything on to begin with', async ({ p
   await expect(page.getByRole('button', { name: 'Guitar', exact: true })).toHaveAttribute('aria-pressed', 'true')
 })
 
-test('the band is heard, on recorded instruments', async ({ page }) => {
+/** Plays a song, and says how far the light in each fader comes up within a few beats. */
+async function heard(page: Page): Promise<Record<string, number>> {
   await page.goto('/bands/funky-monkey/february/uptown-funk')
   await page.getByLabel('Count-in').selectOption('None')
   await page.getByRole('button', { name: 'Play' }).click()
   await expect(page.getByText(/bar 2\//)).toBeVisible({ timeout: 10_000 })
   await page.getByRole('button', { name: 'Sound' }).click()
-  // The light in a fader is what it plays.
-  for (const name of ['Master', 'Drums', 'Bass']) {
-    const light = page.getByRole('slider', { name: `${name} level` }).locator('div div').first()
-    await expect.poll(() => light.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).d), { timeout: 10_000 }).toBeGreaterThan(0.3)
-  }
+  return page.getByRole('slider').first().evaluate(async () => {
+    const most: Record<string, number> = {}
+    for (const until = performance.now() + 4000; performance.now() < until; await new Promise((r) => setTimeout(r, 40))) {
+      for (const slider of document.querySelectorAll('[role=slider]')) {
+        const name = slider.getAttribute('aria-label')!.replace(' level', '')
+        const light = new DOMMatrix(getComputedStyle(slider.querySelector('[style*="scaleY"]')!).transform).d
+        most[name] = Math.max(most[name] ?? 0, light)
+      }
+    }
+    return most
+  })
+}
+
+test('the whole band is heard', async ({ page }) => {
+  const lights = await heard(page)
+  expect(Object.keys(lights)).toHaveLength(6)
+  for (const [name, light] of Object.entries(lights)) expect(light, name).toBeGreaterThan(0.3)
+})
+
+test('the click is there even when the recordings are not', async ({ page, context }) => {
+  await context.route('**/samples/**', (route) => route.abort())
+  const { Click, Drums, Bass } = await heard(page)
+  expect(Click).toBeGreaterThan(0.3)
+  expect([Drums, Bass]).toEqual([0, 0])
 })
 
 test('the dust comes to rest, so a phone on a stand is not running its GPU', async ({ page }) => {
