@@ -10,6 +10,7 @@ declare
   a uuid; z uuid; song_a uuid; song_z uuid; song_old uuid; gig uuid; list uuid; item uuid;
   token text; other uuid; info jsonb;
   sing uuid; play uuid; person uuid;
+  song_new uuid; gig_new uuid; list_new uuid;
   n integer; v integer;
 begin
   insert into auth.users (id, email) values
@@ -127,6 +128,58 @@ begin
     assert false, 'a setlist must not reference another band''s song';
   exception when foreign_key_violation then null; end;
 
+
+  -- adding a song in the app: the same steps as in src/features/adding/book.ts
+  song_new := gen_random_uuid();
+  insert into public.songs (id, band_id, slug, title, artist, meter, feel, style, count_in, tags, chart)
+    values (song_new, a, 'blue-lamp', 'Blue Lamp', 'Nobody', '4/4', 'straight', 'pop', 1, '{unchecked}', '{"schema":1,"sections":[],"cues":[]}');
+  insert into public.setlist_items (id, setlist_id, band_id, position, kind, song_id)
+    values (gen_random_uuid(), list, a, 1, 'song', song_new);
+  perform public.save_song(song_new, 1, '{"title":"Blue Lamp","artist":"Nobody","key":"Am","meter":"4/4","tempo":120,"feel":"straight","style":"disco","count_in":1,"chart":{"schema":1,"sections":[],"cues":[]}}', 'first words', null);
+  update public.songs set links = '{"youtube":"https://youtu.be/x","starts":{"intro":0}}' where id = song_new;
+  update public.songs set tags = '{}' where id = song_new;
+  select count(*) into n from public.songs s join public.song_lyrics l on l.song_id = s.id
+    where s.id = song_new and s.style = 'disco' and s.tags = '{}' and l.body = 'first words' and s.links ? 'starts';
+  assert n = 1, 'a member should add a song with its words and its video';
+  -- another order: the same steps as in src/features/setlist/reorder.ts
+  update public.setlist_items set position = 1025 where song_id = song_new;
+  update public.setlist_items set position = 2048, segue = false where id = item;
+  get diagnostics n = row_count;
+  assert n = 1, 'a member should move a song on the setlist';
+  begin
+    update public.setlist_items set position = 1025 where id = item;
+    -- which is only looked at when a request is over
+    set constraints all immediate;
+    assert false, 'two songs must not have the same place';
+  exception when unique_violation then null; end;
+  begin
+    update public.setlist_items set band_id = z where id = item;
+    assert false, 'a member must not move a setlist entry to another band';
+  exception when insufficient_privilege then null; end;
+  -- taken back: off the setlist, and its address is free again
+  delete from public.setlist_items where song_id = song_new;
+  get diagnostics n = row_count;
+  assert n = 1, 'a member should take a song off the setlist';
+  update public.songs set archived_at = now(), slug = 'blue-lamp-gone' where id = song_new;
+  insert into public.songs (band_id, slug, title) values (a, 'blue-lamp', 'Blue Lamp');
+  -- the first song of an event that has no setlist yet
+  insert into public.events (band_id, slug, title) values (a, 'next', 'Next') returning id into gig_new;
+  insert into public.setlists (band_id, slug, title) values (a, 'next-1', 'Next') returning id into list_new;
+  update public.events set setlist_id = list_new where id = gig_new;
+  get diagnostics n = row_count;
+  assert n = 1, 'a member should give an event its setlist';
+  perform set_config('request.jwt.claims', json_build_object('sub', stranger, 'role', 'authenticated')::text, true);
+  begin
+    insert into public.setlist_items (setlist_id, band_id, position, kind, song_id) values (list, a, 9, 'song', song_a);
+    assert false, 'stranger must not put songs on a setlist';
+  exception when insufficient_privilege then null; end;
+  update public.setlist_items set position = 5 where setlist_id = list;
+  get diagnostics n = row_count;
+  assert n = 0, 'stranger must not change the order of a setlist';
+  delete from public.setlist_items where setlist_id = list;
+  get diagnostics n = row_count;
+  assert n = 0, 'stranger must not take songs off a setlist';
+  perform set_config('request.jwt.claims', json_build_object('sub', editor_a, 'role', 'authenticated')::text, true);
 
   -- two songs with one name -----------------------------------------------
   insert into public.songs (band_id, title) values (a, 'Çılgın Öpücük!'), (a, 'Çılgın Öpücük!');

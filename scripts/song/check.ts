@@ -23,12 +23,13 @@ import { columnsFromSong } from './columns.ts'
 import { openDatabase, readBook, setlistCalled, songsOn } from './database.ts'
 import { draftOf, markSeen, readDraft, seenIn, startSong, writeDraft } from './draft.ts'
 import {
-  agreedTempo, chordReport, coverage, divisionVerdict, fitVerdict, formFromTiming, formProblems, hasChords, keyInNotes, keyVerdict, leftOutInNotes, lineUp, meterVerdict,
+  agreedTempo, chordReport, coverage, divisionVerdict, fitVerdict, formFromTiming, formProblems, hasChords, keyVerdict, leftOutInNotes, lineUp, meterVerdict,
   parseTimed, readAlong, readByChart, singAlong, tempoVerdict,
   type FormPart, type Measured, type Verdict,
 } from './report.ts'
-import { clock, research, slugOf, WORK_DIR, type Research, type Text } from './research.ts'
-import { labelStanzas, writeStanzas } from './sections.ts'
+import { slugOf } from '../../src/features/adding/slug.ts'
+import { clock, research, WORK_DIR, type Research, type Text } from './research.ts'
+import { labelStanzas, writeStanzas } from '../../src/features/music/stanzas.ts'
 
 const args = process.argv.slice(2)
 const flag = (name: string) => args.includes(name) && args.splice(args.indexOf(name), 1).length > 0
@@ -268,10 +269,9 @@ for (const slug of slugs) {
   const leftOut = leftOutInNotes(song.notes)
   if (song.structure.some(hasChords)) {
     const key = keyVerdict(measured)
-    const other = key.verdict === 'wrong' ? transposeKey(song.key, key.shift) : null
-    const onPurpose = other !== null && keyInNotes(song.notes) === other
-    row(!song.key ? 'wrong' : onPurpose ? 'right' : key.verdict, 'key', (song.key ?? 'missing') +
-      (onPurpose ? `; the record is in ${other}, as the notes say` : other ? ` → the record is in ${other}; if that is on purpose, put "The record is in ${other}." in the notes` : '') +
+    const other = key.verdict === 'right' && key.shift ? transposeKey(song.key, key.shift) : null
+    row(song.key ? key.verdict : 'wrong', 'key', (song.key ?? 'missing') +
+      (other ? `; the record is in ${other}, which is the same song in another key` : '') +
       (measured.some((m) => m.shift) ? '; below, its chords are written in the key of the chart' : ''))
     const { verdict, fit } = fitVerdict(measured)
     const bars = measured.filter((m) => !m.sameAs && m.clear).map((m) => m.clear!)

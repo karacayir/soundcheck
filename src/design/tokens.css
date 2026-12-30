@@ -48,6 +48,13 @@
   --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* What a panel takes from the side of a wide screen. Everything makes room in one movement. */
+@property --sc-side {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
 @layer base {
   :root {
     --sc-bg: #07080f;
@@ -74,6 +81,7 @@
     /* A single tile, rasterised once and repeated. */
     --sc-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .42 0 0 0 0 .3 2.4 0 0 0 -.95'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
     background: var(--sc-bg);
+    transition: --sc-side 380ms var(--ease-smooth);
     -webkit-text-size-adjust: 100%;
   }
 
@@ -288,6 +296,41 @@
     cursor: grabbing !important;
   }
 
+  /* A list whose rows can be put in another order (see useReorder.ts). A long
+     press on a link must not open what a phone shows for one. */
+  .sc-sortable > [data-row] {
+    position: relative;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .sc-sortable > [data-row]::before {
+    content: '';
+    position: absolute;
+    inset: 2px 0.5rem;
+    z-index: -1;
+    border-radius: var(--radius-lg);
+    background: var(--sc-raised);
+    box-shadow: var(--sc-sh-lg);
+    opacity: 0;
+    transition: opacity 200ms var(--ease-smooth);
+  }
+
+  .sc-sortable > [data-held] {
+    z-index: 10;
+    will-change: transform;
+  }
+
+  .sc-sortable > [data-held]::before {
+    opacity: 1;
+  }
+
+  [data-sorting],
+  [data-sorting] * {
+    cursor: grabbing !important;
+  }
+
   .sc-bar[data-over]::after {
     content: '';
     position: absolute;
@@ -382,6 +425,39 @@
 @keyframes sc-mark {
   from {
     --sc-line-at: -45%;
+  }
+}
+
+@keyframes sc-run {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+@keyframes sc-from-side {
+  from {
+    transform: translateX(calc(100% + 1rem));
+  }
+}
+
+@keyframes sc-from-below {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes sc-breathe {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.8);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 

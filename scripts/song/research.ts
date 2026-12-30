@@ -6,7 +6,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { plain } from './sections.ts'
+import { plain } from '../../src/features/music/stanzas.ts'
 
 export const WORK_DIR = join(process.cwd(), 'songs.local')
 
@@ -202,12 +202,4 @@ export async function research(wanted: Wanted, again = false): Promise<Research>
   }
   writeFileSync(file, JSON.stringify(result, null, 2))
   return result
-}
-
-/** The same address the database would give it (see fill_song_slug in the migrations). */
-export function slugOf(title: string): string {
-  const from = 'çğıöşüâîûÇĞİÖŞÜÂÎÛ'
-  const to = 'cgiosuaiuCGIOSUAIU'
-  const ascii = [...title].map((c) => (from.includes(c) ? to[from.indexOf(c)]! : c)).join('')
-  return ascii.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60).replace(/-$/, '') || 'song'
 }

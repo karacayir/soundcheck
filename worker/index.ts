@@ -1,13 +1,16 @@
 /**
- * Runs on Cloudflare in front of the pages listed in public/_routes.json, and
- * gives each the preview its link shows in a chat (see preview.ts). Everything
- * else, and the app itself, is still plain files. It is only asked when a
- * phone has no copy of the app yet: after that the service worker answers.
+ * Runs on Cloudflare for the addresses listed in public/_routes.json. It gives
+ * every page the preview its link shows in a chat (see preview.ts), and only
+ * when a phone has no copy of the app yet: after that the service worker
+ * answers. And it asks the services that adding a song needs (see api/).
+ * Everything else, and the app itself, is still plain files.
  */
 import { backendFor } from '../src/lib/backend.ts'
+import { answer, type Keys } from './api/index.ts'
+import { membersOf } from './api/members.ts'
 import { previewFor, SITE, withPreview, type Ask } from './preview.ts'
 
-interface Env {
+interface Env extends Keys {
   /** The files of this deployment. */
   ASSETS: { fetch(request: Request | URL): Promise<Response> }
 }
@@ -17,9 +20,11 @@ const PATIENCE_MS = 1000
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url)
+    if (url.pathname.startsWith('/api/')) return answer(request, env, membersOf(url.hostname))
     if (request.method === 'GET') {
       try {
-        const page = await pageWithPreview(new URL(request.url), env)
+        const page = await pageWithPreview(url, env)
         if (page.ok) return page
       } catch {
         // Then without a preview: the app has to open whatever happens here.

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { Song } from '../src/content/types.ts'
 import {
-  agreedTempo, chordReport, chordVerdict, coverage, divisionVerdict, fitVerdict, formFromTiming, formProblems, keyInNotes, keyVerdict, leftOutInNotes, lineUp, meterVerdict, parseTimed,
+  agreedTempo, chordReport, chordVerdict, coverage, divisionVerdict, fitVerdict, formFromTiming, formProblems, keyVerdict, leftOutInNotes, lineUp, meterVerdict, parseTimed,
   readByChart, singAlong, tempoVerdict,
   type Measured,
 } from '../scripts/song/report.ts'
 import { clock } from '../scripts/song/research.ts'
-import { labelStanzas } from '../scripts/song/sections.ts'
+import { labelStanzas } from '../src/features/music/stanzas.ts'
 
 const heard = (patch: Partial<Measured>): Measured => ({
   name: 'preview.mp3', seconds: 30, bpm: 120, starts: null, heard: [], read: [], ...patch,
@@ -59,8 +59,8 @@ describe('key', () => {
   it('is right when the chart fits best where it is written', () => {
     expect(keyVerdict([heard({ keys: keys(0, 0.3) })])).toEqual({ verdict: 'right', shift: 0 })
   })
-  it('says how far off, the short way round', () => {
-    expect(keyVerdict([heard({ keys: keys(11, 0.3) })])).toEqual({ verdict: 'wrong', shift: -1 })
+  it('is right in another key too, and says how far off that is, the short way round', () => {
+    expect(keyVerdict([heard({ keys: keys(11, 0.3) })])).toEqual({ verdict: 'right', shift: -1 })
   })
   it('does not mistake a key change inside the song for a wrong key', () => {
     const changes = keys(10, 0.1)
@@ -70,12 +70,6 @@ describe('key', () => {
   it('does not decide on a narrow lead, or on nothing', () => {
     expect(keyVerdict([heard({ keys: keys(7, 0.01) })]).verdict).toBe('unsure')
     expect(keyVerdict([heard({})]).verdict).toBe('unchecked')
-  })
-  it('finds the key of the record in the notes, however it is spelled', () => {
-    expect(keyInNotes('In Dm on purpose. The record is in C#m.')).toBe('C#m')
-    expect(keyInNotes('The record is in Dbm, we are not.')).toBe('C#m')
-    expect(keyInNotes('The record is in a box. Marked medium swing.')).toBeNull()
-    expect(keyInNotes(undefined)).toBeNull()
   })
   it('finds in the notes how much of the record the band leaves out', () => {
     expect(leftOutInNotes("Starts at Verse 1. The band leaves out the record's first 26 bars, its intro.")).toBe(26)

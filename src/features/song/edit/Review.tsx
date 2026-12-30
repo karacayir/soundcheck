@@ -9,7 +9,7 @@ import { PanelHead } from './panels'
 const DETAILS: Array<keyof SongDoc> = ['transitionIn', 'transitionOut', 'notes', 'cues']
 
 /** Brings the place of a change on screen. */
-function show(where: Where): void {
+export function show(where: Where): void {
   const find = (selector: string) => document.querySelector<HTMLElement>(selector)
   const id = 'section' in where && where.section ? CSS.escape(where.section) : ''
   const el =
@@ -18,7 +18,8 @@ function show(where: Where): void {
     : where.kind === 'line' ? (find(`[data-section="${id}"] [data-line-index="${where.line}"]`) ?? find(`[data-section="${id}"]`))
     : find(id ? `[data-section="${id}"]` : '[data-details]')
   if (!el) return
-  const free = window.innerHeight - (find('[data-dock]')?.getBoundingClientRect().height ?? 0)
+  // Between the top and whatever covers the bottom: the controls, or on a phone the chat.
+  const free = Math.min(...['[data-dock]', '[data-talk="sheet"]'].map((cover) => find(cover)?.getBoundingClientRect().top ?? window.innerHeight))
   const box = el.getBoundingClientRect()
   window.scrollBy({ top: box.top - Math.max(72, (free - Math.min(box.height, free)) / 2), behavior: 'smooth' })
 }

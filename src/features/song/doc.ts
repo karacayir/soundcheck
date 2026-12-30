@@ -1,7 +1,7 @@
 import { clock, type SongRow } from '@/content/from-database'
 import type { Cue, Song } from '@/content/types'
 import { beatsPerBar, isCompound } from '@/features/music/chart'
-import { barsFromString, reduce, songPartsFromChart } from '@/features/music/chart-doc'
+import { barsFromString, chartFromSong, reduce, songPartsFromChart } from '@/features/music/chart-doc'
 import type { ChartBar, ChartDoc, ChartSectionDoc, Frac, Timing } from '@/features/music/chart-schema'
 import { accidentalFor, parseKey, transposeChord, transposeKey } from '@/features/music/transpose'
 import { readChord } from '@/features/music/chords'
@@ -101,6 +101,30 @@ export function songFromDoc(doc: SongDoc, song: Song): Song {
     transitions: { in: doc.transitionIn || undefined, out: doc.transitionOut || undefined },
     lyrics: doc.lyrics || undefined,
     ...songPartsFromChart(chartOf(doc), doc.meter),
+  }
+}
+
+/** The other way round, for reading what is on screen. Editing starts from the database, which knows it better. */
+export function docFromSong(song: Song): SongDoc {
+  const { sections, cues, timing = {} } = chartFromSong(song)
+  const [minutes, seconds] = song.duration?.split(':').map(Number) ?? []
+  return {
+    title: song.title,
+    artist: song.artist ?? '',
+    key: song.key ?? null,
+    meter: song.meter,
+    tempo: song.tempo ?? null,
+    feel: song.feel,
+    style: song.style,
+    countIn: song.countIn,
+    seconds: minutes === undefined || seconds === undefined ? null : minutes * 60 + seconds,
+    notes: song.notes ?? '',
+    transitionIn: song.transitions.in ?? '',
+    transitionOut: song.transitions.out ?? '',
+    sections,
+    cues,
+    timing,
+    lyrics: song.lyrics ?? '',
   }
 }
 

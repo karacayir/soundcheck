@@ -15,21 +15,29 @@ export function useSongEditing(song: string, allowed: boolean) {
   const current = useRef<EditSession | null>(null)
   const gone = useRef(false)
 
-  const start = useCallback(async () => {
-    if (current.current) return
+  const start = useCallback(async (): Promise<EditSession | null> => {
+    if (current.current) return current.current
     setOpening(true)
     setProblem('')
     try {
       const opened = await EditSession.open(song)
-      if (gone.current || current.current) return opened.close()
+      if (gone.current || current.current) {
+        opened.close()
+        return current.current
+      }
       current.current = opened
       setSession(opened)
+      return opened
     } catch (error) {
       setProblem(explain(error))
+      return null
     } finally {
       setOpening(false)
     }
   }, [song])
+
+  /** The song as it is now, also when this page has not been drawn again since. */
+  const now = useCallback(() => current.current?.state.get().doc ?? (allowed ? drafts.get()[song]?.doc : undefined), [allowed, song])
 
   const stop = useCallback(() => {
     current.current?.close()
@@ -63,7 +71,7 @@ export function useSongEditing(song: string, allowed: boolean) {
   /** What somebody else wants to have another way. */
   const clashes = useMemo(() => (theirs && after ? changesOf(theirs, after) : []), [theirs, after])
 
-  return { session, state, opening, problem, start, stop, changes, marks, clashes, waiting: Boolean(draft?.wanted) }
+  return { session, state, opening, problem, start, stop, now, changes, marks, clashes, waiting: Boolean(draft?.wanted) }
 }
 
 export type Editing = ReturnType<typeof useSongEditing>

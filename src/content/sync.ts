@@ -1,6 +1,6 @@
 import { engine } from '@/features/audio/engine'
 import { supabase } from '@/lib/backend'
-import { BAND_SLUG, setDataset } from '.'
+import { BAND_SLUG, setDataset, withUnsaved } from '.'
 import { datasetFromRows, TABLES, type Rows } from './from-database'
 
 const EVERY_MS = 60_000
@@ -25,7 +25,7 @@ async function load(): Promise<void> {
   )
   const dataset = datasetFromRows(rows as Rows, BAND_SLUG)
   // Nothing may change under someone who is playing; the next refresh gets it.
-  if (dataset && !engine.playing) setDataset(dataset)
+  if (dataset && !engine.playing) setDataset(withUnsaved(dataset))
 }
 
 /** Fetches the band from the database. Rejects when it cannot; the old copy stays. */

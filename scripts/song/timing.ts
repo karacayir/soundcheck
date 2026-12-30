@@ -1,7 +1,7 @@
 import type { Song } from '../../src/content/types.ts'
 import type { ChartDoc, Timing } from '../../src/features/music/chart-schema.ts'
 import { scoreOf, type ScoreLine } from '../../src/features/music/score.ts'
-import { alike } from './sections.ts'
+import { alike } from '../../src/features/music/stanzas.ts'
 import type { Text } from './research.ts'
 
 /**

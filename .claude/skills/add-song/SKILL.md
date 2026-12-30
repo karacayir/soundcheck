@@ -67,9 +67,9 @@ the second half of a verse, the last bar before the chorus, and everything nobod
   that, so a `3/4` near 100 may be a slow `6/8`: try both and keep the one whose `beats` agree.
 - If the band leaves out an intro, write `The band leaves out the record's first 26 bars.` in the notes.
   The check then looks for the rest of the chart that much later on the record.
-- When the key is marked ✗, the chords are compared in the chart's own key all the same. If they fit,
-  only the key differs. Move a published sheet to the key of the record. If the band plays it elsewhere
-  on purpose, write `The record is in C#m.` in the notes, and the check accepts it.
+- The same chords in another key are the same song, and the check counts them as a match. It says which
+  key the record is in and compares the chords in the chart's own key. Never move a song that the band
+  has to the key of the record. Write a new one in the key of the record, unless you were told another.
 - The check cannot tell a power chord from a major or minor one, and it may hear the singer's note as
   part of the chord (`B` as `Bmaj7`). Neither makes the chart wrong.
 - **A chart from the band's own iReal book shows how they play it.** Its notes say so. Do not change it

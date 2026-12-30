@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { apiPlugin } from './build/api-plugin.ts'
 import { contentPlugin } from './build/content-plugin.ts'
 import { PALETTE } from './src/design/palette.ts'
 
@@ -14,6 +15,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     contentPlugin(),
+    apiPlugin(),
     VitePWA({
       // 'prompt', never 'autoUpdate': a service worker must not swap itself
       // in mid-set. The user gets an unobtrusive "yeni sürüm var" nudge.

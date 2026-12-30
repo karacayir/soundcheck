@@ -61,7 +61,7 @@ describe('reading the database', () => {
 describe('which database', () => {
   it('uses production only on the live site', () => {
     const live = backendFor('soundcheck-live.pages.dev').url
-    for (const host of ['localhost', 'dev.soundcheck-live.pages.dev', 'a1b2c3.soundcheck-live.pages.dev']) {
+    for (const host of ['localhost', 'my-codespace-5173.app.github.dev', 'dev.soundcheck-live.pages.dev', 'a1b2c3.soundcheck-live.pages.dev']) {
       expect(backendFor(host).url, host).not.toBe(live)
     }
   })

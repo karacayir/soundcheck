@@ -9,7 +9,8 @@ import { z } from 'zod'
 import { SongSchema } from '../../src/content/schema.ts'
 import type { Song } from '../../src/content/types.ts'
 import type { FormPart } from './report.ts'
-import { clock, slugOf, WORK_DIR } from './research.ts'
+import { slugOf } from '../../src/features/adding/slug.ts'
+import { clock, WORK_DIR } from './research.ts'
 
 /** Without the words: they have a file of their own, because the database keeps them apart. */
 export function songText({ id, lyrics: _lyrics, ...song }: Song): string {

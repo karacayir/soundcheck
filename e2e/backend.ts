@@ -49,6 +49,7 @@ export async function backend(context: BrowserContext, options: { joined: boolea
     event_rsvps: [],
   }
   const state = {
+    tables,
     joined: options.joined,
     /** The song that the tests edit, as everybody else sees it now. */
     song: tables['songs']![0]!,
@@ -97,19 +98,23 @@ export async function backend(context: BrowserContext, options: { joined: boolea
       return json('funky-monkey')
     }
     if (path === 'rpc/save_song') {
-      const { base_version, base_lyrics_version, fields, lyrics } = request.postDataJSON() as {
-        base_version: number; base_lyrics_version: number; fields: object; lyrics: string
+      const { song: id, base_version, base_lyrics_version, fields, lyrics } = request.postDataJSON() as {
+        song: string; base_version: number; base_lyrics_version?: number; fields: object; lyrics: string
       }
       if (state.offline) return route.abort()
-      if (base_version !== state.song['version'] || base_lyrics_version !== state.lyrics['version']) {
+      const song = tables['songs']!.find((row) => row['id'] === id)!
+      const words = tables['song_lyrics']!.find((row) => row['song_id'] === id)
+      if (base_version !== song['version'] || (base_lyrics_version ?? 0) !== (words?.['version'] ?? 0)) {
         return json({ code: 'PT409', message: 'Somebody else changed this song while you were editing.' }, 409)
       }
       state.saves += 1
       // The version goes up only for what is really different, as in the database.
-      if (Object.entries(fields).some(([key, value]) => !isDeepStrictEqual(value, state.song[key]))) {
-        Object.assign(state.song, fields, { version: base_version + 1 })
+      if (Object.entries(fields).some(([key, value]) => !isDeepStrictEqual(value, song[key]))) {
+        Object.assign(song, fields, { version: base_version + 1 })
       }
-      if (lyrics !== state.lyrics['body']) Object.assign(state.lyrics, { body: lyrics, version: base_lyrics_version + 1 })
+      if (!words) {
+        if (lyrics) tables['song_lyrics']!.push({ song_id: id, band_id, body: lyrics, version: 1 })
+      } else if (lyrics !== words['body']) Object.assign(words, { body: lyrics, version: (base_lyrics_version ?? 0) + 1 })
       return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } })
     }
     if (path === 'band_users') {
@@ -119,14 +124,39 @@ export async function backend(context: BrowserContext, options: { joined: boolea
       // Row level security: nobody else finds a row to change.
       if (!state.joined || !signedIn) return json([])
       state.sound.push(request.postDataJSON())
-      Object.assign(tables['songs']![0]!, request.postDataJSON())
-      return json([{ id: 's1' }])
+      const song = tables['songs']!.find((row) => `eq.${String(row['id'])}` === url.searchParams.get('id'))
+      if (!song) return json([])
+      Object.assign(song, request.postDataJSON(), { version: Number(song['version']) + 1 })
+      return json([song])
+    }
+    if (request.method() === 'POST' && ['songs', 'setlist_items', 'setlist_lineup'].includes(path)) {
+      if (state.offline) return route.abort()
+      if (!state.joined || !signedIn) return json({ code: '42501', message: 'new row violates row-level security policy' }, 403)
+      const rows = [request.postDataJSON()].flat() as Record<string, unknown>[]
+      tables[path]!.push(...rows.map((row) => (path === 'songs' ? { ...song('', '', ''), chart: null, version: 1, ...row } : { notes: null, segue: false, ...row })))
+      return route.fulfill({ status: 201, headers: { 'access-control-allow-origin': '*' } })
+    }
+    if (path === 'setlist_items' && request.method() === 'PATCH') {
+      if (state.offline) return route.abort()
+      if (!state.joined || !signedIn) return json([])
+      const item = tables[path]!.find((row) => `eq.${String(row['id'])}` === url.searchParams.get('id'))
+      const change = request.postDataJSON() as { position?: number }
+      // Two entries are never in the same place.
+      if (tables[path]!.some((row) => row !== item && row['position'] === change.position)) return json({ code: '23505', message: 'duplicate key value' }, 409)
+      return json(item ? [Object.assign(item, change)] : [])
+    }
+    if (path === 'setlist_items' && request.method() === 'DELETE') {
+      tables[path] = tables[path]!.filter((row) => `eq.${String(row['id'])}` !== url.searchParams.get('id'))
+      return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } })
     }
     if (path === 'event_rsvps' && request.method() === 'POST') {
       state.rsvp = request.postDataJSON()
       return route.fulfill({ status: 201, headers: { 'access-control-allow-origin': '*' } })
     }
-    const rows = tables[path] ?? []
+    const rows = (tables[path] ?? []).toSorted((a, b) => {
+      const [by, way] = url.searchParams.get('order')?.split('.') ?? []
+      return by === 'position' && path === 'setlist_items' ? (way === 'desc' ? -1 : 1) * (Number(a['position']) - Number(b['position'])) : 0
+    })
     const id = url.searchParams.get('id') ?? url.searchParams.get('song_id')
     const found = id ? rows.filter((r) => `eq.${String(r['id'] ?? r['song_id'])}` === id) : rows
     return json(request.headers()['accept']?.includes('vnd.pgrst.object') ? found[0] : found)
