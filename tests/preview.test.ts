@@ -29,6 +29,9 @@ const rows: Record<string, object> = {
 }
 const ask = (own: Record<string, object | null> = {}) =>
   vi.fn(async (table: string) => [{ ...rows, ...own }[table]].filter(Boolean)) as unknown as Ask
+/** Only the table that has something with this number. */
+const numbered = (table: string, filter = 'number'): Ask =>
+  (async (asked: string, query: Record<string, string>) => (asked === table && query[filter] === 'eq.7654321' ? [rows[asked]] : [])) as unknown as Ask
 const down: Ask = () => Promise.reject(new Error('down'))
 const at = (path: string, from: Ask = ask()) => previewFor(new URL(path, LIVE), from)
 
@@ -74,6 +77,17 @@ describe('what a link says', () => {
     expect(await at('/funky-monkey', moved)).toMatchObject({ title: 'Funky Monkey' })
     expect(await at('/bands/funky-monkey/gig/tas', moved)).toMatchObject({ title: 'Taş · Gökhan Türkmen' })
     expect(await at('/funky-monkey/nothing', ask({ events: null }))).toBe(SITE)
+  })
+
+  it('knows an event, a setlist and a song by their number, whatever is in front of it', async () => {
+    expect(await at('/funky-monkey/7654321', numbered('events'))).toEqual(await at('/funky-monkey/gig'))
+    expect(await at('/funky-monkey/7654321/print', numbered('events'))).toEqual(await at('/funky-monkey/gig'))
+    expect(await at('/funky-monkey/7654321', numbered('songs'))).toEqual(await at('/funky-monkey/gig/tas'))
+    expect(await at('/an-old-name/1234567/7654321', numbered('songs'))).toEqual(await at('/funky-monkey/gig/tas'))
+    // Whoever passes on a setlist does not invite to the show.
+    const setlist = await at('/funky-monkey/7654321', numbered('events', 'setlists.number'))
+    expect(setlist).toEqual({ title: 'The Gig · Funky Monkey', description: 'Setlist · 2 songs. Running order, lyrics and charts.', card: 'show' })
+    expect(await at('/funky-monkey/7654321', numbered('nothing'))).toBe(SITE)
   })
 
   it('still knows the links from when every band was below /bands', async () => {

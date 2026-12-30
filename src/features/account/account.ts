@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { forgetOtherBands, getContent, moveBand, nowAt, useContent } from '@/content'
 import { alsoKeepFresh, refreshContent } from '@/content/sync'
+import type { Place } from '@/features/people/places'
 import type { Profile } from '@/features/people/types'
 import { prefsStore, setPrefs } from '@/features/session/prefs'
 import { supabase } from '@/lib/backend'
@@ -57,6 +58,12 @@ export function useAccount(): Account & { membership?: Membership } {
   const account = useStore(store)
   const { band } = useContent()
   return useMemo(() => ({ ...account, membership: inBand(account, band.slug) }), [account, band.slug])
+}
+
+/** Where a band of theirs most likely is as well. */
+export function useOwnPlace(): Place | null {
+  const { city, country } = useStore(store).profile ?? {}
+  return useMemo(() => (city && country ? { city, country } : null), [city, country])
 }
 
 /** Never rejects: without a connection the app goes by what it knew. */

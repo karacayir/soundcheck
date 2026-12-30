@@ -21,6 +21,13 @@ export async function findAddress(address: string): Promise<Found | null> {
   return (data[0] as Found | undefined) ?? null
 }
 
+/** Whose event, setlist or song this is. Null: there is none, or none that this account may see. */
+export async function findNumber(number: string): Promise<string | null> {
+  const { data, error } = await (await supabase()).rpc('find_number', { number: Number(number) })
+  if (error) throw error
+  return data[0]?.band ?? null
+}
+
 /** False when there is no such band, or none that this account may see. */
 async function load(slug: string): Promise<boolean> {
   const db = await supabase()

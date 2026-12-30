@@ -1,6 +1,6 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import type { ChartDoc } from '../src/features/music/chart-schema.ts'
-import { backend, signedIn } from './backend'
+import { backend, NUMBERS, signedIn } from './backend'
 import { expect, test } from './fixtures'
 
 // Each of these does a lot.
@@ -299,5 +299,5 @@ test('the old address of the editor still opens it, for members only', async ({ 
   await edit(page, context)
   await page.goto(`${SONG}/edit`)
   await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible()
-  await expect(page).toHaveURL(new RegExp(`${SONG}$`))
+  await expect(page).toHaveURL(`/funky-monkey/${NUMBERS.gig}/${NUMBERS.first}`)
 })

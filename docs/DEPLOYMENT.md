@@ -67,7 +67,8 @@ What this buys:
 `dist/_worker.js` is a script that Cloudflare runs before it sends a page, to put
 in what chat apps show under the link (see [`worker/`](../worker/)). It is part of
 the build, so it needs no deployment of its own.
-It runs for every page, since a band can be at any address.
+It runs for every page, since a band can be at any address. Numbers are looked up as an
+event, a setlist and a song at the same time, since only the database knows which it is.
 [`public/_routes.json`](../public/_routes.json) lists the files that it leaves alone,
 and which are served without limits. The free plan of Cloudflare has 100,000 runs a day.
 A phone that has the app does not use any: it opens pages from its own copy.

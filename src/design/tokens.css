@@ -166,6 +166,12 @@
   }
 }
 
+  /* What is made for a page, on a sheet: that has the colour of a card itself, so everything is one step lighter. */
+  .sc-raised {
+    --color-card: var(--sc-sunk);
+    --color-sunk: var(--sc-lift);
+  }
+
 @layer components {
   /* A panel is a shift in tone. No outline, no shadow. */
   .sc-card {

@@ -1,4 +1,5 @@
 import bundled from 'virtual:soundcheck-content'
+import { ALL_SONGS } from '@/lib/paths'
 import { createStore, safeStorage, useStore } from '@/lib/store'
 import type { Concert, Dataset, Member, Role, SetlistItem, Song } from './types'
 
@@ -69,9 +70,6 @@ export interface Content extends Dataset {
    */
   setlistItems: (concert: Concert) => SetlistItem[]
 }
-
-/** `/<band>/songs/<song>`: a song by itself, whether or not it is on a setlist. */
-export const ALL_SONGS = 'songs'
 
 /** The whole book as if it were one long setlist, so that every song has a page and a next one. */
 function everySong(dataset: Dataset): Concert {

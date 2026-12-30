@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
-import { Navigate, Outlet, useLocation, useParams } from 'react-router-dom'
+import { Outlet, useLocation, useParams } from 'react-router-dom'
 import { getContent, isKnown, useNowAt } from '@/content'
-import { GhostPage } from '@/design/Ghost'
 import { useAccount } from '@/features/account/account'
 import { BandScreen } from '@/features/band/BandScreen'
 import { OpenBand } from '@/features/band/OpenBand'
@@ -11,7 +10,8 @@ import { useHasSeen } from '@/features/people/seen'
 import { lookAgain, useWhose } from '@/features/people/whose'
 import { linkedAs, type Kind } from '@/lib/paths'
 import { NotFound } from '@/routes/NotFound'
-import { Page, PageAir, PageHead, TopBar } from './Shell'
+import { OnItsWay } from './OnItsWay'
+import { Onward } from './Onward'
 
 /** Everything below /<address>. Whoever comes by an old one, or by one in capitals, goes on to the one it has now. */
 export function AtAddress() {
@@ -26,7 +26,7 @@ export function AtAddress() {
     if (moved) lookAgain(typed)
   }, [moved, typed])
 
-  const onward = <Navigate to={{ pathname: `/${[at, ...below].join('/')}`, search, hash }} replace />
+  const onward = <Onward to={{ pathname: `/${[at, ...below].join('/')}`, search, hash }} />
   if (typed !== address) return onward
   return (
     <>
@@ -64,11 +64,5 @@ function Whose({ at }: { at: string }) {
     )
   }
   if (found === null) return <NotFound />
-  return (
-    <>
-      <TopBar />
-      <PageAir />
-      <Page>{problem ? <PageHead title="Not right now." lead={problem} /> : <GhostPage />}</Page>
-    </>
-  )
+  return <OnItsWay problem={problem} />
 }

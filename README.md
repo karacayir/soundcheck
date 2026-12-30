@@ -1,7 +1,7 @@
 # Soundcheck
 
 One place for a musician's songs, bands and shows. It began as one URL that a
-band opens on stage, `/funky-monkey/february`, and that is still what
+band opens on stage, the setlist of its next show, and that is still what
 everything else leads to.
 
 It is invite only. Whoever is let in makes a profile, finds people, bands and
@@ -47,13 +47,20 @@ npm run dev            # http://localhost:5173
 /join                                what an invite opens
 /account                             settings
 /burak                               a person: what they play, their bands and songs
-/burak/songs/bad-romance             a song of their own
+/burak/7373842                       a song of their own
 /funky-monkey                        the band: songs, members, setlists, events
-/funky-monkey/songs/bad-romance      a song by itself, on a setlist or not
-/funky-monkey/february               the setlist
-/funky-monkey/february/bad-romance   one song: read it, follow it, edit it
-/funky-monkey/february/print         printable running order
+/funky-monkey/1045323                an event with its running order, a setlist alone, or a song
+/funky-monkey/1045323/7373842        that song in that show: read it, follow it, edit it
+/funky-monkey/1045323/print          printable running order
 ```
+
+**Events, setlists and songs are shared by a number**, which is theirs for good
+whatever they are called later. One counter gives them out, so a number is one thing
+only and says itself what it is. What is in front of it is for people to read: with
+another band there, or one that has moved, it still gets to the right place. The names
+from before, `/funky-monkey/february/bad-romance`, work as well and turn into the
+numbers. They are also what the copy goes by that comes with the app, which has no
+numbers ([`src/content/at.ts`](src/content/at.ts)).
 
 People and bands share what comes first, so no two of them have the same address.
 The pages of the app itself come before both: a new one needs its name in
@@ -84,8 +91,12 @@ new one, and what a phone keeps under the old name, unsaved changes too, goes al
 **A place is a city and never more**: "Istanbul, TR". Whoever types Kadıköy or Hackney
 finds Istanbul or London, and that is all that is kept. The list is a file that the
 phone fetches when it is needed and searches itself, so nobody else hears what
-somebody types. Discover understands a city, a country and an instrument in the same
-breath: "drummer in Istanbul".
+somebody types. A band can have one too, and does not need to.
+
+**Discover is asked the way people talk**: "drummer in Istanbul", "funk bands in London".
+Every word has to fit, as a name, a city, a country, a genre or an instrument, and
+"bands", "musicians" and "gigs" say which of the three somebody is after (`wantedOf` in
+[`api.ts`](src/features/people/api.ts)).
 
 **Your own songs are a band of one.** So adding, chords, words, the chat and playing
 along all work for them, with nothing written twice. Taking a song from a band makes
@@ -225,7 +236,7 @@ The app says so in the settings. It only has to run again to add a name.
 | Several bands | [`src/content/index.ts`](src/content/index.ts) | One is open at a time. What a device keeps, it keeps by band. |
 | Accounts | [`src/features/account/`](src/features/account/) | Sign-in by code, invites, who may edit. |
 | People | [`src/features/people/`](src/features/people/) | Profiles, Discover, following, photos. `instruments.ts`: every instrument, who plays it and where they stand. `address.ts` and `places.ts`: usernames and cities. |
-| Addresses | [`src/app/AtAddress.tsx`](src/app/AtAddress.tsx) | Finds out whose `/funky-monkey` is, and sends old addresses on. |
+| Addresses | [`src/app/AtAddress.tsx`](src/app/AtAddress.tsx), [`AtItem.tsx`](src/app/AtItem.tsx) | Finds out whose `/funky-monkey` is and what the number below it is, and sends old addresses on. |
 | The welcome | [`src/features/welcome/`](src/features/welcome/) | `draft.ts`: the answers so far, and which question comes next. |
 | Bands | [`src/features/band/`](src/features/band/) | The band's page. `Stage.tsx`: the members. |
 | Schemas | [`src/content/schema.ts`](src/content/schema.ts) | Build-time only; zod never reaches the browser bundle. |

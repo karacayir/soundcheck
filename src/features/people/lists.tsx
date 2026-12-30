@@ -41,13 +41,13 @@ export function PersonRow({ person, aside, onClick }: { person: Person; aside?: 
   )
 }
 
-export function BandRow({ band, about, onClick }: { band: Pick<BandCard, 'slug' | 'name' | 'photo' | 'tagline' | 'genres'>; about?: ReactNode; onClick?: () => void }) {
+export function BandRow({ band, about, onClick }: { band: Pick<BandCard, 'slug' | 'name' | 'photo' | 'tagline' | 'genres'> & Partial<Pick<BandCard, 'city' | 'country'>>; about?: ReactNode; onClick?: () => void }) {
   return (
     <Link to={bandPath(band.slug)} onClick={onClick} className={row}>
       <BandPhoto photo={band.photo} name={band.name} size={44} />
       <span className="min-w-0 flex-1">
         <span className="sc-tight block truncate text-[16px] leading-snug font-medium">{band.name}</span>
-        <span className="block truncate text-[13.5px] text-ink-3">{about ?? (band.tagline || band.genres.map(genreLabel).slice(0, 3).join(', ') || 'Band')}</span>
+        <span className="block truncate text-[13.5px] text-ink-3">{about ?? ([band.tagline || band.genres.map(genreLabel).slice(0, 3).join(', '), placeOf(band)].filter(Boolean).join(' · ') || 'Band')}</span>
       </span>
     </Link>
   )

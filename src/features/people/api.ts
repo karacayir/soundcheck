@@ -1,15 +1,16 @@
 import { supabase } from '@/lib/backend'
 import type { Tables } from '@/lib/database.types'
 import { addressOf } from './address'
+import { genresNamed } from './genres'
 import { meantInstrument } from './instruments'
-import { countriesNamed } from './places'
+import { countriesNamed, countryOf } from './places'
 import type { BandCard, EventCard, Person, PublicProfile } from './types'
 
 /** Reading people, bands and events. Row level security decides what comes back. */
 
 const PERSON = 'user_id, slug, name, photo, instruments, city, country'
-const BAND = 'id, slug, name, tagline, photo, genres, followers'
-const EVENT = 'id, slug, title, held_on, starts_at, venue, photo, rsvp_open, bands!inner(slug, name, photo)'
+const BAND = 'id, slug, name, tagline, photo, genres, followers, city, country'
+const EVENT = 'id, slug, number, title, held_on, starts_at, venue, photo, rsvp_open, bands!inner(slug, name, photo)'
 
 /** Enough for one page of each. More is found by typing. */
 const MOST = 48
@@ -28,35 +29,72 @@ export interface Discovered {
 /** The day it is here, and not in Greenwich. */
 export const today = (): string => new Date().toLocaleDateString('sv')
 
+export type Shelf = 'people' | 'bands' | 'events'
+
+/** What one word can mean. Somebody or something is found when each word fits in one of these ways. */
 export interface Wanted {
-  /** For `search` and `slug`, where the accents are gone already: "Doğa" is found by "doga". */
-  like: string
-  /** The word can also be an instrument, or a country. */
+  /** For `search` and `slug`, where the accents are gone already: "Doğa" is found by "doga". Any of these, or none when it is no part of a name. */
+  like: string[]
   plays: string | null
+  genres: string[]
   countries: string[]
+  /** "Bands" says what to look for. Everything else has to be called that. */
+  shelf: Shelf | null
+}
+/** Two letters are in the middle of most names, and only mean something at the beginning of a word. */
+function likes(word: string): string[] {
+  const looked = addressOf(word)
+  return looked.length > 2 ? [`%${looked}%`] : [`${looked}%`, `% ${looked}%`, `%-${looked}%`]
 }
 /** They say how the others belong together. */
-const LITTLE = new Set(['a', 'an', 'the', 'in', 'from', 'near', 'at', 'of', 'and', 'for', 'who', 'play', 'plays', 'based'])
+const LITTLE = new Set('a an the in from near at of and for who that which with is are play plays playing based around music'.split(' '))
 
-/** "Drummer in Istanbul" is somebody who is both. "Istanbul, TR" is one place. */
+const SHELVES: Record<string, Shelf> = {
+  band: 'bands',
+  group: 'bands',
+  musician: 'people',
+  player: 'people',
+  people: 'people',
+  person: 'people',
+  event: 'events',
+  gig: 'events',
+  concert: 'events',
+  show: 'events',
+}
+/** `last`: somebody may still be typing it, and the list must not go empty between "funk" and "funk bands". */
+function shelfOf(word: string, last: boolean): Shelf | null {
+  const typed = word.toLowerCase()
+  const one = Object.keys(SHELVES).find((name) => typed === name || typed === `${name}s` || (last && typed.length > 2 && name.startsWith(typed)))
+  return one ? SHELVES[one]! : null
+}
+
+/** "Drummer in Istanbul" is somebody who is both, and "funk bands in London" are bands that are both. */
 export function wantedOf(typed: string): Wanted[] {
-  const place = /^(.+),\s*([a-z]{2})$/i.exec(typed.trim())
-  const words = place ? [`${place[1]} ${place[2]}`] : typed.split(/[\s,/]+/).filter((word) => addressOf(word))
-  const telling = words.length > 1 ? words.filter((word) => !LITTLE.has(word.toLowerCase())) : words
+  // "London, UK": what comes after the comma is the country, and nothing else.
+  const [, before = '', code = ''] = /^(.+),\s*([a-z]{2})$/i.exec(typed.trim()) ?? []
+  const country = countryOf(code)
+  const words = (country ? before : typed).split(/[\s,/]+/).filter((word) => addressOf(word))
+  // There is a band called The Who.
+  const telling = words.filter((word) => !LITTLE.has(word.toLowerCase()))
   const all: Wanted[] = []
-  for (let i = 0; i < telling.length; i++) {
-    const word = telling[i]!
-    // The rest of it, for "United Kingdom".
-    const rest = telling.slice(i).join(' ')
-    const named = place ? [] : countriesNamed(rest)
-    const whole = named.length > 0 && i < telling.length - 1
+  const left = telling.length ? telling : words
+  for (let i = 0; i < left.length; ) {
+    // Some countries have several words, and the longest name is the one that is meant.
+    let long = left.length - i
+    while (long > 1 && !countriesNamed(left.slice(i, i + long).join(' ')).length) long--
+    const said = left.slice(i, i + long).join(' ')
+    const one = long === 1
+    const shelf = one ? shelfOf(said, words.length > 1 && i === left.length - 1) : null
     all.push({
-      like: `%${addressOf(whole ? rest : word)}%`,
-      plays: place || whole ? null : meantInstrument(word),
-      countries: named.length ? named : place ? [] : countriesNamed(word),
+      like: likes(said),
+      plays: one && !shelf ? meantInstrument(said) : null,
+      genres: one && !shelf ? genresNamed(said) : [],
+      countries: countriesNamed(said),
+      shelf,
     })
-    if (whole) break
+    i += long
   }
+  if (country) all.push({ like: [], plays: null, genres: [], countries: [country], shelf: null })
   return all
 }
 
@@ -79,10 +117,14 @@ export async function discover(typed = '', plays: string | null = null): Promise
     .order('held_on', { nullsFirst: false })
     .limit(MOST)
   if (plays) people = people.contains('instruments', [plays])
-  for (const { like, plays, countries } of wantedOf(typed)) {
-    people = people.or([`search.like.${like}`, plays && `instruments.cs.{${plays}}`, countries.length && `country.in.(${countries.join()})`].filter(Boolean).join())
-    bands = bands.like('search', like)
-    events = events.like('slug', like)
+  for (const { like, plays, genres, countries, shelf } of wantedOf(typed)) {
+    const both = like.map((one) => `search.like.${one}`)
+    if (genres.length) both.push(`genres.ov.{${genres.join()}}`)
+    if (countries.length) both.push(`country.in.(${countries.join()})`)
+    if (shelf !== 'people') people = people.or([...both, ...(plays ? [`instruments.cs.{${plays}}`] : [])].join())
+    if (shelf !== 'bands') bands = bands.or(both.join())
+    // An event has a venue, and not a city.
+    if (shelf !== 'events' && like.length) events = events.or(like.map((one) => `slug.like.${one}`).join())
   }
   const [p, b, e] = await Promise.all([people, bands, events])
   if (p.error ?? b.error ?? e.error) throw p.error ?? b.error ?? e.error
@@ -97,13 +139,13 @@ export async function discover(typed = '', plays: string | null = null): Promise
   }
 }
 
-export type PlaysIn = BandCard & { plays: string[] }
+export type PlaysIn = Omit<BandCard, 'city' | 'country'> & { plays: string[] }
 export interface PersonPage {
   /** Null: there is nobody with that address, or not for this account. The two are not told apart. */
   person: PublicProfile | null
   bands: PlaysIn[]
   events: EventCard[]
-  songs: Pick<Tables<'songs'>, 'id' | 'slug' | 'title' | 'artist' | 'key' | 'tempo'>[]
+  songs: Pick<Tables<'songs'>, 'id' | 'slug' | 'number' | 'title' | 'artist' | 'key' | 'tempo'>[]
   /** Where their own songs are. */
   book: string | null
   follows: boolean
@@ -116,7 +158,7 @@ export async function personPage(slug: string, me: string): Promise<PersonPage> 
   if (!person) return { person: null, bands: [], events: [], songs: [], book: null, follows: false }
   const [bands, book, follow] = await Promise.all([
     db.rpc('profile_bands', { person: person.user_id }),
-    db.from('bands').select('slug, songs(id, slug, title, artist, key, tempo, archived_at)').eq('personal_of', person.user_id).maybeSingle(),
+    db.from('bands').select('slug, songs(id, slug, number, title, artist, key, tempo, archived_at)').eq('personal_of', person.user_id).maybeSingle(),
     db.from('profile_follows').select('followed').eq('follower', me).eq('followed', person.user_id),
   ])
   if (bands.error ?? book.error ?? follow.error) throw bands.error ?? book.error ?? follow.error

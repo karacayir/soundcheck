@@ -244,7 +244,7 @@ test.describe('people and bands', () => {
 
     await page.goto('/selcuk-demir')
     await page.getByRole('link', { name: /First Song/ }).click()
-    await expect(page).toHaveURL(/\/selcuk-demir\/songs\/first$/)
+    await expect(page).toHaveURL(/\/selcuk-demir\/\d{7}$/)
     await expect(heading(page)).toHaveText('First Song')
     await expect(page.getByRole('button', { name: 'Edit song' })).toBeVisible()
     await page.getByRole('link', { name: 'Your songs' }).click()
@@ -297,7 +297,7 @@ test.describe('people and bands', () => {
     // Not at the address where all the songs are.
     await sheet.getByLabel('Title').fill('Songs')
     await sheet.getByRole('button', { name: 'Make the event' }).click()
-    await expect(page).toHaveURL(/\/funky-monkey\/songs-2$/)
+    await expect(page).toHaveURL(/\/funky-monkey\/\d{7}$/)
     await expect(heading(page)).toHaveText('Songs')
     expect(db.tables['events']!.at(-1)).toMatchObject({ slug: 'songs-2', setlist_id: db.tables['setlists']!.at(-1)!['id'] })
   })

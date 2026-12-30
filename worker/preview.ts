@@ -4,7 +4,7 @@
  * to be in the HTML already when that leaves the server.
  */
 
-import { OWN } from '../src/lib/paths.ts'
+import { isNumber, OWN } from '../src/lib/paths.ts'
 
 /** The pictures in public/previews/, and what is written on each (see scripts/previews/). */
 export const CARDS = {
@@ -43,9 +43,25 @@ export async function previewFor(url: URL, ask: Ask): Promise<Preview> {
   const path = url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
   if (path[0] === 'join') return url.searchParams.has('band') ? invitePreview(url.searchParams.get('band'), ask) : INVITE
   // Links from before had /bands in front.
-  const [at, show, song] = path[0] === 'bands' ? path.slice(1) : path
+  const [at, show, last] = path[0] === 'bands' ? path.slice(1) : path
   if (!at || !ADDRESS.test(at) || (OWN as readonly string[]).includes(at)) return SITE
-  const below = (band: string) => (!show ? bandPreview(band, ask) : !song || song === 'print' ? showPreview(band, show, ask) : songPreview(band, song, ask))
+  const song = last === 'print' ? undefined : last
+  // A number is the same wherever its band is by now.
+  if (isNumber(song)) return (await songPreview({ number: `eq.${song}` }, ask)) || SITE
+  if (isNumber(show) && !song) {
+    const found = await Promise.all([
+      showPreview({ number: `eq.${show}` }, ask),
+      setlistPreview(show, ask),
+      songPreview({ number: `eq.${show}` }, ask),
+    ])
+    return found.find((preview) => preview !== null) ?? SITE
+  }
+  const below = (band: string) => {
+    if (!show) return bandPreview(band, ask)
+    // From before there were numbers.
+    const named = { slug: `eq.${song ?? show}`, 'bands.slug': `eq.${band}` }
+    return song ? songPreview(named, ask) : showPreview(named, ask)
+  }
 
   const band = at.toLowerCase()
   const preview = await below(band)
@@ -89,26 +105,45 @@ interface ShowRow {
   setlists: { setlist_items: { songs: { archived_at: string | null } | null }[] } | null
 }
 
-async function showPreview(band: string, slug: string, ask: Ask): Promise<Preview | null> {
+/** Breaks have no song, and the app leaves out archived ones. */
+const songsOf = ({ setlists }: Pick<ShowRow, 'setlists'>): string => {
+  const songs = setlists?.setlist_items.filter((item) => item.songs && !item.songs.archived_at).length ?? 0
+  return songs > 0 ? `${songs} song${songs === 1 ? '' : 's'}` : ''
+}
+const FOR_THE_BAND = 'Running order, lyrics and charts.'
+
+async function showPreview(which: Record<string, string>, ask: Ask): Promise<Preview | null> {
   const [show] = await ask<ShowRow>('events', {
     select:
       'title,held_on,starts_at,venue,rsvp_open,bands!inner(name),setlists(setlist_items(songs(archived_at)))',
-    slug: `eq.${slug}`,
-    'bands.slug': `eq.${band}`,
+    ...which,
     archived_at: 'is.null',
   })
   if (!show) return null
 
   const when = [show.held_on && day(show.held_on), show.starts_at?.slice(0, 5)].filter(Boolean).join(', ')
-  // Breaks have no song, and the app leaves out archived ones.
-  const songs = show.setlists?.setlist_items.filter((item) => item.songs && !item.songs.archived_at).length ?? 0
-  const facts = [when, show.venue, songs > 0 && `${songs} song${songs === 1 ? '' : 's'}`].filter(Boolean)
+  const facts = [when, show.venue, songsOf(show)].filter(Boolean)
   return {
     title: `${show.title} · ${show.bands.name}`,
-    description: [facts.join(' · '), show.rsvp_open ? 'Are you coming?' : 'Running order, lyrics and charts.']
+    description: [facts.join(' · '), show.rsvp_open ? 'Are you coming?' : FOR_THE_BAND]
       .filter(Boolean)
       .join('. '),
     card: show.rsvp_open ? 'invite' : 'show',
+  }
+}
+
+/** By its event, which has the name that people know it by. When and where is not what was passed on. */
+async function setlistPreview(number: string, ask: Ask): Promise<Preview | null> {
+  const [show] = await ask<Pick<ShowRow, 'title' | 'bands' | 'setlists'>>('events', {
+    select: 'title,bands!inner(name),setlists!inner(setlist_items(songs(archived_at)))',
+    'setlists.number': `eq.${number}`,
+    archived_at: 'is.null',
+  })
+  if (!show) return null
+  return {
+    title: `${show.title} · ${show.bands.name}`,
+    description: ['Setlist', songsOf(show)].filter(Boolean).join(' · ') + `. ${FOR_THE_BAND}`,
+    card: 'show',
   }
 }
 
@@ -120,11 +155,10 @@ interface SongRow {
   bands: { name: string }
 }
 
-async function songPreview(band: string, slug: string, ask: Ask): Promise<Preview | null> {
+async function songPreview(which: Record<string, string>, ask: Ask): Promise<Preview | null> {
   const [song] = await ask<SongRow>('songs', {
     select: 'title,artist,key,tempo,bands!inner(name)',
-    slug: `eq.${slug}`,
-    'bands.slug': `eq.${band}`,
+    ...which,
     archived_at: 'is.null',
   })
   if (!song) return null

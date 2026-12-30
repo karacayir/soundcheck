@@ -17,21 +17,26 @@ interface NewSong {
   doc: SongDoc
 }
 
-/** Safe to do twice: a phone that lost its connection does not know whether it arrived. */
-export async function insertSong({ id, slug, doc }: NewSong, band: string): Promise<void> {
+/** Gives the number it got. Safe to do twice: a phone that lost its connection does not know whether it arrived. */
+export async function insertSong({ id, slug, doc }: NewSong, band: string): Promise<number> {
   const db = await supabase()
-  const { error } = await db.from('songs').insert({
-    id,
-    band_id: getContent(band).remote!.bandId,
-    slug,
-    ...rowFromDoc(doc),
-    chart: rowFromDoc(doc).chart as unknown as NonNullable<Json>,
-    tags: [UNCHECKED],
-  })
-  if (!error) return
+  const { data: made, error } = await db
+    .from('songs')
+    .insert({
+      id,
+      band_id: getContent(band).remote!.bandId,
+      slug,
+      ...rowFromDoc(doc),
+      chart: rowFromDoc(doc).chart as unknown as NonNullable<Json>,
+      tags: [UNCHECKED],
+    })
+    .select('number')
+    .single()
+  if (!error) return made.number
   if (error.code !== TAKEN) throw error
-  const { data } = await db.from('songs').select('id').eq('id', id).maybeSingle()
+  const { data } = await db.from('songs').select('number').eq('id', id).maybeSingle()
   if (!data) throw error
+  return data.number
 }
 
 /** At the end of the setlist of an event. Whoever plays the same thing in all of its songs is put down for this one too. */

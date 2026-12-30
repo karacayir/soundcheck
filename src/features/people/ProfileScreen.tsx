@@ -4,7 +4,8 @@ import { flushSync } from 'react-dom'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { openPanel } from '@/app/panels'
 import { Page, PageAir, PageHead, TopBar } from '@/app/Shell'
-import { ALL_SONGS, useContent } from '@/content'
+import { getContent, useContent } from '@/content'
+import { numbered } from '@/content/at'
 import { useOpenBand } from '@/content/useOpenBand'
 import { tempoHeat } from '@/design/dust/heat'
 import { GhostPage } from '@/design/Ghost'
@@ -13,7 +14,7 @@ import { useAccount } from '@/features/account/account'
 import { AddSong } from '@/features/adding/AddSong'
 import { EventPoster } from '@/features/band/EventPoster'
 import { SongList, type ListedSong } from '@/features/band/SongList'
-import { bandPath } from '@/lib/paths'
+import { ALL_SONGS, bandPath, eventPath, songPath } from '@/lib/paths'
 import { personPage, type PersonPage, type PlaysIn } from './api'
 import { CircleSheet, Count } from './CircleSheet'
 import { CopyAddress } from './CopyAddress'
@@ -156,7 +157,7 @@ function Profile({ person, page, patch, isMe }: { person: PublicProfile; page: P
               {page!.events.map((event) => (
                 <div key={event.id} className="@container">
                   <EventPoster
-                    to={bandPath(event.bands.slug, event.slug)}
+                    to={eventPath(event.bands.slug, event)}
                     title={event.title}
                     band={event.bands.name}
                     date={event.held_on}
@@ -170,7 +171,7 @@ function Profile({ person, page, patch, isMe }: { person: PublicProfile; page: P
           </Part>
         )}
 
-        {isMe ? <MySongs /> : page?.book && page.songs.length > 0 && <Part title="Songs"><SongList base={bandPath(page.book, ALL_SONGS)} canTake songs={page.songs} empty={null} /></Part>}
+        {isMe ? <MySongs /> : page?.book && page.songs.length > 0 && <Part title="Songs"><SongList of={page.book} canTake songs={page.songs} empty={null} /></Part>}
       </Page>
       <CircleSheet of={circle && { who: circle, of: person.user_id }} count={circle === 'following' ? person.following : person.followers} onClose={() => setCircle(null)} />
     </>
@@ -221,10 +222,9 @@ function MySongs() {
 
   if (!book || !here) return null
   const mine: ListedSong[] = Object.values(songs)
-    .map((song) => ({ id: remote?.songs[song.id], slug: song.id, title: song.title, artist: song.artist, key: song.key, tempo: song.tempo }))
+    .map((song) => ({ id: remote?.songs[song.id], slug: song.id, number: song.number, title: song.title, artist: song.artist, key: song.key, tempo: song.tempo }))
     .sort((a, b) => a.title.localeCompare(b.title, 'tr'))
-  const base = bandPath(book, ALL_SONGS)
-  const go = (slug: string) => void navigate(`${base}/${slug}`)
+  const go = (slug: string) => void navigate(songPath(book, numbered(getContent(book).songs[slug]!)))
 
   return (
     <Part
@@ -236,7 +236,7 @@ function MySongs() {
         </Button>
       }
     >
-      <SongList base={base} songs={mine} empty={<Empty>Any song, with its chords and words. Yours to change, whether or not a band plays it.</Empty>} />
+      <SongList of={book} songs={mine} empty={<Empty>Any song, with its chords and words. Yours to change, whether or not a band plays it.</Empty>} />
       {adding && <AddSong concert={getConcert(ALL_SONGS)!} onClose={() => setAdding(false)} onAdded={go} onOpen={go} />}
     </Part>
   )

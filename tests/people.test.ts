@@ -4,14 +4,16 @@ import { usualParts } from '../src/features/band/NewBand'
 import { when } from '../src/features/band/EventPoster'
 import { formatDuration, songsWord } from '../src/features/band/runtime'
 import { standing } from '../src/features/band/Stage'
-import { wantedOf } from '../src/features/people/api'
+import { wantedOf, type Wanted } from '../src/features/people/api'
 import { ageOn, dateOf, problemWith, shownFor, typeDate, YOUNGEST, type Order } from '../src/features/people/birthday'
-import { genresFor } from '../src/features/people/genres'
+import { genresFor, genresNamed } from '../src/features/people/genres'
 import { aPlayerOf, INSTRUMENTS, instrumentOf, isClassical, meantInstrument } from '../src/features/people/instruments'
 import { kept, paint, pieceOf, POSTER, SQUARE, WHOLE } from '../src/features/people/photo'
 import { initials } from '../src/features/people/Portrait'
 import { EMPTY, stepAt, stepsFor } from '../src/features/welcome/draft'
 import { landingFor, reasonsFor, safeNext } from '../src/features/welcome/reasons'
+
+const word = (own: Partial<Wanted>): Wanted => ({ like: [], plays: null, genres: [], countries: [], shelf: null, ...own })
 
 describe('a date of birth, typed', () => {
   const HERE: Order = ['day', 'month', 'year']
@@ -198,19 +200,20 @@ describe('the welcome', () => {
 
 describe('words', () => {
   it('finds names with and without accents', () => {
-    expect(wantedOf('Doğa')).toEqual([{ like: '%doga%', plays: null, countries: [] }])
+    expect(wantedOf('Doğa')).toEqual([word({ like: ['%doga%'] })])
     expect(wantedOf('%')).toEqual([])
     expect(wantedOf('  ')).toEqual([])
   })
 
   it('looks for all of what somebody says', () => {
     expect(wantedOf('drummer in Istanbul')).toEqual([
-      { like: '%drummer%', plays: 'drums', countries: [] },
-      { like: '%istanbul%', plays: null, countries: [] },
+      word({ like: ['%drummer%'], plays: 'drums' }),
+      word({ like: ['%istanbul%'] }),
     ])
     // As it stands on a profile.
-    expect(wantedOf('London, UK')).toEqual([{ like: '%london-uk%', plays: null, countries: [] }])
-    expect(wantedOf('New York, US')).toEqual([{ like: '%new-york-us%', plays: null, countries: [] }])
+    expect(wantedOf('London, UK')).toEqual([word({ like: ['%london%'] }), word({ countries: ['GB'] })])
+    expect(wantedOf('New York, US')).toEqual([word({ like: ['%new%'] }), word({ like: ['%york%'] }), word({ countries: ['US'] })])
+    expect(wantedOf('rhythm, xx').at(-1)!.countries).toEqual([])
     // A word alone is what somebody is still typing.
     expect(wantedOf('in')).toHaveLength(1)
   })
@@ -219,9 +222,37 @@ describe('words', () => {
     expect(wantedOf('bassist from Turkey').at(-1)!.countries).toEqual(['TR'])
     expect(wantedOf('Türkiye')[0]!.countries).toEqual(['TR'])
     expect(wantedOf('cello United Kingdom')).toEqual([
-      { like: '%cello%', plays: 'cello', countries: [] },
-      { like: '%united-kingdom%', plays: null, countries: ['GB'] },
+      word({ like: ['%cello%'], plays: 'cello' }),
+      word({ like: ['%united-kingdom%'], countries: ['GB'] }),
     ])
+    // Two letters only count where a word begins: this must not find a Duke.
+    expect(wantedOf('bands in the UK').at(-1)).toEqual(word({ like: ['uk%', '% uk%', '%-uk%'], countries: ['GB'] }))
+    expect(wantedOf('jazz in the US').at(-1)!.countries).toEqual(['US'])
+  })
+
+  it('finds funk bands in London', () => {
+    const wanted = [word({ like: ['%funk%'], genres: ['funk'] }), word({ like: ['%bands%'], shelf: 'bands' }), word({ like: ['%london%'] })]
+    for (const said of ['funk bands in london', 'Funk bands from London', 'funk bands, London', 'funk music bands based in London']) expect(wantedOf(said), said).toEqual(wanted)
+    expect(wantedOf('London funk band').map((w) => w.shelf)).toEqual([null, null, 'bands'])
+    expect(wantedOf('funk bands in London, UK')).toEqual([...wanted, word({ countries: ['GB'] })])
+    expect(wantedOf('united kingdom funk bands').map((w) => w.countries)).toEqual([['GB'], [], []])
+  })
+
+  it('knows what is looked for', () => {
+    expect(['musicians', 'bands', 'gigs', 'Show'].map((said) => wantedOf(said)[0]!.shelf)).toEqual(['people', 'bands', 'events', 'events'])
+    expect(wantedOf('guitar player in Izmir').map((w) => w.plays ?? w.shelf)).toEqual(['guitar', 'people', null])
+    // Nearly there. The list must not go empty before the last letter.
+    expect(wantedOf('funk ban').at(-1)!.shelf).toBe('bands')
+    expect(wantedOf('ban')[0]!.shelf).toBeNull()
+    // Names made of nothing but little words.
+    expect(wantedOf('The Who')).toHaveLength(2)
+  })
+
+  it('knows genres the way people type them', () => {
+    expect(genresNamed('rock')).toEqual(['rock', 'anatolian-rock'])
+    for (const [said, meant] of [['R&B', 'rnb'], ['rnb', 'rnb'], ['hiphop', 'hip-hop'], ['Hip-hop', 'hip-hop'], ['jaz', 'jazz'], ['chamber', 'chamber']]) expect(genresNamed(said!), said).toEqual([meant])
+    expect(genresNamed('ro')).toEqual([])
+    expect(genresNamed('london')).toEqual([])
   })
 
   it('says when, for people', () => {

@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Field, Input, Problem } from '@/design/form'
 import { Button, cx, Sheet } from '@/design/primitives'
-import { reloadAccount, useAccount } from '@/features/account/account'
+import { reloadAccount, useAccount, useOwnPlace } from '@/features/account/account'
 import { forBand, forgetStanding, madeFor, useStanding } from '@/features/people/address'
 import { AddressInput } from '@/features/people/AddressInput'
 import { InstrumentIcon } from '@/features/people/InstrumentIcon'
 import { instrumentOf, isClassical } from '@/features/people/instruments'
 import { InstrumentPicker } from '@/features/people/pickers'
+import { PlacePicker } from '@/features/people/PlacePicker'
+import type { Place } from '@/features/people/places'
 import { explain, supabase } from '@/lib/backend'
 import { bandPath } from '@/lib/paths'
 
@@ -33,6 +35,8 @@ export function NewBand({ open, onClose }: { open: boolean; onClose: () => void 
   const taken = useStanding(address ? [address] : NONE).of(address) === 'taken'
   const [parts, setParts] = useState<string[]>([])
   const [mine, setMine] = useState<string[]>([])
+  const [place, setPlace] = useState<Place | null>(null)
+  const home = useOwnPlace()
   const [choosing, setChoosing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
@@ -44,6 +48,7 @@ export function NewBand({ open, onClose }: { open: boolean; onClose: () => void 
     setAddress('')
     setParts(usual)
     setMine(instruments.filter((i) => usual.includes(i)).slice(0, 1))
+    setPlace(null)
     setChoosing(false)
     setProblem('')
   }, [open, instruments])
@@ -56,6 +61,7 @@ export function NewBand({ open, onClose }: { open: boolean; onClose: () => void 
       const { data, error } = await (await supabase()).rpc('create_band', {
         name: name.trim(),
         address: address || undefined,
+        ...place,
         parts: parts.map((slug) => ({ slug, label: instrumentOf(slug).label, slots: slotsOf(slug), mine: mine.includes(slug) })),
       })
       if (error) throw error
@@ -120,6 +126,11 @@ export function NewBand({ open, onClose }: { open: boolean; onClose: () => void 
               />
             </div>
           )}
+        </div>
+
+        <div className="sc-raised">
+          <div className="sc-label mb-2">City, if you want to be found there</div>
+          <PlacePicker label="City of the band" value={place} first={home} onChange={setPlace} />
         </div>
 
         <Problem>{problem}</Problem>

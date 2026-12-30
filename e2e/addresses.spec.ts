@@ -1,4 +1,4 @@
-import { backend, signedIn } from './backend'
+import { backend, NUMBERS, signedIn } from './backend'
 import { expect, test, type Page } from './fixtures'
 
 const heading = (page: Page) => page.getByRole('heading', { level: 1 })
@@ -8,18 +8,18 @@ test('links from before lead to where things are now', async ({ page, context })
   await signedIn(context)
   const links = [
     ['/bands/funky-monkey?tab=members', '/funky-monkey?tab=members', 'Funky Monkey'],
-    ['/bands/funky-monkey/gig', '/funky-monkey/gig', 'The Gig'],
-    ['/bands/funky-monkey/gig/first', '/funky-monkey/gig/first', 'First Song'],
+    ['/bands/funky-monkey/gig', `/funky-monkey/${NUMBERS.gig}`, 'The Gig'],
+    ['/bands/funky-monkey/gig/first', `/funky-monkey/${NUMBERS.gig}/${NUMBERS.first}`, 'First Song'],
     // Editing starts there, and is not in the address any more.
-    ['/bands/funky-monkey/songs/first/edit', '/funky-monkey/songs/first', 'First Song'],
+    ['/bands/funky-monkey/songs/first/edit', `/funky-monkey/${NUMBERS.first}`, 'First Song'],
     ['/people/doga-simsek', '/doga-simsek', 'Doğa Şimşek'],
     ['/Doga-Simsek', '/doga-simsek', 'Doğa Şimşek'],
-    ['/Funky-Monkey/gig', '/funky-monkey/gig', 'The Gig'],
+    ['/Funky-Monkey/gig', `/funky-monkey/${NUMBERS.gig}`, 'The Gig'],
   ]
   for (const [from, to, title] of links) {
     await page.goto(from!)
     await expect(heading(page), from).toHaveText(title!)
-    expect(page.url()).toBe(new URL(to!, page.url()).href)
+    await expect(page, from).toHaveURL(to!)
   }
   await page.goto('/nobody-at-all')
   await expect(heading(page)).toHaveText("We couldn't find that.")
@@ -75,12 +75,12 @@ test('a band moves while its page is open, and for everybody who has the old lin
   await expect(sheet.getByLabel('Name', { exact: true })).toHaveValue('Funky Monkey')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: 'Edit band' })).toBeVisible()
-  await expect(page.getByRole('link', { name: /First Song/ })).toHaveAttribute('href', '/funky/songs/first')
+  await expect(page.getByRole('link', { name: /First Song/ })).toHaveAttribute('href', `/funky/${NUMBERS.first}`)
 
   // Without a connection as well.
   db.offline = true
   await page.goto('/funky-monkey/gig')
-  await expect(page).toHaveURL(/\/funky\/gig$/)
+  await expect(page).toHaveURL(`/funky/${NUMBERS.gig}`)
   await expect(heading(page)).toHaveText('The Gig')
 
   // Somebody else's phone does not know yet, and has the copy from before.
@@ -92,7 +92,7 @@ test('a band moves while its page is open, and for everybody who has the old lin
   theirs.tables['bands']![0]!['slug'] = 'funky'
   theirs.moved['funky-monkey'] = 'funky'
   await phone.goto('/funky-monkey/gig/first')
-  await expect(phone).toHaveURL(/\/funky\/gig\/first$/)
+  await expect(phone).toHaveURL(new RegExp(`/funky/${NUMBERS.gig}/${NUMBERS.first}$`))
   await expect(heading(phone)).toHaveText('First Song')
   await other.close()
 })

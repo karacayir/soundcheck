@@ -1,9 +1,11 @@
 import { CornerDownRight, GripVertical, Pencil, Plus, Printer, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { nowAt, rolesInSong, useContent } from '@/content'
+import { Link, useNavigate } from 'react-router-dom'
+import { getContent, rolesInSong, useContent } from '@/content'
+import { numbered, setlistPath, type Here } from '@/content/at'
 import type { SetlistEntry, SetlistItem } from '@/content/types'
+import { ShareButton } from '@/app/ShareButton'
 import { Dot, Page, PageAir, PageHead, TopBar } from '@/app/Shell'
 import { River } from '@/design/dust/River'
 import { tempoHeat, type Stretch } from '@/design/dust/heat'
@@ -19,19 +21,17 @@ import { Rsvp } from '@/features/event/Rsvp'
 import { IdentityButton, IdentitySheet } from '@/features/session/IdentityPicker'
 import { usePrefs } from '@/features/session/prefs'
 import { explain } from '@/lib/backend'
-import { bandPath } from '@/lib/paths'
+import { bandPath, eventPath, songInShow } from '@/lib/paths'
 import { keysOf, moved } from './order'
 import { rememberSetlist } from './last'
 import { reorder } from './reorder'
 import { setHeat } from './ShowRiver'
 import { useReorder } from './useReorder'
-import { NotFound } from '@/routes/NotFound'
 
-export function SetlistScreen() {
-  const { address = '', concertSlug } = useParams()
-  const { band, songs, getConcert, setlistItems } = useContent()
+/** An event with its running order, or the running order alone. */
+export function SetlistScreen({ here: { concert, setlistOnly, path: base } }: { here: Here }) {
+  const { band, songs, setlistItems } = useContent()
   const { membership } = useAccount()
-  const concert = getConcert(concertSlug)
   const prefs = usePrefs()
   const [identityOpen, setIdentityOpen] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -62,12 +62,9 @@ export function SetlistScreen() {
     return () => window.removeEventListener('keydown', onKey)
   }, [mayAdd, adding, openAdding])
 
-  const path = concert && bandPath(band.slug, concert.slug)
-  useEffect(() => {
-    if (path) rememberSetlist(path)
-  }, [path])
+  useEffect(() => rememberSetlist(base), [base])
 
-  const items = useMemo(() => (concert ? setlistItems(concert) : []), [concert, setlistItems])
+  const items = useMemo(() => setlistItems(concert), [concert, setlistItems])
 
   const runtime = useMemo(() => runtimeOf(items), [items])
 
@@ -77,12 +74,12 @@ export function SetlistScreen() {
   const put = (setlist: SetlistEntry[], after: () => void) => {
     // In one go with letting go of the row, so that nothing jumps.
     flushSync(() => {
-      void reorder(concert!.slug, setlist).catch((error: unknown) => say({ text: `The order was put back. ${explain(error)}` }))
+      void reorder(concert.slug, setlist).catch((error: unknown) => say({ text: `The order was put back. ${explain(error)}` }))
       after()
     })
   }
   const move = (from: number, to: number) => {
-    const before = concert!.setlist
+    const before = concert.setlist
     if (to < 0 || to >= before.length || to === from) return
     const { setlist, apart } = moved(before, from, to)
     const titleOf = (entry: SetlistEntry) => (entry.kind === 'break' ? entry.title : (songs[entry.song]?.title ?? ''))
@@ -103,14 +100,18 @@ export function SetlistScreen() {
     ;(event.target as HTMLElement).focus()
   }
 
-  if (!concert || nowAt(address) !== band.slug) return <NotFound />
-
   const keys = keysOf(concert.setlist)
   const songCount = items.filter((i) => i.kind === 'song').length
   const myCount = prefs.memberId
     ? items.filter((i) => rolesInSong(i, prefs.memberId).length > 0).length
     : 0
-  const base = bandPath(band.slug, concert.slug)
+  const facts = (concert.date || concert.venue) && (
+    <>
+      {concert.date && <span>{when(concert.date, concert.startsAt)}</span>}
+      {concert.date && concert.venue && <Dot />}
+      {concert.venue && <span>{concert.venue}</span>}
+    </>
+  )
 
   return (
     <>
@@ -121,13 +122,18 @@ export function SetlistScreen() {
         <PageHead
           title={concert.title}
           kicker={
-            concert.date || concert.venue ? (
-              <>
-                {concert.date && <span>{when(concert.date, concert.startsAt)}</span>}
-                {concert.date && concert.venue && <Dot />}
-                {concert.venue && <span>{concert.venue}</span>}
-              </>
-            ) : undefined
+            <>
+              {setlistOnly ? (
+                <Link to={eventPath(band.slug, concert)} className="flex min-w-0 flex-1 flex-wrap items-center gap-2 transition-colors duration-150 hover:text-ink">
+                  <span>Setlist</span>
+                  <Dot />
+                  {facts || <span>To the event</span>}
+                </Link>
+              ) : (
+                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{facts}</span>
+              )}
+              <ShareButton what={setlistOnly ? 'setlist' : 'event'} path={base} title={concert.title} className="-my-2.5" />
+            </>
           }
         >
           <div className="flex flex-wrap items-center gap-3">
@@ -139,7 +145,7 @@ export function SetlistScreen() {
               </span>
             )}
             <div className="ml-auto flex gap-2">
-              {membership && (
+              {membership && !setlistOnly && (
                 <IconButton aria-label="Edit event" title="Edit event" onClick={() => setEditing(true)}>
                   <Pencil size={16} strokeWidth={2} />
                 </IconButton>
@@ -167,10 +173,16 @@ export function SetlistScreen() {
         </PageHead>
 
         {/* Guests come for this. The band comes for the songs. */}
-        {concert.rsvpOpen && !membership && <Rsvp concert={concert} />}
+        {concert.rsvpOpen && !membership && !setlistOnly && <Rsvp concert={concert} />}
 
         <SectionHead
-          title="Running order"
+          title={
+            <span className="flex items-center gap-2.5">
+              Running order
+              {/* Without the rest of the event. */}
+              {!setlistOnly && items.length > 0 && <ShareButton what="setlist" size="sm" path={setlistPath(band.slug, concert)} title={concert.title} />}
+            </span>
+          }
           action={
             mayAdd && (
               <Button variant="solid" onClick={openAdding} title="Add a song (A)">
@@ -230,7 +242,7 @@ export function SetlistScreen() {
           </button>
         )}
 
-        {concert.rsvpOpen && membership && (
+        {concert.rsvpOpen && membership && !setlistOnly && (
           <div className="pt-14">
             <Rsvp concert={concert} />
           </div>
@@ -239,7 +251,7 @@ export function SetlistScreen() {
 
       {note && <Note {...note} />}
       {adding && (
-        <AddSong concert={concert} onClose={() => setAdding(false)} onAdded={added} onOpen={(slug) => void navigate(`${base}/${slug}`)} />
+        <AddSong concert={concert} onClose={() => setAdding(false)} onAdded={added} onOpen={(slug) => void navigate(songInShow(base, numbered(getContent().songs[slug]!)))} />
       )}
       {membership && (
         <EventSheet concert={concert} open={editing} onClose={() => setEditing(false)} />
@@ -315,7 +327,7 @@ function SongRow({
   return (
     <div className="sc-rule bg-bottom">
       <Link
-        to={`${base}/${song.id}`}
+        to={songInShow(base, numbered(song))}
         className={cx(
           'group relative flex items-center gap-3 py-4 px-5 transition-opacity duration-300',
           sittingOut && 'opacity-45 hover:opacity-100',

@@ -16,6 +16,9 @@ export type Band = z.infer<typeof BandSchema> & {
   /** A file in the bucket `photos` (see `features/people/photo.ts`). */
   photo?: string
   genres?: string[]
+  /** Where it is from: both or neither (see `features/people/places.ts`). */
+  city?: string
+  country?: string
   /** Only the people in it can see it. */
   isPrivate?: boolean
   /** Not a band but the songs of one person: their account. */
@@ -27,11 +30,18 @@ export type Concert = z.infer<typeof ConcertSchema> & {
   /** Guests may say whether they are coming. */
   rsvpOpen?: boolean
   photo?: string
+  /** What it is shared by (see `lib/paths.ts`). Not in the copy that comes with the app. */
+  number?: number
+  /** The same for its setlist alone. */
+  setlistNumber?: number
 }
 export type SetlistEntry = z.infer<typeof SetlistEntrySchema>
 export type SongEntry = Extract<SetlistEntry, { kind: 'song' }>
 export type BreakEntry = Extract<SetlistEntry, { kind: 'break' }>
-export type Song = z.infer<typeof SongSchema>
+export type Song = z.infer<typeof SongSchema> & {
+  /** What it is shared by (see `lib/paths.ts`). */
+  number?: number
+}
 export type Section = z.infer<typeof SectionSchema>
 export type Cue = z.infer<typeof CueSchema>
 

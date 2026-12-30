@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { ALL_SONGS, getContent, useContent } from '@/content'
+import { getContent, useContent } from '@/content'
 import { refreshContent } from '@/content/sync'
 import type { Concert } from '@/content/types'
 import { Field, Input, Problem } from '@/design/form'
@@ -10,6 +10,7 @@ import { POSTER, removePhoto } from '@/features/people/photo'
 import { PhotoField } from '@/features/people/PhotoPicker'
 import { PosterPhoto } from '@/features/people/Portrait'
 import { explain, supabase } from '@/lib/backend'
+import { ALL_SONGS } from '@/lib/paths'
 
 type Draft = Pick<Concert, 'title' | 'date' | 'startsAt' | 'venue' | 'doors' | 'rsvpOpen' | 'photo'>
 const EMPTY: Draft = { title: '' }

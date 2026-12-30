@@ -1,27 +1,34 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useContent } from '@/content'
 import { refreshContent } from '@/content/sync'
+import type { Band } from '@/content/types'
 import { Field, Input, Problem } from '@/design/form'
 import { cx, Sheet } from '@/design/primitives'
-import { reloadAccount } from '@/features/account/account'
+import { reloadAccount, useOwnPlace } from '@/features/account/account'
 import { forBand } from '@/features/people/address'
 import { AddressField } from '@/features/people/AddressInput'
 import { GenrePicker } from '@/features/people/pickers'
 import { removePhoto, SQUARE } from '@/features/people/photo'
 import { PhotoField } from '@/features/people/PhotoPicker'
+import { PlacePicker } from '@/features/people/PlacePicker'
+import type { Place } from '@/features/people/places'
 import { BandPhoto } from '@/features/people/Portrait'
 import { VisibilityPicker } from '@/features/people/VisibilityPicker'
 import { useSaving } from '@/features/people/useSaving'
 import { supabase } from '@/lib/backend'
 import type { TablesUpdate } from '@/lib/database.types'
 
+const placeIn = ({ city, country }: Band): Place | null => (city && country ? { city, country } : null)
+
 /** Owner only. Saves by itself: nothing here can go wrong in front of an audience. */
 export function EditBand({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { band, remote } = useContent()
+  const mine = useOwnPlace()
   const [name, setName] = useState(band.name)
   const offers = useMemo(() => forBand(name), [name])
   const [tagline, setTagline] = useState(band.tagline ?? '')
   const [genres, setGenres] = useState<string[]>(band.genres ?? [])
+  const [place, setPlace] = useState(() => placeIn(band))
   const [isPrivate, setPrivate] = useState(Boolean(band.isPrivate))
 
   useEffect(() => {
@@ -29,6 +36,7 @@ export function EditBand({ open, onClose }: { open: boolean; onClose: () => void
     setName(band.name)
     setTagline(band.tagline ?? '')
     setGenres(band.genres ?? [])
+    setPlace(placeIn(band))
     setPrivate(Boolean(band.isPrivate))
     // Only when it opens: what is typed must not be replaced by what was just saved.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -92,7 +100,7 @@ export function EditBand({ open, onClose }: { open: boolean; onClose: () => void
             }}
           />
         </Field>
-        <div>
+        <div className="sc-raised">
           <div className="sc-label mb-2">Plays</div>
           <GenrePicker
             value={genres}
@@ -100,6 +108,18 @@ export function EditBand({ open, onClose }: { open: boolean; onClose: () => void
             onChange={(next) => {
               setGenres(next)
               save({ genres: next })
+            }}
+          />
+        </div>
+        <div className="sc-raised">
+          <div className="sc-label mb-2">Based in</div>
+          <PlacePicker
+            label="City of the band"
+            value={place}
+            first={mine}
+            onChange={(next) => {
+              setPlace(next)
+              save({ city: next?.city ?? null, country: next?.country ?? null })
             }}
           />
         </div>

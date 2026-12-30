@@ -7,7 +7,21 @@ import { allCities, countryName, findCities, likelyCities, placeLabel, type List
 const chip = 'sc-tight h-11 rounded-full px-4 text-[15px] font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.96]'
 
 /** Any part of a city finds the city, and that is all that is kept. */
-export function PlacePicker({ value, onChange, autoFocus }: { value: Place | null; onChange: (place: Place | null) => void; autoFocus?: boolean }) {
+export function PlacePicker({
+  value,
+  onChange,
+  autoFocus,
+  label = 'Your city',
+  first = null,
+}: {
+  value: Place | null
+  onChange: (place: Place | null) => void
+  autoFocus?: boolean
+  /** Whose it is. */
+  label?: string
+  /** The likeliest one of all. */
+  first?: Place | null
+}) {
   const [typed, setTyped] = useState('')
   const [at, setAt] = useState(0)
   const [cities, setCities] = useState<Awaited<ReturnType<typeof allCities>> | null>(null)
@@ -27,7 +41,10 @@ export function PlacePicker({ value, onChange, autoFocus }: { value: Place | nul
   }, [failed])
 
   const found = useMemo(() => (cities && typed.trim() ? findCities(cities, typed) : []), [cities, typed])
-  const likely = useMemo(() => (cities ? likelyCities(cities) : []), [cities])
+  const likely = useMemo(() => {
+    const near = cities ? likelyCities(cities) : []
+    return first ? [first, ...near.filter((place) => placeLabel(place) !== placeLabel(first))].slice(0, 4) : near
+  }, [cities, first])
 
   /** Somebody who chose it goes on with Enter, and somebody who took it away starts typing. */
   const then = useRef(false)
@@ -78,12 +95,12 @@ export function PlacePicker({ value, onChange, autoFocus }: { value: Place | nul
           ref={focus}
           type="text"
           role="combobox"
-          aria-label="Your city"
+          aria-label={label}
           aria-expanded={found.length > 0}
           aria-controls={id}
           aria-activedescendant={found.length ? `${id}-${at}` : undefined}
           autoFocus={autoFocus}
-          placeholder="Your city"
+          placeholder={label}
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}

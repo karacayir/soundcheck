@@ -1,4 +1,5 @@
 import { isClassical } from './instruments'
+import { fold } from './places'
 
 /** What people like to play. The database keeps the short names. */
 export const GENRES: ReadonlyArray<{ id: string; label: string; classical?: boolean }> = [
@@ -35,6 +36,13 @@ export const GENRES: ReadonlyArray<{ id: string; label: string; classical?: bool
 
 const labels = new Map(GENRES.map((g) => [g.id, g.label]))
 export const genreLabel = (id: string): string => labels.get(id) ?? id
+
+/** "Rock" is also Anatolian rock, and "rnb" and "hiphop" are how people type those. */
+export function genresNamed(typed: string): string[] {
+  const looked = fold(typed)
+  const fits = (name: string) => name === looked || (looked.length > 2 && name.startsWith(looked))
+  return GENRES.filter(({ id, label }) => [id, fold(label), fold(label).replaceAll(' ', ''), ...fold(label).split(' ')].some(fits)).map((g) => g.id)
+}
 
 /** The likely ones first. Everything is there for everybody. */
 export function genresFor(instruments: readonly string[]): typeof GENRES {

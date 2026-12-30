@@ -20,7 +20,7 @@ const shortOf = (country: string) => (country === 'GB' ? 'UK' : country)
 export const placeLabel = ({ city, country }: Place): string => `${city}, ${shortOf(country)}`
 
 /** Of somebody who may not have said it. */
-export const placeOf = ({ city, country }: { city: string | null; country: string | null }): string => (city && country ? placeLabel({ city, country }) : '')
+export const placeOf = ({ city, country }: { city?: string | null; country?: string | null }): string => (city && country ? placeLabel({ city, country }) : '')
 
 const names = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'code' })
 export const countryName = (country: string): string => names.of(country) ?? country
@@ -38,7 +38,7 @@ const SAID: Record<string, string[]> = {
   GB: ['uk', 'great britain', 'britain', 'england', 'scotland', 'wales'],
   NL: ['holland'],
   TR: ['turkey', 'turkiye'],
-  US: ['usa', 'america'],
+  US: ['us', 'usa', 'america'],
 }
 
 interface City extends Listed {
@@ -116,6 +116,12 @@ export function allCities(): Promise<City[]> {
       throw error
     })
   return list
+}
+
+/** By the two letters that are shown. "XX" is nobody's. */
+export function countryOf(letters: string): string | null {
+  const wanted = letters.toUpperCase()
+  return allCountries().find(({ code }) => shortOf(code) === wanted || code === wanted)?.code ?? null
 }
 
 /** The countries that somebody means by "Turkey", "Türkiye" or "United". In English, Turkish and their own language. */

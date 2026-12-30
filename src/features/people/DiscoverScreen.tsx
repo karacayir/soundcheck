@@ -9,7 +9,7 @@ import { Button, cx, IconButton } from '@/design/primitives'
 import { useAccount } from '@/features/account/account'
 import { EventPoster } from '@/features/band/EventPoster'
 import { tick } from '@/lib/haptic'
-import { bandPath, personPath } from '@/lib/paths'
+import { bandPath, eventPath, personPath } from '@/lib/paths'
 import { discover, type Discovered, type DiscoverBand } from './api'
 import { genreLabel } from './genres'
 import { InstrumentIcon } from './InstrumentIcon'
@@ -88,8 +88,8 @@ export function DiscoverScreen() {
           <input
             type="text"
             role="searchbox"
-            aria-label="Look for musicians, bands and events, by name, instrument or city"
-            placeholder="A name, an instrument, a city"
+            aria-label="Look for musicians, bands and events, by name, instrument, genre or city"
+            placeholder="Try “funk bands in London”"
             autoComplete="off"
             autoCorrect="off"
             spellCheck={false}
@@ -130,7 +130,7 @@ export function DiscoverScreen() {
               {events.map((event, i) => (
                 <li key={event.id} style={at(i)} className="@container w-[58vw] max-w-[250px] shrink-0 snap-start sm:w-auto sm:max-w-none">
                   <EventPoster
-                    to={bandPath(event.bands.slug, event.slug)}
+                    to={eventPath(event.bands.slug, event)}
                     title={event.title}
                     band={event.bands.name}
                     date={event.held_on}
@@ -251,6 +251,7 @@ function BandCard({ band }: { band: DiscoverBand }) {
       />
       <span className="sc-tight mt-2.5 block truncate text-[16px] font-medium">{band.name}</span>
       <span className="block truncate text-[13.5px] text-ink-3">{band.tagline || band.genres.slice(0, 2).map(genreLabel).join(', ') || `${band.members} member${band.members === 1 ? '' : 's'}`}</span>
+      {band.city && <span className="block truncate text-[13.5px] text-ink-3">{placeOf(band)}</span>}
       <Plays ids={band.plays} most={6} className="mt-1.5 text-ink-3" />
     </Link>
   )
