@@ -197,7 +197,8 @@ test('a new band can say where it is, and does not have to', async ({ page, cont
     await expect(heading(page)).toHaveText('Fogbound')
   }
   await make(true)
-  await expect(page.getByText('Izmir, TR')).toBeVisible()
+  // On its page, and not in the form that may still be on its way out.
+  await expect(page.getByRole('link', { name: 'Izmir, TR' })).toBeVisible()
   expect(db.calls.find((c) => c.name === 'create_band')?.args).toMatchObject({ city: 'Izmir', country: 'TR' })
   db.tables['bands']!.pop()
   db.calls.length = 0
