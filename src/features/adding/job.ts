@@ -1,4 +1,4 @@
-import { ALL_SONGS, BAND_SLUG, getContent, keepOnTop, keyOf, patchContent, patchSong, sketchSong } from '@/content'
+import { BAND_SLUG, getContent, keepOnTop, keyOf, nowAt, patchContent, patchSong, sketchSong } from '@/content'
 import type { Dataset, Song } from '@/content/types'
 import { engine } from '@/features/audio/engine'
 import { songFromDoc, type SongDoc } from '@/features/song/doc'
@@ -6,6 +6,7 @@ import { refreshContent } from '@/content/sync'
 import { drafts } from '@/features/song/edit/session'
 import { same } from '@/features/song/merge'
 import { explain } from '@/lib/backend'
+import { ALL_SONGS } from '@/lib/paths'
 import { createStore, safeStorage, useStore } from '@/lib/store'
 import { api, ApiError } from './api'
 import { insertOnSetlist, insertSong, takeBack, updateAbout, updateSong, usualLineup, type Base } from './book'
@@ -103,7 +104,7 @@ function show(dataset: Dataset, job: Job): Dataset {
 keepOnTop((dataset) =>
   Object.values(jobs.get())
     // What is in the book already comes from there, with everything that others did to it.
-    .filter((job) => job.band === dataset.band.slug && job.state !== 'done' && !job.base)
+    .filter((job) => nowAt(job.band) === dataset.band.slug && job.state !== 'done' && !job.base)
     .reduce((all, job) => {
       const next = show(all, job)
       // The database only gets it when it is finished. This device knows more.
@@ -265,7 +266,11 @@ async function store(job: Job): Promise<void> {
   // It cannot be stored in a band that this device knows nothing of yet.
   if (!getContent(job.band).remote) await refreshContent(job.band)
   if (!getContent(job.band).remote) throw { code: '42501' }
-  if (job.made) await insertSong({ id: job.id, slug: job.slug, doc: emptyDoc(job) }, job.band)
+  if (job.made) {
+    const number = await insertSong({ id: job.id, slug: job.slug, doc: emptyDoc(job) }, job.band)
+    // From here on it can be passed on.
+    patchSong(job.slug, { number }, job.band)
+  }
   if (job.concert !== ALL_SONGS) await insertOnSetlist(job.itemId, job.id, job.concert, job.band)
   // Taken back while it was on its way.
   const key = keyOf(job.slug, job.band)

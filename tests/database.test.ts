@@ -43,9 +43,10 @@ describe('reading the database', () => {
       member_roles: [],
       song_lyrics: [],
       setlist_lineup: [],
-      events: [{ ...of, id: 'e', slug: 'gig', title: 'Gig', setlist_id: 'l' }],
+      events: [{ ...of, id: 'e', slug: 'gig', title: 'Gig', setlist_id: 'l', number: 1234567 }],
+      setlists: [{ ...of, id: 'l', number: 2345678 }, { ...of, id: 'other', number: 3456789 }],
       songs: [
-        { ...row, id: 's1', slug: 'one' },
+        { ...row, id: 's1', slug: 'one', number: 4567890 },
         { ...row, id: 's2', slug: 'two', archived_at: '2026-01-01' },
       ],
       setlist_items: ['s1', 's2'].map((song_id, position) => ({
@@ -54,6 +55,9 @@ describe('reading the database', () => {
     } as Partial<Record<keyof Rows, object[]>> as Rows
     const dataset = datasetFromRows(rows, 'x')!
     expect(dataset.concerts[0]!.setlist.map((e) => e.kind === 'song' && e.song)).toEqual(['one'])
+    // What they are shared by.
+    expect(dataset.concerts[0]).toMatchObject({ number: 1234567, setlistNumber: 2345678 })
+    expect(dataset.songs['one']!.number).toBe(4567890)
     expect(datasetFromRows(rows, 'other')).toBeNull()
   })
 })

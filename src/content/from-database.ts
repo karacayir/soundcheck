@@ -12,6 +12,7 @@ export const TABLES = [
   'songs',
   'song_lyrics',
   'events',
+  'setlists',
   'setlist_items',
   'setlist_lineup',
 ] as const
@@ -36,6 +37,7 @@ export function clock(seconds: number | null): string | null {
 export function songFromRow(row: SongRow, lyrics?: string): Song {
   return compact<Song>({
     id: row.slug,
+    number: row.number,
     title: row.title,
     artist: row.artist,
     key: row.key,
@@ -75,6 +77,7 @@ export function datasetFromRows(rows: Rows, bandSlug: string): Dataset | null {
     .filter((e) => !e.archived_at)
     // Dated shows first, soonest at the top; undated ones after.
     .sort((a, b) => (a.held_on ?? '9999').localeCompare(b.held_on ?? '9999') || a.slug.localeCompare(b.slug))
+  const setlistNumber = new Map(mine(rows.setlists).map((l) => [l.id, l.number]))
   const songs = mine(rows.songs).filter((s) => !s.archived_at)
   const lyrics = new Map(mine(rows.song_lyrics).map((l) => [l.song_id, l.body]))
 
@@ -106,6 +109,8 @@ export function datasetFromRows(rows: Rows, bandSlug: string): Dataset | null {
       tagline: band.tagline,
       photo: band.photo,
       genres: band.genres?.length ? band.genres : null,
+      city: band.city,
+      country: band.country,
       isPrivate: (band.visibility === 'private' && !band.personal_of) || null,
       personal: band.personal_of,
       roles: roles.map((r) => ({ id: r.slug, label: r.label, slots: r.slots, view: r.view })),
@@ -123,6 +128,8 @@ export function datasetFromRows(rows: Rows, bandSlug: string): Dataset | null {
     concerts: events.map((e) =>
       compact<Concert>({
         slug: e.slug,
+        number: e.number,
+        setlistNumber: e.setlist_id && setlistNumber.get(e.setlist_id),
         title: e.title,
         date: e.held_on,
         startsAt: e.starts_at?.slice(0, 5),

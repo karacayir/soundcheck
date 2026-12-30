@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/", "/join", "/bands/*", "/api/*"],
-  "exclude": []
+  "include": ["/*"],
+  "exclude": ["/assets/*", "/samples/*", "/previews/*", "/favicon.svg", "/icon-192.png", "/icon-512.png", "/manifest.webmanifest", "/sw.js"]
 }

@@ -1,6 +1,7 @@
 import { engine } from '@/features/audio/engine'
 import { supabase } from '@/lib/backend'
-import { getContent, isKnown, setDataset, withUnsaved } from '.'
+import type { Kind } from '@/lib/paths'
+import { getContent, isKnown, moveBand, nowAt, setDataset, withUnsaved } from '.'
 import { datasetFromRows, TABLES, type Rows } from './from-database'
 
 const EVERY_MS = 60_000
@@ -8,13 +9,37 @@ const EVERY_MS = 60_000
 const last = new Map<string, number>()
 const running = new Map<string, Promise<boolean>>()
 
+export interface Found {
+  kind: Kind
+  /** Where they are now. Not always where somebody looked. */
+  slug: string
+}
+/** Null: nobody is there, or nobody that this account may see. The two are not told apart. */
+export async function findAddress(address: string): Promise<Found | null> {
+  const { data, error } = await (await supabase()).rpc('find_address', { address })
+  if (error) throw error
+  return (data[0] as Found | undefined) ?? null
+}
+
+/** Whose event, setlist or song this is. Null: there is none, or none that this account may see. */
+export async function findNumber(number: string): Promise<string | null> {
+  const { data, error } = await (await supabase()).rpc('find_number', { number: Number(number) })
+  if (error) throw error
+  return data[0]?.band ?? null
+}
+
 /** False when there is no such band, or none that this account may see. */
 async function load(slug: string): Promise<boolean> {
   const db = await supabase()
   const { data: bands, error } = await db.from('bands').select('*').eq('slug', slug)
   if (error) throw error
   const band = bands[0]
-  if (!band) return false
+  if (!band) {
+    const found = await findAddress(slug)
+    if (!found || found.slug === slug) return false
+    moveBand(slug, found.slug)
+    return load(found.slug)
+  }
 
   const rows = { bands } as Partial<Rows>
   await Promise.all(
@@ -31,12 +56,14 @@ async function load(slug: string): Promise<boolean> {
 }
 
 /** Fetches a band from the database. Rejects when it cannot; the old copy stays. */
-export function refreshContent(slug = getContent().band.slug): Promise<boolean> {
+export function refreshContent(of = getContent().band.slug): Promise<boolean> {
+  const slug = nowAt(of)
   const already = running.get(slug)
   if (already) return already
   const now = load(slug)
     .then((found) => {
-      last.set(slug, Date.now())
+      // It can have been found at another address.
+      last.set(nowAt(slug), Date.now())
       return found
     })
     .finally(() => running.delete(slug))

@@ -4,14 +4,16 @@ import { usualParts } from '../src/features/band/NewBand'
 import { when } from '../src/features/band/EventPoster'
 import { formatDuration, songsWord } from '../src/features/band/runtime'
 import { standing } from '../src/features/band/Stage'
-import { pattern } from '../src/features/people/api'
+import { wantedOf, type Wanted } from '../src/features/people/api'
 import { ageOn, dateOf, problemWith, shownFor, typeDate, YOUNGEST, type Order } from '../src/features/people/birthday'
-import { genresFor } from '../src/features/people/genres'
+import { genresFor, genresNamed } from '../src/features/people/genres'
 import { aPlayerOf, INSTRUMENTS, instrumentOf, isClassical, meantInstrument } from '../src/features/people/instruments'
-import { kept, pieceOf, POSTER, SQUARE, WHOLE } from '../src/features/people/photo'
+import { kept, paint, pieceOf, POSTER, SQUARE, WHOLE } from '../src/features/people/photo'
 import { initials } from '../src/features/people/Portrait'
 import { EMPTY, stepAt, stepsFor } from '../src/features/welcome/draft'
 import { landingFor, reasonsFor, safeNext } from '../src/features/welcome/reasons'
+
+const word = (own: Partial<Wanted>): Wanted => ({ like: [], plays: null, genres: [], countries: [], shelf: null, ...own })
 
 describe('a date of birth, typed', () => {
   const HERE: Order = ['day', 'month', 'year']
@@ -136,6 +138,24 @@ describe('pictures', () => {
     expect(kept({ width: 4000, height: 3000 }, SQUARE, { x: 0.5, y: 0.5, zoom: 0.2 }).zoom).toBe(1)
   })
 
+  // Safari leaves the canvas empty when it is asked for more of a picture than there is.
+  it('fills the whole canvas and never asks for a piece, whatever the size of the photo', () => {
+    for (const shape of [SQUARE, POSTER]) {
+      for (const [width, height] of [[894, 894], [859, 644], [908, 1211], [663, 497], [796, 1724], [4032, 3024]] as const) {
+        const drawn: number[][] = []
+        const context = { canvas: shape, drawImage: (_: unknown, ...at: number[]) => drawn.push(at) } as unknown as CanvasRenderingContext2D
+        paint(context, { width, height } as ImageBitmap, shape, WHOLE)
+        expect(drawn[0]).toHaveLength(4)
+        const [x, y, w, h] = drawn[0] as [number, number, number, number]
+        expect(x).toBeLessThan(0.001)
+        expect(y).toBeLessThan(0.001)
+        expect(x + w).toBeGreaterThan(shape.width - 0.001)
+        expect(y + h).toBeGreaterThan(shape.height - 0.001)
+        expect(w / h).toBeCloseTo(width / height)
+      }
+    }
+  })
+
   it('has letters for a band without one', () => {
     expect(initials('Funky Monkey')).toBe('FM')
     expect(initials('Mor ve Ötesi')).toBe('MÖ')
@@ -164,14 +184,14 @@ describe('the welcome', () => {
   it('ends where somebody wanted to go', () => {
     const base = { reasons: ['band'], band: 'funky-monkey', handle: 'ada', next: null }
     expect(landingFor({ ...base, next: '/bands/x/gig' })).toBe('/bands/x/gig')
-    expect(landingFor(base)).toBe('/bands/funky-monkey')
-    expect(landingFor({ ...base, reasons: ['chords'] })).toBe('/people/ada?add')
+    expect(landingFor(base)).toBe('/funky-monkey')
+    expect(landingFor({ ...base, reasons: ['chords'] })).toBe('/ada?add')
     expect(landingFor({ ...base, reasons: ['people'] })).toBe('/discover')
     expect(landingFor({ ...base, band: undefined, reasons: [] })).toBe('/discover')
   })
 
   it('never leaves for another website', () => {
-    expect(safeNext('/bands/funky-monkey/february?tab=songs')).toBe('/bands/funky-monkey/february?tab=songs')
+    expect(safeNext('/funky-monkey/february?tab=songs')).toBe('/funky-monkey/february?tab=songs')
     for (const elsewhere of ['https://evil.example', '//evil.example', '/\\evil.example', '/\t/evil.example', '/\n/evil.example', 'javascript:alert(1)', '', null]) {
       expect(safeNext(elsewhere)).toBeNull()
     }
@@ -180,9 +200,59 @@ describe('the welcome', () => {
 
 describe('words', () => {
   it('finds names with and without accents', () => {
-    expect(pattern('Doğa')).toBe('%doga%')
-    expect(pattern('%')).toBeNull()
-    expect(pattern('  ')).toBeNull()
+    expect(wantedOf('Doğa')).toEqual([word({ like: ['%doga%'] })])
+    expect(wantedOf('%')).toEqual([])
+    expect(wantedOf('  ')).toEqual([])
+  })
+
+  it('looks for all of what somebody says', () => {
+    expect(wantedOf('drummer in Istanbul')).toEqual([
+      word({ like: ['%drummer%'], plays: 'drums' }),
+      word({ like: ['%istanbul%'] }),
+    ])
+    // As it stands on a profile.
+    expect(wantedOf('London, UK')).toEqual([word({ like: ['%london%'] }), word({ countries: ['GB'] })])
+    expect(wantedOf('New York, US')).toEqual([word({ like: ['%new%'] }), word({ like: ['%york%'] }), word({ countries: ['US'] })])
+    expect(wantedOf('rhythm, xx').at(-1)!.countries).toEqual([])
+    // A word alone is what somebody is still typing.
+    expect(wantedOf('in')).toHaveLength(1)
+  })
+
+  it('knows countries by their names', () => {
+    expect(wantedOf('bassist from Turkey').at(-1)!.countries).toEqual(['TR'])
+    expect(wantedOf('Türkiye')[0]!.countries).toEqual(['TR'])
+    expect(wantedOf('cello United Kingdom')).toEqual([
+      word({ like: ['%cello%'], plays: 'cello' }),
+      word({ like: ['%united-kingdom%'], countries: ['GB'] }),
+    ])
+    // Two letters only count where a word begins: this must not find a Duke.
+    expect(wantedOf('bands in the UK').at(-1)).toEqual(word({ like: ['uk%', '% uk%', '%-uk%'], countries: ['GB'] }))
+    expect(wantedOf('jazz in the US').at(-1)!.countries).toEqual(['US'])
+  })
+
+  it('finds funk bands in London', () => {
+    const wanted = [word({ like: ['%funk%'], genres: ['funk'] }), word({ like: ['%bands%'], shelf: 'bands' }), word({ like: ['%london%'] })]
+    for (const said of ['funk bands in london', 'Funk bands from London', 'funk bands, London', 'funk music bands based in London']) expect(wantedOf(said), said).toEqual(wanted)
+    expect(wantedOf('London funk band').map((w) => w.shelf)).toEqual([null, null, 'bands'])
+    expect(wantedOf('funk bands in London, UK')).toEqual([...wanted, word({ countries: ['GB'] })])
+    expect(wantedOf('united kingdom funk bands').map((w) => w.countries)).toEqual([['GB'], [], []])
+  })
+
+  it('knows what is looked for', () => {
+    expect(['musicians', 'bands', 'gigs', 'Show'].map((said) => wantedOf(said)[0]!.shelf)).toEqual(['people', 'bands', 'events', 'events'])
+    expect(wantedOf('guitar player in Izmir').map((w) => w.plays ?? w.shelf)).toEqual(['guitar', 'people', null])
+    // Nearly there. The list must not go empty before the last letter.
+    expect(wantedOf('funk ban').at(-1)!.shelf).toBe('bands')
+    expect(wantedOf('ban')[0]!.shelf).toBeNull()
+    // Names made of nothing but little words.
+    expect(wantedOf('The Who')).toHaveLength(2)
+  })
+
+  it('knows genres the way people type them', () => {
+    expect(genresNamed('rock')).toEqual(['rock', 'anatolian-rock'])
+    for (const [said, meant] of [['R&B', 'rnb'], ['rnb', 'rnb'], ['hiphop', 'hip-hop'], ['Hip-hop', 'hip-hop'], ['jaz', 'jazz'], ['chamber', 'chamber']]) expect(genresNamed(said!), said).toEqual([meant])
+    expect(genresNamed('ro')).toEqual([])
+    expect(genresNamed('london')).toEqual([])
   })
 
   it('says when, for people', () => {

@@ -1,13 +1,13 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import type { ChartDoc } from '../src/features/music/chart-schema.ts'
-import { backend, signedIn } from './backend'
+import { backend, NUMBERS, signedIn } from './backend'
 import { expect, test } from './fixtures'
 
 // Each of these does a lot.
 test.describe.configure({ timeout: 60_000 })
 
 /** Intro: | F | G | Am E/Ab | C/A |, and more after it. */
-const SONG = '/bands/funky-monkey/gig/first'
+const SONG = '/funky-monkey/gig/first'
 
 async function edit(page: Page, context: BrowserContext, view: 'Chords' | 'Lyrics' = 'Chords') {
   const db = await backend(context, { joined: true })
@@ -299,5 +299,5 @@ test('the old address of the editor still opens it, for members only', async ({ 
   await edit(page, context)
   await page.goto(`${SONG}/edit`)
   await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible()
-  await expect(page).toHaveURL(new RegExp(`${SONG}$`))
+  await expect(page).toHaveURL(`/funky-monkey/${NUMBERS.gig}/${NUMBERS.first}`)
 })

@@ -9,11 +9,13 @@ import { Button, cx, IconButton } from '@/design/primitives'
 import { useAccount } from '@/features/account/account'
 import { EventPoster } from '@/features/band/EventPoster'
 import { tick } from '@/lib/haptic'
+import { bandPath, eventPath, personPath } from '@/lib/paths'
 import { discover, type Discovered, type DiscoverBand } from './api'
 import { genreLabel } from './genres'
 import { InstrumentIcon } from './InstrumentIcon'
 import { aPlayerOf, INSTRUMENTS, instrumentOf } from './instruments'
 import { BandRow, Plays, playsLine } from './lists'
+import { placeOf } from './places'
 import { BandPhoto, PersonPhoto } from './Portrait'
 import { useSeen } from './seen'
 import type { Person } from './types'
@@ -86,8 +88,8 @@ export function DiscoverScreen() {
           <input
             type="text"
             role="searchbox"
-            aria-label="Look for musicians, bands and events"
-            placeholder="Musicians, bands, events"
+            aria-label="Look for musicians, bands and events, by name, instrument, genre or city"
+            placeholder="Try “funk bands in London”"
             autoComplete="off"
             autoCorrect="off"
             spellCheck={false}
@@ -128,7 +130,7 @@ export function DiscoverScreen() {
               {events.map((event, i) => (
                 <li key={event.id} style={at(i)} className="@container w-[58vw] max-w-[250px] shrink-0 snap-start sm:w-auto sm:max-w-none">
                   <EventPoster
-                    to={`/bands/${event.bands.slug}/${event.slug}`}
+                    to={eventPath(event.bands.slug, event)}
                     title={event.title}
                     band={event.bands.name}
                     date={event.held_on}
@@ -169,7 +171,7 @@ export function DiscoverScreen() {
         {nothing && (
           <div className="sc-appear flex flex-col items-center gap-5 py-20 text-center">
             <p className="m-0 max-w-[30ch] text-[17px] leading-snug text-ink-2">
-              {plays ? `No ${instrumentOf(plays).player} here yet. Know one?` : filtered ? 'Nobody by that name here. Should they be?' : 'It is still quiet here. Bring somebody along.'}
+              {plays ? `No ${instrumentOf(plays).player} here yet. Know one?` : filtered ? 'Nobody here for that yet. Know somebody?' : 'It is still quiet here. Bring somebody along.'}
             </p>
             <Button variant="solid" size="lg" onClick={() => openPanel('invite')}>
               Invite somebody
@@ -225,7 +227,7 @@ function InstrumentFilter({ value, onPick }: { value: string | null; onPick: (id
 
 function PersonCard({ person }: { person: Person }) {
   return (
-    <Link to={`/people/${person.slug}`} className="group flex flex-col items-center text-center">
+    <Link to={personPath(person.slug)} className="group flex flex-col items-center text-center">
       <PersonPhoto
         photo={person.photo}
         instruments={person.instruments}
@@ -234,13 +236,14 @@ function PersonCard({ person }: { person: Person }) {
       <span className="sc-tight mt-2.5 line-clamp-2 max-w-full text-[15px] leading-tight font-medium">{person.name}</span>
       {/* The picture says it already when there is none. */}
       {person.photo ? <Plays ids={person.instruments} className="mt-1.5 text-ink-3" /> : <span className="mt-1 max-w-full truncate text-[13px] text-ink-3">{playsLine(person.instruments)}</span>}
+      {person.city && <span className="mt-0.5 max-w-full truncate text-[13px] text-ink-3">{placeOf(person)}</span>}
     </Link>
   )
 }
 
 function BandCard({ band }: { band: DiscoverBand }) {
   return (
-    <Link to={`/bands/${band.slug}`} className="group block min-w-0">
+    <Link to={bandPath(band.slug)} className="group block min-w-0">
       <BandPhoto
         photo={band.photo}
         name={band.name}
@@ -248,6 +251,7 @@ function BandCard({ band }: { band: DiscoverBand }) {
       />
       <span className="sc-tight mt-2.5 block truncate text-[16px] font-medium">{band.name}</span>
       <span className="block truncate text-[13.5px] text-ink-3">{band.tagline || band.genres.slice(0, 2).map(genreLabel).join(', ') || `${band.members} member${band.members === 1 ? '' : 's'}`}</span>
+      {band.city && <span className="block truncate text-[13.5px] text-ink-3">{placeOf(band)}</span>}
       <Plays ids={band.plays} most={6} className="mt-1.5 text-ink-3" />
     </Link>
   )

@@ -1,10 +1,11 @@
-import { Lock, Pencil, Plus } from 'lucide-react'
+import { Lock, MapPin, Pencil, Plus } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { openPanel } from '@/app/panels'
 import { Page, PageAir, PageHead, TopBar } from '@/app/Shell'
-import { ALL_SONGS, useContent } from '@/content'
+import { getContent, useContent } from '@/content'
+import { numbered } from '@/content/at'
 import { useOpenBand } from '@/content/useOpenBand'
 import { tempoHeat } from '@/design/dust/heat'
 import { GhostPage } from '@/design/Ghost'
@@ -13,22 +14,24 @@ import { useAccount } from '@/features/account/account'
 import { AddSong } from '@/features/adding/AddSong'
 import { EventPoster } from '@/features/band/EventPoster'
 import { SongList, type ListedSong } from '@/features/band/SongList'
+import { ALL_SONGS, bandPath, eventPath, songPath } from '@/lib/paths'
 import { personPage, type PersonPage, type PlaysIn } from './api'
 import { CircleSheet, Count } from './CircleSheet'
+import { CopyAddress } from './CopyAddress'
 import { FollowButton } from './FollowButton'
 import { genreLabel } from './genres'
 import { InstrumentIcon } from './InstrumentIcon'
 import { instrumentOf } from './instruments'
 import { playsLine } from './lists'
+import { placeOf } from './places'
 import { BandPhoto, PersonPhoto } from './Portrait'
 import { useSeen } from './seen'
 import type { PublicProfile } from './types'
 
-export function ProfileScreen() {
-  const { handle = '' } = useParams()
+export function ProfileScreen({ address }: { address: string }) {
   const { userId, profile } = useAccount()
-  const isMe = profile?.slug === handle
-  const page = useSeen<PersonPage>(`person:${handle}`, () => personPage(handle, userId!))
+  const isMe = profile?.slug === address
+  const page = useSeen<PersonPage>(`person:${address}`, () => personPage(address, userId!))
   // What was changed a moment ago is in the account before it is anywhere else.
   const person = isMe ? profile : page.value?.person
 
@@ -82,6 +85,12 @@ function Profile({ person, page, patch, isMe }: { person: PublicProfile; page: P
                 </li>
               ))}
             </ul>
+            {person.city && (
+              <Link to={`/discover?q=${encodeURIComponent(placeOf(person))}`} className="sc-tight group mt-3 inline-flex items-center gap-1.5 text-[15px] text-ink-2 transition-colors duration-150 hover:text-ink">
+                <MapPin aria-hidden size={16} strokeWidth={2} className="text-ink-3" />
+                {placeOf(person)}
+              </Link>
+            )}
             {person.about && <p className="m-0 mt-4 max-w-[54ch] text-[16.5px] leading-relaxed text-ink-2">{person.about}</p>}
             {person.genres.length > 0 && <p className="m-0 mt-3 text-[14.5px] text-ink-3">{person.genres.map(genreLabel).join(', ')}</p>}
             <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
@@ -92,6 +101,7 @@ function Profile({ person, page, patch, isMe }: { person: PublicProfile; page: P
                   <Lock size={11} strokeWidth={2.5} /> private
                 </Chip>
               )}
+              <CopyAddress address={person.slug} />
             </div>
           </div>
           <div className="shrink-0">
@@ -147,7 +157,7 @@ function Profile({ person, page, patch, isMe }: { person: PublicProfile; page: P
               {page!.events.map((event) => (
                 <div key={event.id} className="@container">
                   <EventPoster
-                    to={`/bands/${event.bands.slug}/${event.slug}`}
+                    to={eventPath(event.bands.slug, event)}
                     title={event.title}
                     band={event.bands.name}
                     date={event.held_on}
@@ -161,7 +171,7 @@ function Profile({ person, page, patch, isMe }: { person: PublicProfile; page: P
           </Part>
         )}
 
-        {isMe ? <MySongs /> : page?.book && page.songs.length > 0 && <Part title="Songs"><SongList base={`/bands/${page.book}/${ALL_SONGS}`} canTake songs={page.songs} empty={null} /></Part>}
+        {isMe ? <MySongs /> : page?.book && page.songs.length > 0 && <Part title="Songs"><SongList of={page.book} canTake songs={page.songs} empty={null} /></Part>}
       </Page>
       <CircleSheet of={circle && { who: circle, of: person.user_id }} count={circle === 'following' ? person.following : person.followers} onClose={() => setCircle(null)} />
     </>
@@ -182,7 +192,7 @@ function Part({ title, action, children }: { title: string; action?: ReactNode; 
 
 function BandTile({ band }: { band: PlaysIn }) {
   return (
-    <Link to={`/bands/${band.slug}`} className="flex min-h-[92px] items-center gap-4 rounded-lg bg-card p-4 transition-[background-color,transform] duration-150 hover:bg-sunk active:scale-[0.985]">
+    <Link to={bandPath(band.slug)} className="flex min-h-[92px] items-center gap-4 rounded-lg bg-card p-4 transition-[background-color,transform] duration-150 hover:bg-sunk active:scale-[0.985]">
       <BandPhoto photo={band.photo} name={band.name} size={60} />
       <span className="min-w-0">
         <span className="sc-tight block truncate text-[17px] font-medium">{band.name}</span>
@@ -212,10 +222,9 @@ function MySongs() {
 
   if (!book || !here) return null
   const mine: ListedSong[] = Object.values(songs)
-    .map((song) => ({ id: remote?.songs[song.id], slug: song.id, title: song.title, artist: song.artist, key: song.key, tempo: song.tempo }))
+    .map((song) => ({ id: remote?.songs[song.id], slug: song.id, number: song.number, title: song.title, artist: song.artist, key: song.key, tempo: song.tempo }))
     .sort((a, b) => a.title.localeCompare(b.title, 'tr'))
-  const base = `/bands/${book}/${ALL_SONGS}`
-  const go = (slug: string) => void navigate(`${base}/${slug}`)
+  const go = (slug: string) => void navigate(songPath(book, numbered(getContent(book).songs[slug]!)))
 
   return (
     <Part
@@ -227,7 +236,7 @@ function MySongs() {
         </Button>
       }
     >
-      <SongList base={base} songs={mine} empty={<Empty>Any song, with its chords and words. Yours to change, whether or not a band plays it.</Empty>} />
+      <SongList of={book} songs={mine} empty={<Empty>Any song, with its chords and words. Yours to change, whether or not a band plays it.</Empty>} />
       {adding && <AddSong concert={getConcert(ALL_SONGS)!} onClose={() => setAdding(false)} onAdded={go} onOpen={go} />}
     </Part>
   )

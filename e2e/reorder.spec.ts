@@ -1,8 +1,8 @@
 import type { BrowserContext, CDPSession, Page } from '@playwright/test'
-import { backend, signedIn } from './backend'
+import { backend, NUMBERS, signedIn } from './backend'
 import { expect, test } from './fixtures'
 
-const GIG = '/bands/funky-monkey/gig'
+const GIG = `/funky-monkey/${NUMBERS.gig}`
 const rows = (page: Page) => page.locator('[data-row]')
 const order = (page: Page) => page.locator('[data-row] h3').allInnerTexts()
 const note = (page: Page) => page.getByRole('status').filter({ hasText: /Moved|put back/ })
@@ -12,7 +12,7 @@ async function open(page: Page, context: BrowserContext, { joined = true } = {})
   const { tables } = db
   // Four songs, close together as they were written before anybody could move them. The second runs into the third.
   for (const [i, name] of ['Third', 'Fourth'].entries()) {
-    tables['songs']!.push({ ...tables['songs']![1]!, id: `s${i + 3}`, slug: name.toLowerCase(), title: `${name} Song` })
+    tables['songs']!.push({ ...tables['songs']![1]!, id: `s${i + 3}`, number: NUMBERS.second + 1 + i, slug: name.toLowerCase(), title: `${name} Song` })
     tables['setlist_items']!.push({ ...tables['setlist_items']![1]!, id: `i${i + 2}`, position: i + 2, song_id: `s${i + 3}` })
   }
   tables['setlist_items']![1]!['segue'] = true
@@ -58,7 +58,7 @@ test('a short touch still opens a song, and a swipe still scrolls', async ({ pag
   await touch(cdp, 'touchEnd')
   expect(stored()).toBe('s1 s2 s3 s4')
   await rows(page).nth(1).tap()
-  await expect(page).toHaveURL(`${GIG}/second`)
+  await expect(page).toHaveURL(`${GIG}/${NUMBERS.second}`)
 })
 
 test('a mouse drags it, two songs that ran into each other let go, and Undo puts all of it back', async ({ page, context }) => {

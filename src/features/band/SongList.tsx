@@ -6,12 +6,14 @@ import { cx, IconButton, Num } from '@/design/primitives'
 import { plain } from '@/features/music/stanzas'
 import { explain } from '@/lib/backend'
 import { tick } from '@/lib/haptic'
+import { songPath } from '@/lib/paths'
 import { copyToMine, isMine } from './songs'
 
 export interface ListedSong {
   /** In the database, when it is from there. */
   id?: string | undefined
   slug: string
+  number?: number | null | undefined
   title: string
   artist?: string | null | undefined
   key?: string | null | undefined
@@ -22,7 +24,7 @@ export interface ListedSong {
 const MANY = 9
 
 /** A book of songs. Of a band, or of one person. */
-export function SongList({ songs, base, canTake = false, empty }: { songs: readonly ListedSong[]; /** `/bands/<band>/songs` */ base: string; /** Whoever looks can have a copy among their own. */ canTake?: boolean; empty: ReactNode }) {
+export function SongList({ songs, of, canTake = false, empty }: { songs: readonly ListedSong[]; /** The address of the band or the person. */ of: string; /** Whoever looks can have a copy among their own. */ canTake?: boolean; empty: ReactNode }) {
   const [typed, setTyped] = useState('')
   const [problem, setProblem] = useState('')
   const shown = useMemo(() => {
@@ -51,7 +53,7 @@ export function SongList({ songs, base, canTake = false, empty }: { songs: reado
       <ul className="m-0 list-none p-0">
         {shown.map((song) => (
           <li key={song.slug} className="sc-rule flex items-center bg-bottom">
-            <Link to={`${base}/${song.slug}`} className="group flex min-w-0 flex-1 items-center gap-3 py-3.5">
+            <Link to={songPath(of, song)} className="group flex min-w-0 flex-1 items-center gap-3 py-3.5">
               <span className="min-w-0 flex-1">
                 <span className="sc-tight block truncate text-[17.5px] leading-snug font-medium transition-transform duration-200 ease-[var(--ease-smooth)] group-hover:translate-x-1">{song.title}</span>
                 {song.artist && <span className="mt-0.5 block truncate text-[13.5px] text-ink-3">{song.artist}</span>}

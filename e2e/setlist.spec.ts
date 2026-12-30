@@ -2,7 +2,7 @@ import { expect, test } from './fixtures'
 
 test.describe('setlist', () => {
   test('shows the whole concert in order, with the break in place', async ({ page }) => {
-    await page.goto('/bands/funky-monkey/february')
+    await page.goto('/funky-monkey/february')
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('February Show')
     // The print link shares the URL prefix, so match on rows that carry a title.
@@ -21,25 +21,25 @@ test.describe('setlist', () => {
   })
 
   test('the band leads to its next show, and the front door leads back there', async ({ page }) => {
-    await page.goto('/bands/funky-monkey')
+    await page.goto('/funky-monkey')
     await page.getByRole('link', { name: /Next up/ }).click()
-    await expect(page).toHaveURL(/\/bands\/funky-monkey\/february$/)
+    await expect(page).toHaveURL(/\/funky-monkey\/february$/)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('February Show')
 
     // Whoever plays from a link, without an account, opens the app here.
     await page.goto('/')
     await expect(page.getByRole('heading', { level: 1 })).toContainText('on the stand')
     await page.getByRole('link', { name: 'Back to your last setlist' }).click()
-    await expect(page).toHaveURL(/\/bands\/funky-monkey\/february$/)
+    await expect(page).toHaveURL(/\/funky-monkey\/february$/)
   })
 
   test('old flat URLs still resolve', async ({ page }) => {
     await page.goto('/funky-monkey/february')
-    await expect(page).toHaveURL(/\/bands\/funky-monkey\/february$/)
+    await expect(page).toHaveURL(/\/funky-monkey\/february$/)
   })
 
   test('picking a member marks their songs and fades the rest', async ({ page }) => {
-    await page.goto('/bands/funky-monkey/february')
+    await page.goto('/funky-monkey/february')
     await page.getByRole('button', { name: /Who are you/ }).click()
     await page.getByRole('button', { name: 'Mısra', exact: false }).first().click()
 
@@ -55,7 +55,7 @@ test.describe('setlist', () => {
 
 test.describe('song', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/bands/funky-monkey/february/bad-romance')
+    await page.goto('/funky-monkey/february/bad-romance')
   })
 
   test('shows the chords from the band iReal book', async ({ page }) => {
@@ -102,7 +102,7 @@ test.describe('song', () => {
 })
 
 test('the printable list mirrors the old spreadsheet', async ({ page }) => {
-  await page.goto('/bands/funky-monkey/february/print')
+  await page.goto('/funky-monkey/february/print')
   // 25 songs + the break row.
   await expect(page.locator('tbody tr')).toHaveCount(26)
   await expect(page.locator('thead th')).toHaveCount(9)

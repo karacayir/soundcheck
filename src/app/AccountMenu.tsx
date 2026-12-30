@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { cx } from '@/design/primitives'
 import { useAccount } from '@/features/account/account'
 import { BandPhoto, PersonPhoto } from '@/features/people/Portrait'
+import { bandPath, personPath } from '@/lib/paths'
 import { openPanel } from './panels'
 
 interface Item {
@@ -49,13 +50,13 @@ export function AccountMenu() {
   const bands = memberships.filter((m) => !m.band.personal)
   const items: Item[] = [
     profile
-      ? { key: 'me', label: profile.name, about: 'Your profile', picture: <PersonPhoto photo={profile.photo} instruments={profile.instruments} size={28} />, go: () => navigate(`/people/${profile.slug}`) }
+      ? { key: 'me', label: profile.name, about: 'Your profile', picture: <PersonPhoto photo={profile.photo} instruments={profile.instruments} size={28} />, go: () => navigate(personPath(profile.slug)) }
       : { key: 'me', label: 'Finish your profile', picture: <Mark icon={Sparkle} />, go: () => navigate('/welcome') },
     ...bands.map(({ band }, i) => ({
       key: band.slug,
       label: band.name,
       picture: <BandPhoto photo={band.photo} name={band.name} size={28} />,
-      go: () => navigate(`/bands/${band.slug}`),
+      go: () => navigate(bandPath(band.slug)),
       apart: i === 0,
     })),
     ...(profile

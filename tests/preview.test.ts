@@ -29,6 +29,9 @@ const rows: Record<string, object> = {
 }
 const ask = (own: Record<string, object | null> = {}) =>
   vi.fn(async (table: string) => [{ ...rows, ...own }[table]].filter(Boolean)) as unknown as Ask
+/** Only the table that has something with this number. */
+const numbered = (table: string, filter = 'number'): Ask =>
+  (async (asked: string, query: Record<string, string>) => (asked === table && query[filter] === 'eq.7654321' ? [rows[asked]] : [])) as unknown as Ask
 const down: Ask = () => Promise.reject(new Error('down'))
 const at = (path: string, from: Ask = ask()) => previewFor(new URL(path, LIVE), from)
 
@@ -53,13 +56,43 @@ describe('what a link says', () => {
   })
 
   it('names a song that is on no setlist', async () => {
-    expect(await at('/bands/funky-monkey/songs/tas')).toMatchObject({ title: 'Taş · Gökhan Türkmen', card: 'song' })
+    expect(await at('/funky-monkey/songs/tas')).toMatchObject({ title: 'Taş · Gökhan Türkmen', card: 'song' })
   })
 
   it('keeps people to people who are here', async () => {
+    // The database says nothing about them to somebody who is not signed in. If it ever did, this would not pass it on.
+    for (const found of [null, { kind: 'person', slug: 'doga-simsek' }, { kind: 'person', slug: 'doga' }]) {
+      expect(await at('/doga-simsek', ask({ bands: null, 'rpc/find_address': found }))).toBe(SITE)
+    }
     const asked = ask()
     expect(await at('/people/doga-simsek', asked)).toBe(SITE)
     expect(asked).not.toHaveBeenCalled()
+  })
+
+  it('finds a band where it is now', async () => {
+    const moved: Ask = async <Row,>(table: string, query: Record<string, string>) => {
+      if (table === 'rpc/find_address') return [{ kind: 'band', slug: 'funky' }] as Row[]
+      return (Object.values(query).includes('eq.funky') ? [rows[table]] : []) as Row[]
+    }
+    expect(await at('/funky-monkey', moved)).toMatchObject({ title: 'Funky Monkey' })
+    expect(await at('/bands/funky-monkey/gig/tas', moved)).toMatchObject({ title: 'Taş · Gökhan Türkmen' })
+    expect(await at('/funky-monkey/nothing', ask({ events: null }))).toBe(SITE)
+  })
+
+  it('knows an event, a setlist and a song by their number, whatever is in front of it', async () => {
+    expect(await at('/funky-monkey/7654321', numbered('events'))).toEqual(await at('/funky-monkey/gig'))
+    expect(await at('/funky-monkey/7654321/print', numbered('events'))).toEqual(await at('/funky-monkey/gig'))
+    expect(await at('/funky-monkey/7654321', numbered('songs'))).toEqual(await at('/funky-monkey/gig/tas'))
+    expect(await at('/an-old-name/1234567/7654321', numbered('songs'))).toEqual(await at('/funky-monkey/gig/tas'))
+    // Whoever passes on a setlist does not invite to the show.
+    const setlist = await at('/funky-monkey/7654321', numbered('events', 'setlists.number'))
+    expect(setlist).toEqual({ title: 'The Gig · Funky Monkey', description: 'Setlist · 2 songs. Running order, lyrics and charts.', card: 'show' })
+    expect(await at('/funky-monkey/7654321', numbered('nothing'))).toBe(SITE)
+  })
+
+  it('still knows the links from when every band was below /bands', async () => {
+    expect(await at('/bands/funky-monkey/gig')).toEqual(await at('/funky-monkey/gig'))
+    expect(await at('/bands/funky-monkey')).toMatchObject({ title: 'Funky Monkey', card: 'site' })
   })
 
   it('tells when and where a show is, and counts what is really played', async () => {
@@ -68,23 +101,23 @@ describe('what a link says', () => {
       description: 'Sun 14 February 2027, 20:30 · Club · 2 songs. Running order, lyrics and charts.',
       card: 'show',
     }
-    expect(await at('/bands/funky-monkey/gig')).toEqual(show)
-    expect(await at('/bands/funky-monkey/gig/print')).toEqual(show)
+    expect(await at('/funky-monkey/gig')).toEqual(show)
+    expect(await at('/funky-monkey/gig/print')).toEqual(show)
   })
 
   it('leaves out what is not known yet', async () => {
     const events = { ...rows['events'], held_on: null, starts_at: null, venue: null, setlists: null }
-    expect((await at('/bands/funky-monkey/gig', ask({ events }))).description).toBe('Running order, lyrics and charts.')
+    expect((await at('/funky-monkey/gig', ask({ events }))).description).toBe('Running order, lyrics and charts.')
   })
 
   it('invites guests to a show that takes answers', async () => {
-    const preview = await at('/bands/funky-monkey/gig', ask({ events: { ...rows['events'], rsvp_open: true } }))
+    const preview = await at('/funky-monkey/gig', ask({ events: { ...rows['events'], rsvp_open: true } }))
     expect(preview.card).toBe('invite')
     expect(preview.description).toMatch(/Are you coming\?$/)
   })
 
   it('names a song', async () => {
-    expect(await at('/bands/funky-monkey/gig/tas')).toEqual({
+    expect(await at('/funky-monkey/gig/tas')).toEqual({
       title: 'Taş · Gökhan Türkmen',
       description: 'How Funky Monkey plays it: Am, 90 BPM, lyrics and chart.',
       card: 'song',
@@ -93,7 +126,7 @@ describe('what a link says', () => {
 
   it('is about the site everywhere else, without asking the database', async () => {
     const asked = ask()
-    for (const path of ['/', '/bands', '/account', '/nothing/here']) expect(await at(path, asked)).toBe(SITE)
+    for (const path of ['/', '/bands', '/account', '/discover', '/people', '/not%20an%20address/here']) expect(await at(path, asked)).toBe(SITE)
     expect(asked).not.toHaveBeenCalled()
   })
 })
@@ -145,9 +178,17 @@ describe('on Cloudflare', () => {
     expect(response.headers.get('x-kept')).toBe('yes')
   })
 
+  it('leaves files alone', async () => {
+    const database = vi.fn()
+    vi.stubGlobal('fetch', database)
+    const answer = await open(`${LIVE}/workbox-835c8c05.js`)
+    expect(answer.headers.get('etag')).toBe('"file"')
+    expect(database).not.toHaveBeenCalled()
+  })
+
   it('opens the app all the same when the database is down', async () => {
     vi.stubGlobal('fetch', () => Promise.reject(new Error('down')))
-    for (const path of ['/bands/funky-monkey/gig', '/bands/%E0%A4%A']) {
+    for (const path of ['/funky-monkey/gig', '/%E0%A4%A']) {
       const response = await open(LIVE + path)
       expect(response.status).toBe(200)
       expect(await response.text()).toBe(page)

@@ -42,6 +42,12 @@ function keep(key: string, value: unknown): void {
 
 const running = new Map<string, Promise<void>>()
 
+/** Was this here before, for whoever is here now? */
+export function useHasSeen(key: string): boolean {
+  const { userId, profile } = useAccount()
+  return useMemo(() => Boolean(keptOf(`${userId ?? 'out'}${profile ? '+' : ''}:${key}`)?.value), [userId, profile, key])
+}
+
 /** `key` is null when there is nothing to ask for yet. */
 export function useSeen<T>(
   key: string | null,

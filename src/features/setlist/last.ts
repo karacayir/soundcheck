@@ -9,5 +9,6 @@ const KEY = 'soundcheck:last:v1'
 export const rememberSetlist = (path: string): void => safeStorage.write(KEY, path)
 export function lastSetlist(): string | null {
   const path = safeStorage.read(KEY)
-  return path?.startsWith('/bands/') ? path : null
+  // A band and an event of it. An address of before also gets there.
+  return path && /^\/[^/]+\/[^/]/.test(path) ? path : null
 }

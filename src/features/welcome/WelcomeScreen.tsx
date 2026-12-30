@@ -8,6 +8,8 @@ import { Figures } from '@/design/dust/Figures'
 import { Problem } from '@/design/form'
 import { Button, cx, IconButton } from '@/design/primitives'
 import { reloadAccount, useAccount } from '@/features/account/account'
+import { forgetStanding, forPerson, SHORTEST, useStanding } from '@/features/people/address'
+import { AddressInput } from '@/features/people/AddressInput'
 import { BirthdayInput } from '@/features/people/BirthdayInput'
 import { dateOf, orderFor, problemWith } from '@/features/people/birthday'
 import { genreLabel } from '@/features/people/genres'
@@ -17,9 +19,12 @@ import { playsLine } from '@/features/people/lists'
 import { previewOf, removePhoto, SQUARE, uploadPhoto } from '@/features/people/photo'
 import { Cropper, FileDrop, usePicture } from '@/features/people/PhotoPicker'
 import { ChoiceRow, GenrePicker, InstrumentPicker, MainPicker } from '@/features/people/pickers'
+import { PlacePicker } from '@/features/people/PlacePicker'
+import { allCities, placeLabel } from '@/features/people/places'
 import { PersonPhoto } from '@/features/people/Portrait'
 import { VisibilityPicker } from '@/features/people/VisibilityPicker'
 import { explain, supabase } from '@/lib/backend'
+import { bandPath, personPath } from '@/lib/paths'
 import { useStore } from '@/lib/store'
 import { useSeenHeight } from '@/lib/useSeenHeight'
 import { draftStore, forgetDraft, setDraft, stepAt, stepsFor, type Step } from './draft'
@@ -46,7 +51,7 @@ export function WelcomeScreen() {
   }, [userId, profile, memberships.length])
 
   if (status === 'out') return <Navigate to={`/account?next=${encodeURIComponent(`/welcome?${params}`)}`} replace />
-  if (profile && !leaving) return <Navigate to={safeNext(params.get('next')) ?? `/people/${profile.slug}`} replace />
+  if (profile && !leaving) return <Navigate to={safeNext(params.get('next')) ?? personPath(profile.slug)} replace />
   if (!invited) {
     return (
       <>
@@ -65,6 +70,7 @@ export function WelcomeScreen() {
 }
 
 const READY = 'Next'
+const NONE: string[] = []
 
 function Questions({ onLeaving }: { onLeaving: (leaving: boolean) => void }) {
   const { memberships } = useAccount()
@@ -130,6 +136,19 @@ function Questions({ onLeaving }: { onLeaving: (leaving: boolean) => void }) {
     sending.current.catch(() => {})
   }
 
+  // Looked up while they choose a photo, so that both are there when they are asked for.
+  const early = at >= steps.indexOf('photo')
+  const offers = useMemo(() => forPerson(draft.first.trim(), draft.last.trim(), draft.instruments), [draft.first, draft.last, draft.instruments])
+  const standing = useStanding(early ? offers : NONE)
+  const address = draft.address ?? offers.find((a) => standing.of(a) !== 'taken') ?? offers[0] ?? ''
+  useEffect(() => {
+    if (early) allCities().catch(() => {})
+  }, [early])
+
+  // Not before the page is gone, or it would begin again for a moment.
+  const done = useRef(false)
+  useEffect(() => () => void (done.current && forgetDraft()), [])
+
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const finish = async () => {
@@ -156,16 +175,24 @@ function Questions({ onLeaving }: { onLeaving: (leaving: boolean) => void }) {
         born_on: dateOf(draft.birthday, orderFor()) ?? undefined,
         reasons: draft.reasons,
         visibility: draft.visibility,
+        address: address || undefined,
+        city: draft.place?.city,
+        country: draft.place?.country,
       })
       if (error) throw error
       const to = landingFor({ reasons: draft.reasons, band: band?.band.slug, handle: data, next })
       await reloadAccount()
+      done.current = true
       await navigate(to, { replace: true })
-      forgetDraft()
     } catch (error) {
       onLeaving(false)
       setProblem(explain(error))
       setBusy(false)
+      // Somebody was faster.
+      if ((error as { hint?: string } | null)?.hint === 'address') {
+        forgetStanding()
+        goTo('username')
+      }
     }
   }
 
@@ -222,6 +249,19 @@ function Questions({ onLeaving }: { onLeaving: (leaving: boolean) => void }) {
       go: photo.picture || preview || draft.photo ? READY : main.id === 'vocals' ? 'Go by the microphone' : `Go by the ${main.label.toLowerCase()}`,
       onGo: send,
     },
+    username: {
+      title: 'Pick a username.',
+      about: 'It is the address of your page. You can change it later.',
+      body: <AddressInput label="Username" suggest value={address} onChange={(address) => setDraft({ address })} offers={offers} className="h-16 text-[clamp(20px,5.6vw,28px)]" />,
+      go: READY,
+      ready: address.length >= SHORTEST && standing.of(address) !== 'taken',
+    },
+    place: {
+      title: 'Where do you play?',
+      about: 'Your city is enough. It is all that anybody sees.',
+      body: <PlacePicker value={draft.place} onChange={(place) => setDraft({ place })} />,
+      go: draft.place ? READY : 'Skip',
+    },
     genres: {
       title: 'What gets you going?',
       about: 'As many as you like.',
@@ -264,6 +304,7 @@ function Questions({ onLeaving }: { onLeaving: (leaving: boolean) => void }) {
             <div className="min-w-0">
               <div className="sc-tight text-[clamp(24px,6vw,32px)] leading-tight font-medium text-balance">{[name, draft.last.trim()].filter(Boolean).join(' ')}</div>
               <div className="mt-1.5 text-[15px] text-accent">{playsLine(draft.instruments, 4)}</div>
+              <div className="mt-1 truncate text-[14px] text-ink-2">{[draft.place && placeLabel(draft.place), address && `/${address}`].filter(Boolean).join(' · ')}</div>
               {draft.genres.length > 0 && <div className="mt-1 text-[14px] text-ink-3">{draft.genres.slice(0, 5).map(genreLabel).join(', ')}</div>}
             </div>
           </div>
@@ -284,6 +325,7 @@ function Questions({ onLeaving }: { onLeaving: (leaving: boolean) => void }) {
   const go = (event?: FormEvent) => {
     event?.preventDefault()
     if (!ready) return
+    setProblem('')
     now.onGo?.()
     const to = steps[at + 1]
     if (to) goTo(to)
@@ -311,7 +353,7 @@ function Questions({ onLeaving }: { onLeaving: (leaving: boolean) => void }) {
             <span key={s} className={cx('h-1 rounded-full transition-[width,background-color] duration-300 ease-[var(--ease-smooth)]', i === at ? 'w-6 bg-accent' : i < at ? 'w-2 bg-ink-3' : 'w-2 bg-lift')} />
           ))}
         </div>
-        <Link to={band ? `/bands/${band.band.slug}` : '/'} className="sc-tight -mr-2 rounded-full px-2 py-2 text-[14px] text-ink-3 transition-colors duration-150 hover:text-ink">
+        <Link to={band ? bandPath(band.band.slug) : '/'} className="sc-tight -mr-2 rounded-full px-2 py-2 text-[14px] text-ink-3 transition-colors duration-150 hover:text-ink">
           Later
         </Link>
       </div>

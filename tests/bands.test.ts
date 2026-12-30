@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { ALL_SONGS, BAND_SLUG, forgetBand, getContent, isKnown, keyOf, openBand, patchSong, setDataset } from '../src/content'
+import { BAND_SLUG, forgetBand, getContent, isKnown, keyOf, openBand, patchSong, setDataset } from '../src/content'
 import type { Dataset } from '../src/content/types'
+import { ALL_SONGS } from '../src/lib/paths'
 
 /** Several bands on one device. What belongs to one must never show up in another. */
 const other = (slug: string, title: string): Dataset => ({

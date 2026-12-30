@@ -36,6 +36,29 @@ test.describe('the welcome', () => {
 
     // Not showing a face is an answer too.
     await page.getByRole('button', { name: 'Go by the microphone' }).click()
+
+    // Their name is a good guess, and free. What somebody has cannot be taken.
+    await expect(heading(page)).toHaveText('Pick a username.')
+    const username = page.getByLabel('Username')
+    await expect(username).toHaveValue('deniz-aksoy')
+    await expect(page.getByText('Free.')).toBeVisible()
+    await username.fill('Doğa Şimşek')
+    await expect(username).toHaveValue('doga-simsek')
+    await expect(page.getByText('/doga-simsek is taken.')).toBeVisible()
+    await expect(next(page)).toBeDisabled()
+    await page.getByRole('button', { name: '/deniz-vocals' }).click()
+    await expect(username).toHaveValue('deniz-vocals')
+    await next(page).click()
+
+    // Part of a city finds the city, and that is all that is said.
+    await expect(heading(page)).toHaveText('Where do you play?')
+    await page.getByLabel('Your city').fill('kadikoy')
+    await expect(page.getByRole('option').first()).toContainText('Istanbul, TR')
+    await expect(page.getByRole('option').first()).toContainText('Kadıköy')
+    await page.keyboard.press('Enter')
+    await expect(page.getByText('Istanbul, TR')).toBeVisible()
+    await page.keyboard.press('Enter')
+
     await page.getByRole('button', { name: 'Soul' }).click()
     await next(page).click()
 
@@ -51,15 +74,17 @@ test.describe('the welcome', () => {
     await page.getByRole('checkbox', { name: /Chords and lyrics/ }).click()
     await next(page).click()
     await expect(heading(page)).toHaveText('This is you.')
+    await expect(page.getByText('Istanbul, TR · /deniz-vocals')).toBeVisible()
     await page.getByRole('radio', { name: /Private/ }).click()
     await page.getByRole('button', { name: 'Come in' }).click()
 
     // They came for the chords, so the first song is waiting to be named.
     await expect(page.getByRole('dialog', { name: 'Add a song' })).toBeVisible()
-    await expect(page).toHaveURL(/\/people\/new-here$/)
+    await expect(page).toHaveURL(/\/deniz-vocals$/)
     expect(db.calls.find((c) => c.name === 'create_profile')?.args).toEqual({
       first_name: 'Deniz', last_name: 'Aksoy', instruments: ['vocals', 'violin'], genres: ['soul'],
       born_on: '1990-05-17', reasons: ['chords'], visibility: 'private',
+      address: 'deniz-vocals', city: 'Istanbul', country: 'TR',
     })
   })
 
@@ -80,9 +105,10 @@ test.describe('the welcome', () => {
 
     await next(page).click()
     await page.getByRole('button', { name: 'Go by the drums' }).click()
-    for (let i = 0; i < 3; i++) await skip(page).click()
+    await next(page).click()
+    for (let i = 0; i < 4; i++) await skip(page).click()
     await page.getByRole('button', { name: 'Come in' }).click()
-    await expect(page).toHaveURL(/\/bands\/funky-monkey$/)
+    await expect(page).toHaveURL(/\/funky-monkey$/)
   })
 
   test('a photo is cut on the phone, and goes ahead while they answer the rest', async ({ page, context }) => {
@@ -97,8 +123,9 @@ test.describe('the welcome', () => {
     await expect(picture).toBeVisible()
     await page.getByLabel('Zoom').fill('2')
     await next(page).click()
-    await expect(heading(page)).toHaveText('What gets you going?')
-    for (let i = 0; i < 3; i++) await skip(page).click()
+    await expect(heading(page)).toHaveText('Pick a username.')
+    await next(page).click()
+    for (let i = 0; i < 4; i++) await skip(page).click()
     await page.getByRole('button', { name: 'Come in' }).click()
     await expect(heading(page)).toHaveText('Funky Monkey')
     // A large and a small one, in the folder of whoever sent them.
@@ -108,11 +135,11 @@ test.describe('the welcome', () => {
 
   test('signing in again on the way still leads to where they were going', async ({ page, context }) => {
     await backend(context, { joined: true })
-    await page.goto('/welcome?next=/bands/funky-monkey')
+    await page.goto('/welcome?next=/funky-monkey')
     await expect(heading(page)).toHaveText('Sign in')
     await signIn(page)
     await expect(heading(page)).toHaveText('What do people call you?')
-    expect(new URL(page.url()).searchParams.get('next')).toBe('/bands/funky-monkey')
+    expect(new URL(page.url()).searchParams.get('next')).toBe('/funky-monkey')
   })
 
   test('nobody comes in without an invite', async ({ page, context }) => {
@@ -176,7 +203,7 @@ test.describe('people and bands', () => {
   test('following shows at once, and is taken back when it does not arrive', async ({ page, context }) => {
     const db = await backend(context, { joined: false, profile: true })
     await signedIn(context)
-    await page.goto('/people/doga-simsek')
+    await page.goto('/doga-simsek')
     const button = page.getByRole('button', { name: 'Follow Doğa Şimşek' })
     await button.click()
     await expect(button).toHaveText('Following')
@@ -200,7 +227,7 @@ test.describe('people and bands', () => {
     const members = page.getByRole('list', { name: 'Members' })
     await expect(members.getByText('Selçuk')).toBeVisible()
     // Whoever has a profile can be visited.
-    await expect(members.getByRole('link', { name: /Mısra/ })).toHaveAttribute('href', '/people/doga-simsek')
+    await expect(members.getByRole('link', { name: /Mısra/ })).toHaveAttribute('href', '/doga-simsek')
     await page.keyboard.press('ArrowRight')
     await expect(page.getByRole('tab', { name: /Setlists/ })).toBeFocused()
     await page.goBack()
@@ -210,14 +237,14 @@ test.describe('people and bands', () => {
   test('a song of the band becomes one of their own, with its words', async ({ page, context }) => {
     const db = await backend(context, { joined: true, profile: true })
     await signedIn(context)
-    await page.goto('/bands/funky-monkey')
+    await page.goto('/funky-monkey')
     await page.getByRole('button', { name: 'Add First Song to your songs' }).click()
     await expect(page.getByRole('button', { name: 'First Song is one of your songs' })).toBeVisible()
     await expect.poll(() => db.tables['song_lyrics']!.filter((row) => row['band_id'] === 'book-1')).toHaveLength(1)
 
-    await page.goto('/people/selcuk-demir')
+    await page.goto('/selcuk-demir')
     await page.getByRole('link', { name: /First Song/ }).click()
-    await expect(page).toHaveURL(/\/bands\/selcuk-demir\/songs\/first$/)
+    await expect(page).toHaveURL(/\/selcuk-demir\/\d{7}$/)
     await expect(heading(page)).toHaveText('First Song')
     await expect(page.getByRole('button', { name: 'Edit song' })).toBeVisible()
     await page.getByRole('link', { name: 'Your songs' }).click()
@@ -227,7 +254,7 @@ test.describe('people and bands', () => {
   test('a new band starts with whoever makes it, and shows who is missing', async ({ page, context }) => {
     const db = await backend(context, { joined: false, profile: true })
     await signedIn(context)
-    await page.goto('/people/selcuk-demir')
+    await page.goto('/selcuk-demir')
     await page.getByRole('button', { name: 'New band' }).click()
     const sheet = page.getByRole('dialog', { name: 'New band' })
     await sheet.getByLabel('What are you called?').fill('The Late Ones')
@@ -245,16 +272,32 @@ test.describe('people and bands', () => {
     expect(db.tables['member_roles']!.at(-1)).toMatchObject({ band_id: 'band-3', position: 0 })
   })
 
+  test('a photo of the band is there to see before anybody zooms', async ({ page, context }) => {
+    const db = await backend(context, { joined: true, profile: true, owner: true })
+    await signedIn(context)
+    await page.goto('/funky-monkey')
+    await page.getByRole('button', { name: 'Edit band' }).click()
+    await page.getByLabel('Photo of the band').setInputFiles('public/icon-512.png')
+    const drawn = () =>
+      page.getByRole('img', { name: /Your photo/ }).evaluate((canvas: HTMLCanvasElement) =>
+        canvas.width ? canvas.getContext('2d')!.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data[3] : 0,
+      )
+    await expect.poll(drawn).toBe(255)
+    await page.getByRole('button', { name: 'Use this photo' }).click()
+    await expect(page.getByRole('dialog', { name: 'Move and zoom' })).toBeHidden()
+    expect(db.photos).toHaveLength(2)
+  })
+
   test('an event gets a page and an empty setlist', async ({ page, context }) => {
     const db = await backend(context, { joined: true, profile: true })
     await signedIn(context)
-    await page.goto('/bands/funky-monkey?tab=events')
+    await page.goto('/funky-monkey?tab=events')
     await page.getByRole('button', { name: 'New event' }).click()
     const sheet = page.getByRole('dialog', { name: 'New event' })
     // Not at the address where all the songs are.
     await sheet.getByLabel('Title').fill('Songs')
     await sheet.getByRole('button', { name: 'Make the event' }).click()
-    await expect(page).toHaveURL(/\/bands\/funky-monkey\/songs-2$/)
+    await expect(page).toHaveURL(/\/funky-monkey\/\d{7}$/)
     await expect(heading(page)).toHaveText('Songs')
     expect(db.tables['events']!.at(-1)).toMatchObject({ slug: 'songs-2', setlist_id: db.tables['setlists']!.at(-1)!['id'] })
   })
@@ -266,7 +309,7 @@ test.describe('people and bands', () => {
     await page.getByLabel('First name').fill('Selçuk Can')
     await page.getByRole('radio', { name: /Private/ }).click()
     await page.getByRole('radio', { name: 'Vocals' }).click()
-    await expect(page.getByRole('status')).toHaveText('Saved')
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible()
     expect(db.tables['profiles']!.find((p) => p['user_id'] === 'user-1')).toMatchObject({ first_name: 'Selçuk Can', visibility: 'private', instruments: ['vocals', 'keys'] })
     await page.getByRole('link', { name: 'Your profile' }).click()
     await expect(heading(page)).toHaveText('Selçuk Can Demir')

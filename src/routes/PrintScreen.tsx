@@ -1,20 +1,15 @@
 import { useMemo } from 'react'
-import { useParams } from 'react-router-dom'
 import { useContent } from '@/content'
-import { NotFound } from './NotFound'
+import type { Concert } from '@/content/types'
 
 /**
  * The paper fallback: the whole concert as one grid, laid out like the
  * spreadsheet everyone already knows. The one light page in the app, because
  * it is headed for a printer.
  */
-export function PrintScreen() {
-  const { concertSlug } = useParams()
-  const { band, getConcert, firstName, setlistItems } = useContent()
-  const concert = getConcert(concertSlug)
-  const items = useMemo(() => (concert ? setlistItems(concert) : []), [concert, setlistItems])
-
-  if (!concert) return <NotFound />
+export function PrintScreen({ concert }: { concert: Concert }) {
+  const { band, firstName, setlistItems } = useContent()
+  const items = useMemo(() => setlistItems(concert), [concert, setlistItems])
 
   return (
     <div className="print-sheet mx-auto w-full max-w-5xl px-4 py-8 text-black">

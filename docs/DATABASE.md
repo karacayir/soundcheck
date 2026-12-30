@@ -42,8 +42,35 @@ Of a person:
 New bands are private. Songs, setlists and events are archived, never deleted.
 Saving a song that somebody else changed meanwhile is refused.
 
-Songs are identified by a uuid. The slug is only the readable end of the web
-address, and is numbered when two songs in a band share a name.
+Songs are identified by a uuid. The slug is what the app and the copies on
+people's phones call it, and is numbered when two songs in a band share a name.
+
+## Numbers
+
+Events, setlists and songs also have a `number`, which is how they are shared:
+`/<band>/<number>`. `private.next_number` gives them out when a row is added, all three
+from the sequence `numbers`, seven digits and in no visible order. Nobody can choose or
+change one. `find_number` says what a number is and whose, and only to somebody who may
+see it. The sequence is in `public` because backups hold what is there: without it, a
+restored database would give out the same numbers again.
+
+## Addresses
+
+`/<address>` is a person or a band, so both take theirs from one list, `addresses`.
+`profiles.slug` and `bands.slug` are the ones they have now. The list has those and up
+to five that each of them had before, which nobody else can take. A trigger keeps it,
+and refuses an address that somebody has. Nobody can read the list: `find_address`
+says who is at an address, and only if the caller may see them, `check_addresses` says
+which ones are free, and `choose_address` moves a person or a band. What the app needs
+itself is in `private.is_reserved`.
+
+Somebody's own songs have the address of the person, and are not on the list.
+
+## Places
+
+`city` and `country`, both or neither, on `profiles` and on `bands`. `search` is worked
+out from the name, the address and the place, without accents, and is what Discover
+looks through.
 
 ## Invite only
 

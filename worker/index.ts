@@ -1,5 +1,6 @@
 /**
- * Runs on Cloudflare for the addresses listed in public/_routes.json. It gives
+ * Runs on Cloudflare for every address but the files listed in
+ * public/_routes.json: a band can be anywhere below the domain. It gives
  * every page the preview its link shows in a chat (see preview.ts), and only
  * when a phone has no copy of the app yet: after that the service worker
  * answers. And it asks the services that adding a song needs (see api/).
@@ -22,7 +23,8 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
     if (url.pathname.startsWith('/api/')) return answer(request, env, membersOf(url.hostname))
-    if (request.method === 'GET') {
+    // A file has a dot in its name, and a page never has.
+    if (request.method === 'GET' && !/\.[^/]*$/.test(url.pathname)) {
       try {
         const page = await pageWithPreview(url, env)
         if (page.ok) return page
@@ -50,10 +52,12 @@ async function pageWithPreview(url: URL, env: Env): Promise<Response> {
 
 function askAt(hostname: string): Ask {
   const { url, key } = backendFor(hostname)
+  // For all that is asked together: one question can lead to another.
+  const signal = AbortSignal.timeout(PATIENCE_MS)
   return async (table, query) => {
     const response = await fetch(`${url}/rest/v1/${table}?${new URLSearchParams(query)}`, {
       headers: { apikey: key },
-      signal: AbortSignal.timeout(PATIENCE_MS),
+      signal,
       // A link in a group chat is fetched many times within a minute.
       cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': 60 } },
     } as RequestInit)

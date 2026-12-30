@@ -9,6 +9,9 @@ export interface Person {
   name: string
   photo: string | null
   instruments: string[]
+  /** Both or neither (see `places.ts`). */
+  city: string | null
+  country: string | null
 }
 
 export interface PublicProfile extends Person {
@@ -35,11 +38,15 @@ export interface BandCard {
   photo: string | null
   genres: string[]
   followers: number
+  /** Both or neither (see `places.ts`). */
+  city: string | null
+  country: string | null
 }
 
 export interface EventCard {
   id: string
   slug: string
+  number: number
   title: string
   held_on: string | null
   starts_at: string | null

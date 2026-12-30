@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { Page, PageAir, PageHead, TopBar } from '@/app/Shell'
 import { refreshContent } from '@/content/sync'
 import { Field, Problem, TextArea } from '@/design/form'
 import { Button, cx, Segmented } from '@/design/primitives'
+import { forPerson } from '@/features/people/address'
+import { AddressField } from '@/features/people/AddressInput'
 import { BirthdayInput } from '@/features/people/BirthdayInput'
 import { dateOf, orderFor, problemWith, shownFor } from '@/features/people/birthday'
 import { InstrumentIcon } from '@/features/people/InstrumentIcon'
@@ -11,6 +13,7 @@ import { instrumentOf } from '@/features/people/instruments'
 import { removePhoto, SQUARE } from '@/features/people/photo'
 import { PhotoField } from '@/features/people/PhotoPicker'
 import { ChoiceRow, GenrePicker, InstrumentPicker, MainPicker } from '@/features/people/pickers'
+import { PlacePicker } from '@/features/people/PlacePicker'
 import { PersonPhoto } from '@/features/people/Portrait'
 import type { Profile } from '@/features/people/types'
 import { useSaving } from '@/features/people/useSaving'
@@ -18,6 +21,7 @@ import { VisibilityPicker } from '@/features/people/VisibilityPicker'
 import { setPrefs, usePrefs } from '@/features/session/prefs'
 import { safeNext } from '@/features/welcome/reasons'
 import { supabase } from '@/lib/backend'
+import { personPath } from '@/lib/paths'
 import { patchProfile, signOut, useAccount } from './account'
 import { NameFields } from './NameFields'
 import { SignIn } from './SignIn'
@@ -33,7 +37,7 @@ export function AccountScreen() {
 
   return (
     <>
-      <TopBar back={profile ? `/people/${profile.slug}` : '/'} backLabel={profile ? 'Your profile' : 'Home'} title={status === 'in' ? 'Settings' : 'Sign in'} />
+      <TopBar back={profile ? personPath(profile.slug) : '/'} backLabel={profile ? 'Your profile' : 'Home'} title={status === 'in' ? 'Settings' : 'Sign in'} />
       <PageAir density={0.2} />
       <Page>
         {status === 'out' && (
@@ -83,7 +87,7 @@ function Part({ title, about, children }: { title: string; about?: string; child
   )
 }
 
-type Own = Partial<Pick<Profile, 'first_name' | 'last_name' | 'photo' | 'about' | 'instruments' | 'genres' | 'visibility'>> & { born_on?: string | null }
+type Own = Partial<Pick<Profile, 'first_name' | 'last_name' | 'photo' | 'about' | 'instruments' | 'genres' | 'city' | 'country' | 'visibility'>> & { born_on?: string | null }
 
 /** There is no button to save it. What is changed is there at once, and on its way a moment later. */
 function Settings({ profile }: { profile: Profile }) {
@@ -92,6 +96,7 @@ function Settings({ profile }: { profile: Profile }) {
   const [about, setAbout] = useState(profile.about ?? '')
   const [birthday, setBirthday] = useState(shownFor(profile.profile_details?.born_on, order))
   const [choosing, setChoosing] = useState(false)
+  const offers = useMemo(() => forPerson(name.first, name.last, profile.instruments), [name, profile.instruments])
 
   const { save, now, state, problem } = useSaving(async ({ born_on, ...own }: Own) => {
     const db = await supabase()
@@ -155,6 +160,10 @@ function Settings({ profile }: { profile: Profile }) {
         </div>
       </Part>
 
+      <Part title="Username" about="The address of your page.">
+        <AddressField label="Username" now={profile.slug} offers={offers} />
+      </Part>
+
       <Part title="You play" about="The main one stands in for you when you have no photo.">
         {choosing ? (
           <div className="sc-arrive">
@@ -178,6 +187,20 @@ function Settings({ profile }: { profile: Profile }) {
             <Button onClick={() => setChoosing(true)}>Change what you play</Button>
           </div>
         )}
+      </Part>
+
+      <Part title="Where you play" about="Your city, and nothing closer.">
+        <PlacePicker
+          value={profile.city && profile.country ? { city: profile.city, country: profile.country } : null}
+          onChange={(place) => change({ city: place?.city ?? null, country: place?.country ?? null })}
+        />
+        <p className="m-0 mt-3 text-[12.5px] text-ink-3">
+          Cities from{' '}
+          <a href="https://www.geonames.org" target="_blank" rel="noreferrer" className="underline decoration-ink-3/50 underline-offset-2 hover:text-ink">
+            GeoNames
+          </a>
+          , CC BY 4.0.
+        </p>
       </Part>
 
       <Part title="You like">

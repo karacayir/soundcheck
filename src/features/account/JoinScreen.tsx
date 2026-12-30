@@ -6,6 +6,7 @@ import { Problem } from '@/design/form'
 import { Button } from '@/design/primitives'
 import { PersonPhoto } from '@/features/people/Portrait'
 import { explain, supabase } from '@/lib/backend'
+import { bandPath } from '@/lib/paths'
 import { reloadAccount, useAccount } from './account'
 import { SignIn } from './SignIn'
 
@@ -98,7 +99,7 @@ export function JoinScreen() {
         last_name: (profile ? profile.last_name : person.last) ?? undefined,
       })
       if (error) throw error
-      await go(`/bands/${data}`)
+      await go(bandPath(data))
     })
 
   // An invite from a person asks nothing more than who somebody is.

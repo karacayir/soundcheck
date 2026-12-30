@@ -1,3 +1,4 @@
+import type { Place } from '@/features/people/places'
 import type { Visibility } from '@/features/people/types'
 import { createStore, safeStorage } from '@/lib/store'
 
@@ -9,6 +10,9 @@ export interface Draft {
   instruments: string[]
   /** Already stored, under this name. */
   photo: string | null
+  /** Null: the first of what is offered. */
+  address: string | null
+  place: Place | null
   genres: string[]
   /** As it was typed. */
   birthday: string
@@ -17,7 +21,7 @@ export interface Draft {
 }
 
 const KEY = 'soundcheck:welcome:v1'
-export const EMPTY: Draft = { first: '', last: '', instruments: [], photo: null, genres: [], birthday: '', reasons: [], visibility: 'public' }
+export const EMPTY: Draft = { first: '', last: '', instruments: [], photo: null, address: null, place: null, genres: [], birthday: '', reasons: [], visibility: 'public' }
 
 function kept(): Draft {
   try {
@@ -34,7 +38,7 @@ export function forgetDraft(): void {
   safeStorage.remove(KEY)
 }
 
-export const STEPS = ['name', 'instruments', 'main', 'photo', 'genres', 'birthday', 'reason', 'card'] as const
+export const STEPS = ['name', 'instruments', 'main', 'photo', 'username', 'place', 'genres', 'birthday', 'reason', 'card'] as const
 export type Step = (typeof STEPS)[number]
 
 /** Whoever plays one thing is not asked which one it is. */

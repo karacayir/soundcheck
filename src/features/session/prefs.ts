@@ -1,4 +1,4 @@
-import { BAND_SLUG, getContent, keyOf } from '@/content'
+import { BAND_SLUG, getContent, keptAs, keyOf } from '@/content'
 import { createStore, safeStorage, useStore } from '@/lib/store'
 
 const KEY = 'soundcheck:prefs:v1'
@@ -43,7 +43,7 @@ const DEFAULTS: Prefs = {
 
 /** A member who left the band shouldn't leave the app in a broken state. */
 function whoIn(band: string, members: Prefs['members']): Pick<Prefs, 'memberId' | 'members'> {
-  const who = members[band]
+  const who = members[keptAs(band)]
   return { members, memberId: who && getContent(band).memberById.has(who) ? who : null }
 }
 
@@ -75,7 +75,7 @@ export function setPrefs(patch: Partial<Prefs>): void {
   prefsStore.set((prev) => ({
     ...prev,
     ...patch,
-    ...(patch.memberId === undefined ? {} : { members: { ...prev.members, [getContent().band.slug]: patch.memberId } }),
+    ...(patch.memberId === undefined ? {} : { members: { ...prev.members, [keptAs(getContent().band.slug)]: patch.memberId } }),
   }))
 }
 

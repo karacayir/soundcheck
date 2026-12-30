@@ -1,14 +1,16 @@
-import { slugOf } from '@/features/adding/slug'
 import { supabase } from '@/lib/backend'
 import type { Tables } from '@/lib/database.types'
+import { addressOf } from './address'
+import { genresNamed } from './genres'
 import { meantInstrument } from './instruments'
+import { countriesNamed, countryOf } from './places'
 import type { BandCard, EventCard, Person, PublicProfile } from './types'
 
 /** Reading people, bands and events. Row level security decides what comes back. */
 
-const PERSON = 'user_id, slug, name, photo, instruments'
-const BAND = 'id, slug, name, tagline, photo, genres, followers'
-const EVENT = 'id, slug, title, held_on, starts_at, venue, photo, rsvp_open, bands!inner(slug, name, photo)'
+const PERSON = 'user_id, slug, name, photo, instruments, city, country'
+const BAND = 'id, slug, name, tagline, photo, genres, followers, city, country'
+const EVENT = 'id, slug, number, title, held_on, starts_at, venue, photo, rsvp_open, bands!inner(slug, name, photo)'
 
 /** Enough for one page of each. More is found by typing. */
 const MOST = 48
@@ -27,17 +29,78 @@ export interface Discovered {
 /** The day it is here, and not in Greenwich. */
 export const today = (): string => new Date().toLocaleDateString('sv')
 
-/** For `slug`, where the accents are gone already: "Doğa" is found by "doga". Null when nothing is left of it. */
-export function pattern(typed: string): string | null {
-  const word = /[\p{L}\p{N}]/u.test(typed) ? slugOf(typed) : ''
-  return word ? `%${word}%` : null
+export type Shelf = 'people' | 'bands' | 'events'
+
+/** What one word can mean. Somebody or something is found when each word fits in one of these ways. */
+export interface Wanted {
+  /** For `search` and `slug`, where the accents are gone already: "Doğa" is found by "doga". Any of these, or none when it is no part of a name. */
+  like: string[]
+  plays: string | null
+  genres: string[]
+  countries: string[]
+  /** "Bands" says what to look for. Everything else has to be called that. */
+  shelf: Shelf | null
+}
+/** Two letters are in the middle of most names, and only mean something at the beginning of a word. */
+function likes(word: string): string[] {
+  const looked = addressOf(word)
+  return looked.length > 2 ? [`%${looked}%`] : [`${looked}%`, `% ${looked}%`, `%-${looked}%`]
+}
+/** They say how the others belong together. */
+const LITTLE = new Set('a an the in from near at of and for who that which with is are play plays playing based around music'.split(' '))
+
+const SHELVES: Record<string, Shelf> = {
+  band: 'bands',
+  group: 'bands',
+  musician: 'people',
+  player: 'people',
+  people: 'people',
+  person: 'people',
+  event: 'events',
+  gig: 'events',
+  concert: 'events',
+  show: 'events',
+}
+/** `last`: somebody may still be typing it, and the list must not go empty between "funk" and "funk bands". */
+function shelfOf(word: string, last: boolean): Shelf | null {
+  const typed = word.toLowerCase()
+  const one = Object.keys(SHELVES).find((name) => typed === name || typed === `${name}s` || (last && typed.length > 2 && name.startsWith(typed)))
+  return one ? SHELVES[one]! : null
+}
+
+/** "Drummer in Istanbul" is somebody who is both, and "funk bands in London" are bands that are both. */
+export function wantedOf(typed: string): Wanted[] {
+  // "London, UK": what comes after the comma is the country, and nothing else.
+  const [, before = '', code = ''] = /^(.+),\s*([a-z]{2})$/i.exec(typed.trim()) ?? []
+  const country = countryOf(code)
+  const words = (country ? before : typed).split(/[\s,/]+/).filter((word) => addressOf(word))
+  // There is a band called The Who.
+  const telling = words.filter((word) => !LITTLE.has(word.toLowerCase()))
+  const all: Wanted[] = []
+  const left = telling.length ? telling : words
+  for (let i = 0; i < left.length; ) {
+    // Some countries have several words, and the longest name is the one that is meant.
+    let long = left.length - i
+    while (long > 1 && !countriesNamed(left.slice(i, i + long).join(' ')).length) long--
+    const said = left.slice(i, i + long).join(' ')
+    const one = long === 1
+    const shelf = one ? shelfOf(said, words.length > 1 && i === left.length - 1) : null
+    all.push({
+      like: likes(said),
+      plays: one && !shelf ? meantInstrument(said) : null,
+      genres: one && !shelf ? genresNamed(said) : [],
+      countries: countriesNamed(said),
+      shelf,
+    })
+    i += long
+  }
+  if (country) all.push({ like: [], plays: null, genres: [], countries: [country], shelf: null })
+  return all
 }
 
 /** `plays`: only people and bands with that instrument. A typed word can also be one: "drummer". */
 export async function discover(typed = '', plays: string | null = null): Promise<Discovered> {
   const db = await supabase()
-  const like = pattern(typed)
-  const meant = typed ? meantInstrument(typed) : null
   let people = db.from('profiles').select(`${PERSON}, genres`).order('created_at', { ascending: false }).limit(MOST)
   let bands = db
     .from('bands')
@@ -54,10 +117,14 @@ export async function discover(typed = '', plays: string | null = null): Promise
     .order('held_on', { nullsFirst: false })
     .limit(MOST)
   if (plays) people = people.contains('instruments', [plays])
-  if (like) {
-    people = meant ? people.or(`slug.like.${like},instruments.cs.{${meant}}`) : people.like('slug', like)
-    bands = bands.like('slug', like)
-    events = events.like('slug', like)
+  for (const { like, plays, genres, countries, shelf } of wantedOf(typed)) {
+    const both = like.map((one) => `search.like.${one}`)
+    if (genres.length) both.push(`genres.ov.{${genres.join()}}`)
+    if (countries.length) both.push(`country.in.(${countries.join()})`)
+    if (shelf !== 'people') people = people.or([...both, ...(plays ? [`instruments.cs.{${plays}}`] : [])].join())
+    if (shelf !== 'bands') bands = bands.or(both.join())
+    // An event has a venue, and not a city.
+    if (shelf !== 'events' && like.length) events = events.or(like.map((one) => `slug.like.${one}`).join())
   }
   const [p, b, e] = await Promise.all([people, bands, events])
   if (p.error ?? b.error ?? e.error) throw p.error ?? b.error ?? e.error
@@ -72,13 +139,13 @@ export async function discover(typed = '', plays: string | null = null): Promise
   }
 }
 
-export type PlaysIn = BandCard & { plays: string[] }
+export type PlaysIn = Omit<BandCard, 'city' | 'country'> & { plays: string[] }
 export interface PersonPage {
   /** Null: there is nobody with that address, or not for this account. The two are not told apart. */
   person: PublicProfile | null
   bands: PlaysIn[]
   events: EventCard[]
-  songs: Pick<Tables<'songs'>, 'id' | 'slug' | 'title' | 'artist' | 'key' | 'tempo'>[]
+  songs: Pick<Tables<'songs'>, 'id' | 'slug' | 'number' | 'title' | 'artist' | 'key' | 'tempo'>[]
   /** Where their own songs are. */
   book: string | null
   follows: boolean
@@ -91,7 +158,7 @@ export async function personPage(slug: string, me: string): Promise<PersonPage> 
   if (!person) return { person: null, bands: [], events: [], songs: [], book: null, follows: false }
   const [bands, book, follow] = await Promise.all([
     db.rpc('profile_bands', { person: person.user_id }),
-    db.from('bands').select('slug, songs(id, slug, title, artist, key, tempo, archived_at)').eq('personal_of', person.user_id).maybeSingle(),
+    db.from('bands').select('slug, songs(id, slug, number, title, artist, key, tempo, archived_at)').eq('personal_of', person.user_id).maybeSingle(),
     db.from('profile_follows').select('followed').eq('follower', me).eq('followed', person.user_id),
   ])
   if (bands.error ?? book.error ?? follow.error) throw bands.error ?? book.error ?? follow.error
@@ -128,7 +195,7 @@ export async function bandPage(id: string, me: string | undefined): Promise<Band
   ])
   if (band.error) throw band.error
   return {
-    people: Object.fromEntries((people?.data ?? []).map(({ member_id, ...person }) => [member_id, { name: '', ...person }])),
+    people: Object.fromEntries((people?.data ?? []).map(({ member_id, ...person }) => [member_id, { name: '', city: null, country: null, ...person }])),
     followers: band.data.followers,
     follows: Boolean(follow?.data?.length),
   }

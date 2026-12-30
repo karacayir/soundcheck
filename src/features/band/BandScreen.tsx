@@ -1,9 +1,10 @@
-import { ArrowRight, CalendarPlus, Lock, Pencil, Plus, UserPlus } from 'lucide-react'
+import { ArrowRight, CalendarPlus, Lock, MapPin, Pencil, Plus, UserPlus } from 'lucide-react'
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Page, PageAir, TopBar } from '@/app/Shell'
-import { ALL_SONGS, rolesInSong, useContent } from '@/content'
+import { getContent, rolesInSong, useContent } from '@/content'
+import { numbered, setlistPath } from '@/content/at'
 import type { Concert } from '@/content/types'
 import { Button, Chip, Empty, SectionHead } from '@/design/primitives'
 import { TabPanel, Tabs } from '@/design/Tabs'
@@ -13,12 +14,15 @@ import { AddSong } from '@/features/adding/AddSong'
 import { EventSheet } from '@/features/event/EventSheet'
 import { bandPage, today, type BandPage } from '@/features/people/api'
 import { CircleSheet, Count } from '@/features/people/CircleSheet'
+import { CopyAddress } from '@/features/people/CopyAddress'
 import { FollowButton } from '@/features/people/FollowButton'
 import { genreLabel } from '@/features/people/genres'
+import { placeLabel } from '@/features/people/places'
 import { BandPhoto, PosterPhoto } from '@/features/people/Portrait'
 import { useSeen } from '@/features/people/seen'
 import { usePrefs } from '@/features/session/prefs'
 import { setHeat, ShowRiver } from '@/features/setlist/ShowRiver'
+import { ALL_SONGS, eventPath, songPath } from '@/lib/paths'
 import { AddMember } from './AddMember'
 import { EditBand } from './EditBand'
 import { EventPoster, when } from './EventPoster'
@@ -41,7 +45,7 @@ export function BandScreen() {
   const page = useSeen<BandPage>(remote ? `band:${band.slug}` : null, () => bandPage(remote!.bandId, userId))
   const people = page.value?.people ?? {}
   const isOwner = membership?.access === 'owner'
-  const base = `/bands/${band.slug}`
+  const toSong = (slug: string) => void navigate(songPath(band.slug, numbered(getContent().songs[slug]!)))
 
   const asked = params.get('tab') as Tab | null
   const tab: Tab = asked && TABS.includes(asked) ? asked : 'songs'
@@ -66,6 +70,7 @@ export function BandScreen() {
           <div className="min-w-0 flex-1">
             <h1 className="sc-display m-0 text-[clamp(38px,8vw,72px)] text-balance">{band.name}</h1>
             {band.tagline && <p className="m-0 mt-2.5 max-w-[52ch] text-[16.5px] leading-snug text-ink-2">{band.tagline}</p>}
+            {band.city && band.country && <From place={placeLabel({ city: band.city, country: band.country })} find={Boolean(profile)} />}
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
               {band.isPrivate ? (
                 <Chip>
@@ -75,6 +80,7 @@ export function BandScreen() {
                 page.value && <Count n={page.value.followers} one="follower" many="followers" onClick={profile ? () => setOpen('followers') : undefined} />
               )}
               {band.genres?.length ? <span className="text-[14.5px] text-ink-3">{band.genres.map(genreLabel).join(', ')}</span> : null}
+              <CopyAddress address={band.slug} />
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -96,7 +102,7 @@ export function BandScreen() {
         </header>
 
         {status === 'in' && profile === null && membership && <Unfinished />}
-        {next && <NextUp concert={next} base={base} />}
+        {next && <NextUp concert={next} />}
 
         <Tabs
           value={tab}
@@ -121,9 +127,9 @@ export function BandScreen() {
                 </div>
               )}
               <SongList
-                base={`${base}/${ALL_SONGS}`}
+                of={band.slug}
                 canTake={Boolean(profile)}
-                songs={book.map((song) => ({ id: remote?.songs[song.id], slug: song.id, title: song.title, artist: song.artist, key: song.key, tempo: song.tempo }))}
+                songs={book.map((song) => ({ id: remote?.songs[song.id], slug: song.id, number: song.number, title: song.title, artist: song.artist, key: song.key, tempo: song.tempo }))}
                 empty={<Empty>{membership ? 'No songs yet. Add one, and its chords and words come along.' : 'No songs yet.'}</Empty>}
               />
             </>
@@ -148,7 +154,7 @@ export function BandScreen() {
               <ul className="m-0 flex list-none flex-col gap-3 p-0">
                 {[...coming, ...past].map((concert) => (
                   <li key={concert.slug}>
-                    <SetlistCard concert={concert} base={base} />
+                    <SetlistCard concert={concert} />
                   </li>
                 ))}
               </ul>
@@ -165,11 +171,11 @@ export function BandScreen() {
                   </Button>
                 </div>
               )}
-              {coming.length ? <Posters events={coming} base={base} /> : <Empty>Nothing planned.</Empty>}
+              {coming.length ? <Posters events={coming} /> : <Empty>Nothing planned.</Empty>}
               {past.length > 0 && (
                 <>
                   <SectionHead title="Played" className="mt-12" />
-                  <Posters events={past} base={base} />
+                  <Posters events={past} />
                 </>
               )}
             </>
@@ -177,9 +183,9 @@ export function BandScreen() {
         </TabPanel>
       </Page>
 
-      {membership && <EventSheet open={open === 'event'} onClose={close} onMade={(slug) => void navigate(`${base}/${slug}`)} />}
+      {membership && <EventSheet open={open === 'event'} onClose={close} onMade={(slug) => void navigate(eventPath(band.slug, getContent().getConcert(slug) ?? { slug }))} />}
       {open === 'song' && (
-        <AddSong concert={all} onClose={close} onAdded={(slug) => void navigate(`${base}/${ALL_SONGS}/${slug}`)} onOpen={(slug) => void navigate(`${base}/${ALL_SONGS}/${slug}`)} />
+        <AddSong concert={all} onClose={close} onAdded={toSong} onOpen={toSong} />
       )}
       {isOwner && (
         <>
@@ -190,6 +196,24 @@ export function BandScreen() {
       )}
       <CircleSheet of={open === 'followers' && remote ? { who: 'band', of: remote.bandId } : null} count={page.value?.followers ?? 0} onClose={close} />
     </>
+  )
+}
+
+/** Leads to everybody else who is there. Guests cannot look for people. */
+function From({ place, find }: { place: string; find: boolean }) {
+  const look = 'sc-tight mt-3 flex w-fit items-center gap-1.5 text-[15px] text-ink-2'
+  const inside = (
+    <>
+      <MapPin aria-hidden size={16} strokeWidth={2} className="text-ink-3" />
+      {place}
+    </>
+  )
+  return find ? (
+    <Link to={`/discover?q=${encodeURIComponent(place)}`} className={`${look} transition-colors duration-150 hover:text-ink`}>
+      {inside}
+    </Link>
+  ) : (
+    <p className={`${look} m-0`}>{inside}</p>
   )
 }
 
@@ -204,8 +228,8 @@ function Unfinished() {
 }
 
 /** What the band is getting ready for. The reason most people open this page. */
-function NextUp({ concert, base }: { concert: Concert; base: string }) {
-  const { setlistItems } = useContent()
+function NextUp({ concert }: { concert: Concert }) {
+  const { band, setlistItems } = useContent()
   const { memberId } = usePrefs()
   const items = setlistItems(concert)
   const count = songsIn(items)
@@ -213,7 +237,7 @@ function NextUp({ concert, base }: { concert: Concert; base: string }) {
   const facts = [when(concert.date, concert.startsAt), concert.venue].filter(Boolean).join(' · ')
   return (
     <Link
-      to={`${base}/${concert.slug}`}
+      to={eventPath(band.slug, concert)}
       className="group relative mb-8 flex items-center gap-5 overflow-hidden rounded-xl bg-card p-5 transition-[background-color,transform] duration-200 ease-out hover:bg-sunk active:scale-[0.993] sm:p-6"
     >
       {concert.photo && (
@@ -238,8 +262,8 @@ function NextUp({ concert, base }: { concert: Concert; base: string }) {
   )
 }
 
-function SetlistCard({ concert, base }: { concert: Concert; base: string }) {
-  const { setlistItems } = useContent()
+function SetlistCard({ concert }: { concert: Concert }) {
+  const { band, setlistItems } = useContent()
   const items = setlistItems(concert)
   const count = songsIn(items)
   const runtime = runtimeOf(items)
@@ -247,7 +271,7 @@ function SetlistCard({ concert, base }: { concert: Concert; base: string }) {
   const facts: ReactNode[] = [songsWord(count), runtime !== null && `≈${formatDuration(runtime)}`, when(concert.date)].filter(Boolean)
   return (
     <div className="group relative overflow-hidden rounded-lg bg-card transition-colors duration-200 hover:bg-sunk">
-      <Link to={`${base}/${concert.slug}`} className="flex items-center gap-4 p-5 pb-7">
+      <Link to={setlistPath(band.slug, concert)} className="flex items-center gap-4 p-5 pb-7">
         <span className="min-w-0 flex-1">
           <span className="sc-tight block text-[21px] leading-tight font-medium">{concert.title}</span>
           <span className="mt-1 block text-[14px] text-ink-2">{facts.join(' · ')}</span>
@@ -260,12 +284,13 @@ function SetlistCard({ concert, base }: { concert: Concert; base: string }) {
   )
 }
 
-function Posters({ events, base }: { events: readonly Concert[]; base: string }) {
+function Posters({ events }: { events: readonly Concert[] }) {
+  const { band } = useContent()
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
       {events.map((concert) => (
         <div key={concert.slug} className="@container">
-          <EventPoster to={`${base}/${concert.slug}`} title={concert.title} date={concert.date} time={concert.startsAt} venue={concert.venue} photo={concert.photo} />
+          <EventPoster to={eventPath(band.slug, concert)} title={concert.title} date={concert.date} time={concert.startsAt} venue={concert.venue} photo={concert.photo} />
         </div>
       ))}
     </div>
