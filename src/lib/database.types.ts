@@ -5,6 +5,43 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      addresses: {
+        Row: {
+          address: string;
+          band_id: string | null;
+          since: string;
+          user_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          address: string;
+          band_id?: string | null;
+          since?: string;
+          user_id?: string | null;
+        };
+        Update: {
+          address?: string;
+          band_id?: string | null;
+          since?: string;
+          user_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "addresses_band_id_fkey";
+            columns: ["band_id"];
+            isOneToOne: false;
+            referencedRelation: "bands";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "addresses_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
       band_follows: {
         Row: {
           band_id: string;
@@ -221,6 +258,7 @@ export type Database = {
           name: string;
           personal_of: string | null;
           photo: string | null;
+          search: string;
           slug: string;
           tagline: string | null;
           visibility: string;
@@ -234,6 +272,7 @@ export type Database = {
           name: string;
           personal_of?: string | null;
           photo?: string | null;
+          search?: never;
           slug: string;
           tagline?: string | null;
           visibility?: string;
@@ -246,6 +285,7 @@ export type Database = {
           name?: string;
           personal_of?: string | null;
           photo?: string | null;
+          search?: never;
           slug?: string;
           tagline?: string | null;
           visibility?: string;
@@ -537,6 +577,8 @@ export type Database = {
       profiles: {
         Row: {
           about: string | null;
+          city: string | null;
+          country: string | null;
           created_at: string;
           first_name: string;
           followers: number;
@@ -546,6 +588,7 @@ export type Database = {
           last_name: string | null;
           name: string;
           photo: string | null;
+          search: string;
           slug: string;
           user_id: string;
           visibility: string;
@@ -553,6 +596,8 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           about?: string | null;
+          city?: string | null;
+          country?: string | null;
           created_at?: string;
           first_name: string;
           followers?: number;
@@ -562,12 +607,15 @@ export type Database = {
           last_name?: string | null;
           name?: never;
           photo?: string | null;
+          search?: never;
           slug: string;
           user_id: string;
           visibility?: string;
         };
         Update: {
           about?: string | null;
+          city?: string | null;
+          country?: string | null;
           created_at?: string;
           first_name?: string;
           followers?: number;
@@ -577,6 +625,7 @@ export type Database = {
           last_name?: string | null;
           name?: never;
           photo?: string | null;
+          search?: never;
           slug?: string;
           user_id?: string;
           visibility?: string;
@@ -901,9 +950,18 @@ export type Database = {
           user_id: string;
         }[];
       };
+      check_addresses: {
+        Args: { band?: string; wanted: string[] };
+        Returns: {
+          address: string;
+          state: string;
+        }[];
+      };
+      choose_address: { Args: { band?: string; wanted: string }; Returns: string };
       claim_invites: { Args: Record<PropertyKey, never>; Returns: number };
       create_band: {
         Args: {
+          address?: string;
           genres?: string[];
           name: string;
           parts: Json;
@@ -919,7 +977,10 @@ export type Database = {
       };
       create_profile: {
         Args: {
+          address?: string;
           born_on?: string;
+          city?: string;
+          country?: string;
           first_name: string;
           genres?: string[];
           instruments: string[];
@@ -931,6 +992,13 @@ export type Database = {
         Returns: string;
       };
       event_headcount: { Args: { event: string }; Returns: number };
+      find_address: {
+        Args: { address: string };
+        Returns: {
+          kind: string;
+          slug: string;
+        }[];
+      };
       invite_somebody: { Args: Record<PropertyKey, never>; Returns: string };
       is_address_invited: { Args: { address: string }; Returns: boolean };
       peek_invite: { Args: { token: string }; Returns: Json };

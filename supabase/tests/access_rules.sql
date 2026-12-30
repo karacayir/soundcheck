@@ -503,6 +503,75 @@ begin
   select count(*) into n from public.bands where slug = address;
   assert n = 0, 'a new band is private';
 
+  -- addresses: people and bands share one list -------------------------------
+  perform set_config('request.jwt.claims', json_build_object('sub', newcomer, 'role', 'authenticated')::text, true);
+  begin
+    perform 1 from public.addresses;
+    assert false, 'the list itself is not to be read';
+  exception when insufficient_privilege then null; end;
+  begin
+    update public.profiles set slug = 'past-the-check' where user_id = newcomer;
+    assert false, 'an address must not be changed past the check';
+  exception when insufficient_privilege then null; end;
+  select slug into address from public.profiles where user_id = newcomer;
+  assert (select array_agg(c.state order by c.address) from public.check_addresses(array['a-free-one', 'discover', address, 'No Good', 'x']) c)
+    is not distinct from (select array_agg(v.state order by v.address) from (values ('a-free-one', 'free'), ('discover', 'taken'), (address, 'yours'), ('No Good', 'taken'), ('x', 'taken')) v (address, state)),
+    'what is free, taken and their own';
+  assert public.choose_address('first-violin') = 'first-violin', 'a person may choose an address';
+  select count(*) into n from public.bands where personal_of = newcomer and slug = 'first-violin';
+  assert n = 1, 'their songs go along';
+  assert (select f.slug from public.find_address(address) f) = 'first-violin', 'the old address leads to the new one';
+  assert (select f.kind from public.find_address('First-Violin') f) = 'person', 'capitals do not matter';
+  foreach address in array array['discover', 'x', 'no--good', 'Capital', 'far-too-long-for-anybody-to-type-it'] loop
+    begin
+      perform public.choose_address(address);
+      assert false, 'nobody can have the address ' || address;
+    exception when raise_exception then null; end;
+  end loop;
+
+  -- of a band: only by its owner, and never one that a person has
+  begin
+    perform public.choose_address('not-yours', a);
+    assert false, 'only an owner chooses the address of a band';
+  exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claims', json_build_object('sub', owner_a, 'role', 'authenticated')::text, true);
+  begin
+    perform public.choose_address('first-violin', a);
+    assert false, 'a band must not take the address of a person';
+  exception when unique_violation then null; end;
+  assert (select state from public.check_addresses(array['first-violin'], a)) = 'taken', 'and it should say so before';
+  perform public.choose_address('the-a-band', a);
+  begin
+    perform public.create_band('Copy', '[{"slug":"keys","label":"Keys"}]', address => 'the-a-band');
+    assert false, 'a new band must not take an address either';
+  exception when raise_exception then null; end;
+  assert public.create_band('Discover', '[{"slug":"keys","label":"Keys"}]') = 'discover-2', 'the app keeps its own addresses';
+  assert public.create_band('Кино', '[{"slug":"keys","label":"Keys"}]') ~ '^band-[0-9]+$', 'a name in other letters gets a number';
+  for n in 1..7 loop perform public.choose_address('the-a-band-' || n, a); end loop;
+  assert not exists (select 1 from public.find_address('the-a-band-1')), 'only five old addresses are kept';
+  assert exists (select 1 from public.find_address('the-a-band-2')), 'five of them are';
+
+  -- signed out: a public band is found, and a person is not
+  set local role anon;
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  assert (select f.slug from public.find_address('the-a-band-3') f) = 'the-a-band-7', 'an old link to a band works for anybody';
+  assert not exists (select 1 from public.find_address('first-violin')), 'nobody signed out learns who is here';
+  begin
+    perform 1 from public.check_addresses(array['anything']);
+    assert false, 'only somebody who was invited looks for an address';
+  exception when insufficient_privilege then null; end;
+  set local role authenticated;
+
+  -- a place is a city and a country, and people are found by it
+  perform set_config('request.jwt.claims', json_build_object('sub', newcomer, 'role', 'authenticated')::text, true);
+  update public.profiles set city = 'İstanbul', country = 'TR' where user_id = newcomer;
+  select count(*) into n from public.profiles where user_id = newcomer and search like '%istanbul-tr%' and search like '%first-violin%';
+  assert n = 1, 'found by address and by city, without accents';
+  begin
+    update public.profiles set country = null where user_id = newcomer;
+    assert false, 'no city without its country';
+  exception when check_violation then null; end;
+
   -- an address that a band has invited may sign in, any other may not
   set local role anon;
   assert not public.is_address_invited('nobody@example.test'), 'an address nobody has invited';

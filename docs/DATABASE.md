@@ -45,6 +45,24 @@ Saving a song that somebody else changed meanwhile is refused.
 Songs are identified by a uuid. The slug is only the readable end of the web
 address, and is numbered when two songs in a band share a name.
 
+## Addresses
+
+`/<address>` is a person or a band, so both take theirs from one list, `addresses`.
+`profiles.slug` and `bands.slug` are the ones they have now. The list has those and up
+to five that each of them had before, which nobody else can take. A trigger keeps it,
+and refuses an address that somebody has. Nobody can read the list: `find_address`
+says who is at an address, and only if the caller may see them, `check_addresses` says
+which ones are free, and `choose_address` moves a person or a band. What the app needs
+itself is in `private.is_reserved`.
+
+Somebody's own songs have the address of the person, and are not on the list.
+
+## Places
+
+`profiles.city` and `profiles.country`, both or neither. `profiles.search` is worked out
+from the name, the address and the place, without accents, and is what Discover looks
+through.
+
 ## Invite only
 
 Anybody can have an account: guests need one to answer to a gig. An account is let
