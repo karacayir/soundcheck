@@ -14,8 +14,6 @@ const secondsOf = (iso: string) => {
   const [, d, h, m, s] = iso.match(/^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/) ?? []
   return Number(d ?? 0) * 86_400 + Number(h ?? 0) * 3600 + Number(m ?? 0) * 60 + Number(s ?? 0)
 }
-/** YouTube writes titles for a web page. */
-const unescape = (text: string) => text.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
 
 export async function videosById(ids: string[], key: string): Promise<Video[]> {
   if (!ids.length) return []
@@ -28,7 +26,7 @@ export async function videosById(ids: string[], key: string): Promise<Video[]> {
     const item = found.get(id)
     if (!item || item.snippet.liveBroadcastContent !== 'none') return []
     const { title, channelTitle, thumbnails } = item.snippet
-    return [{ id, title: unescape(title), channel: channelTitle, seconds: secondsOf(item.contentDetails.duration), art: (thumbnails['medium'] ?? thumbnails['default'])!.url }]
+    return [{ id, title, channel: channelTitle, seconds: secondsOf(item.contentDetails.duration), art: (thumbnails['medium'] ?? thumbnails['default'])!.url }]
   })
 }
 
