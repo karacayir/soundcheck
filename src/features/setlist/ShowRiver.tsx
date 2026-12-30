@@ -11,8 +11,8 @@ export function setHeat(items: SetlistItem[]): number {
 }
 
 /**
- * A show at a glance, first song on the left. No two sets draw the same one,
- * so it does the job of a cover picture.
+ * A show at a glance, first song on the left: a thin line along the edge of a
+ * card. No two sets draw the same one.
  */
 export function ShowRiver({ concert, className }: { concert: Concert; className?: string }) {
   const { setlistItems } = useContent()
@@ -26,5 +26,5 @@ export function ShowRiver({ concert, className }: { concert: Concert; className?
       })),
     [concert, setlistItems],
   )
-  return <River stretches={stretches} length={stretches.length} className={className} />
+  return <River stretches={stretches} length={stretches.length} density={0.3} className={className} />
 }

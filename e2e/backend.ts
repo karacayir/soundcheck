@@ -10,8 +10,15 @@ const tokens = () => ({
   expires_at: Math.floor(Date.now() / 1000) + 3600,
 })
 
-/** A tiny stand-in for the database: one band, two songs, one event. */
-export async function backend(context: BrowserContext, options: { joined: boolean }) {
+/** What the guest has said about themselves, for tests that begin after the welcome. */
+export const PROFILE = {
+  user_id: user.id, slug: 'selcuk-demir', first_name: 'Selçuk', last_name: 'Demir', name: 'Selçuk Demir', photo: null, about: null,
+  instruments: ['keys', 'vocals'], genres: ['funk'], visibility: 'public', followers: 2, following: 0, created_at: '2026-12-30',
+  profile_details: { born_on: '1990-05-17', reasons: ['band'] },
+}
+
+/** A tiny stand-in for the database: one band, two songs, one event, and two other people. */
+export async function backend(context: BrowserContext, options: { joined: boolean; /** They have been through the welcome. */ profile?: boolean; invited?: boolean }) {
   const { songs } = loadContent()
   const band_id = 'band-1'
   const song = (id: string, slug: string, title: string, own: object = {}) => ({
@@ -21,7 +28,17 @@ export async function backend(context: BrowserContext, options: { joined: boolea
     ...own,
   })
   const tables: Record<string, Record<string, unknown>[]> = {
-    bands: [{ id: band_id, slug: 'funky-monkey', name: 'Funky Monkey', tagline: null }],
+    bands: [
+      { id: band_id, slug: 'funky-monkey', name: 'Funky Monkey', tagline: null, photo: null, genres: ['funk'], followers: 4, visibility: 'public', personal_of: null },
+      { id: 'band-2', slug: 'night-bus', name: 'Night Bus', tagline: 'The last one home', photo: null, genres: ['soul'], followers: 9, visibility: 'public', personal_of: null },
+    ],
+    profiles: [
+      { ...PROFILE, user_id: 'user-2', slug: 'doga-simsek', first_name: 'Doğa', last_name: 'Şimşek', name: 'Doğa Şimşek', instruments: ['drums'], about: 'Early, loud.' },
+      { ...PROFILE, user_id: 'user-3', slug: 'elif-kaya', first_name: 'Elif', last_name: 'Kaya', name: 'Elif Kaya', instruments: ['cello', 'piano'], genres: ['baroque'] },
+    ],
+    profile_follows: [],
+    band_follows: [],
+    setlists: [],
     band_roles: [{ id: 'r1', band_id, slug: 'keys', label: 'Keys', slots: 1, view: 'musician', position: 0 }],
     band_members: [
       { id: 'm1', band_id, slug: 'selcuk', first_name: 'Selçuk', last_name: null, position: 0 },
@@ -48,9 +65,23 @@ export async function backend(context: BrowserContext, options: { joined: boolea
     setlist_lineup: [{ item_id: 'i0', role_id: 'r1', member_id: 'm1', band_id, position: 0 }],
     event_rsvps: [],
   }
+  /** What the end of the welcome does in the database: a profile, and a book for their own songs. */
+  const makeProfile = (own: object = {}) => {
+    const profile = { ...PROFILE, ...own }
+    tables['profiles']!.push(profile)
+    tables['bands']!.push({ id: 'book-1', slug: profile.slug, name: profile.name, tagline: null, photo: null, genres: [], followers: 0, visibility: 'private', personal_of: user.id })
+    tables['band_members']!.push({ id: 'me-1', band_id: 'book-1', slug: 'me', first_name: profile.first_name, last_name: profile.last_name, position: 0 })
+    return profile
+  }
+  if (options.profile) makeProfile()
   const state = {
     tables,
     joined: options.joined,
+    /** Somebody let them in. */
+    invited: options.invited ?? (options.joined || Boolean(options.profile)),
+    /** Every call of a function, with what came along. */
+    calls: [] as { name: string; args: Record<string, unknown> }[],
+    photos: [] as string[],
     /** The song that the tests edit, as everybody else sees it now. */
     song: tables['songs']![0]!,
     lyrics: tables['song_lyrics']![0]!,
@@ -73,7 +104,47 @@ export async function backend(context: BrowserContext, options: { joined: boolea
     if (state.offline && request.method() === 'GET') return route.abort()
     const signedIn = (request.headers()['authorization'] ?? '').includes('token-1')
 
-    if (path === 'otp') return json({})
+    if (url.pathname.startsWith('/storage/v1/object/')) {
+      if (request.method() === 'GET') return route.fulfill({ contentType: 'image/png', body: PIXEL })
+      if (request.method() === 'POST') state.photos.push(url.pathname.split('/photos/')[1]!)
+      return json({ Key: url.pathname })
+    }
+    if (path.startsWith('rpc/')) state.calls.push({ name: path.slice(4), args: (request.postDataJSON() ?? {}) as Record<string, unknown> })
+    if (path === 'otp') {
+      // Nobody has invited this address, and they did not come by an invite.
+      if (request.postDataJSON().create_user === false && request.postDataJSON().email.startsWith('stranger')) {
+        return json({ code: 422, error_code: 'otp_disabled', msg: 'Signups not allowed for otp' }, 422)
+      }
+      return json({})
+    }
+    if (path === 'rpc/is_address_invited') return json(false)
+    if (path === 'rpc/am_i_invited') return json(state.invited)
+    if (path === 'rpc/peek_personal_invite') return json(options.invited === false ? null : { from: 'Doğa Şimşek', first: 'Doğa', photo: null, instruments: ['drums'] })
+    if (path === 'rpc/accept_personal_invite') {
+      state.invited = true
+      return json(null)
+    }
+    if (path === 'rpc/invite_somebody') return json('secret-2')
+    if (path === 'rpc/create_profile') {
+      const { born_on, reasons, ...own } = request.postDataJSON() as Record<string, unknown> & { first_name: string; last_name?: string }
+      return json(makeProfile({ ...own, slug: 'new-here', name: [own.first_name, own.last_name].filter(Boolean).join(' '), followers: 0, profile_details: { born_on, reasons } }).slug)
+    }
+    if (path === 'rpc/create_band') {
+      const { name, parts } = request.postDataJSON() as { name: string; parts: { slug: string; label: string; mine: boolean }[] }
+      const band_id = 'band-3'
+      tables['bands']!.push({ id: band_id, slug: 'new-band', name, tagline: null, photo: null, genres: [], followers: 0, visibility: 'private', personal_of: null, owner: true })
+      tables['band_roles']!.push(...parts.map((part, position) => ({ id: `n${position}`, band_id, slug: part.slug, label: part.label, slots: 1, view: 'musician', position })))
+      tables['band_members']!.push({ id: 'm9', band_id, slug: 'selcuk', first_name: 'Selçuk', last_name: 'Demir', position: 0 })
+      tables['member_roles']!.push(...parts.flatMap((part, position) => (part.mine ? [{ member_id: 'm9', role_id: `n${position}`, band_id, position }] : [])))
+      return json('new-band')
+    }
+    if (path === 'rpc/band_people') {
+      return json(request.postDataJSON().band === band_id ? [{ member_id: 'm2', user_id: 'user-2', slug: 'doga-simsek', photo: null, instruments: ['drums'] }] : [])
+    }
+    if (path === 'rpc/profile_bands') {
+      const { id, slug, name, tagline, photo, genres, followers } = tables['bands']![0]!
+      return json([{ id, slug, name, tagline, photo, genres, followers, plays: ['keys'] }])
+    }
     if (path === 'verify') {
       if (request.postDataJSON().token !== '123456') {
         return json({ code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' }, 403)
@@ -93,6 +164,7 @@ export async function backend(context: BrowserContext, options: { joined: boolea
     }
     if (path === 'rpc/accept_invite') {
       state.joined = true
+      state.invited = true
       const { member, first_name, last_name } = request.postDataJSON() as Record<string, string>
       Object.assign(tables['band_members']!.find((m) => m['id'] === member)!, { first_name, last_name })
       return json('funky-monkey')
@@ -118,7 +190,33 @@ export async function backend(context: BrowserContext, options: { joined: boolea
       return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } })
     }
     if (path === 'band_users') {
-      return json(state.joined && signedIn ? [{ access: 'editor', bands: { slug: 'funky-monkey' }, band_members: { id: 'm1', slug: 'selcuk' } }] : [])
+      if (!signedIn) return json([])
+      if (!url.searchParams.get('select')?.includes('bands')) return json([{ member_id: 'm1', user_id: user.id, access: 'editor' }])
+      const mine = tables['bands']!.filter((band) => band['personal_of'] === user.id || band['owner'] || (state.joined && band['id'] === band_id))
+      return json(mine.map((bands) => ({
+        access: bands['id'] === band_id ? 'editor' : 'owner',
+        bands,
+        band_members: bands['id'] === band_id ? { id: 'm1', slug: 'selcuk' } : tables['band_members']!.find((m) => m['band_id'] === bands['id']),
+      })))
+    }
+    if (request.method() === 'GET' && path === 'bands' && url.searchParams.get('select')?.includes('songs(')) {
+      const book = tables['bands']!.filter((band) => url.searchParams.get('personal_of') === `eq.${String(band['personal_of'])}`)
+      return json(book.map((band) => ({ ...band, songs: tables['songs']!.filter((s) => s['band_id'] === band['id']) })))
+    }
+    if (['profiles', 'profile_details', 'bands', 'events'].includes(path) && request.method() === 'PATCH') {
+      const found = matching(tables[path === 'profile_details' ? 'profiles' : path]!, url)
+      for (const row of found) Object.assign(row, path === 'profile_details' ? { profile_details: { ...(row['profile_details'] as object), ...request.postDataJSON() } } : request.postDataJSON())
+      return json(found.map((row) => ({ ...row, name: row['first_name'] ? [row['first_name'], row['last_name']].filter(Boolean).join(' ') : row['name'] })))
+    }
+    if (path.endsWith('_follows') && request.method() !== 'GET') {
+      if (request.method() === 'POST') tables[path]!.push({ follower: user.id, ...request.postDataJSON() })
+      else tables[path] = tables[path]!.filter((row) => !matching([row], url).length)
+      return route.fulfill({ status: 201, headers: { 'access-control-allow-origin': '*' } })
+    }
+    if (request.method() === 'POST' && ['events', 'setlists', 'band_members', 'band_roles', 'member_roles', 'song_lyrics'].includes(path)) {
+      const rows = [request.postDataJSON()].flat() as Record<string, unknown>[]
+      tables[path]!.push(...rows.map((row) => ({ id: `new-${tables[path]!.length}`, archived_at: null, version: 1, ...row })))
+      return route.fulfill({ status: 201, headers: { 'access-control-allow-origin': '*' } })
     }
     if (path === 'songs' && request.method() === 'PATCH') {
       // Row level security: nobody else finds a row to change.
@@ -153,15 +251,42 @@ export async function backend(context: BrowserContext, options: { joined: boolea
       state.rsvp = request.postDataJSON()
       return route.fulfill({ status: 201, headers: { 'access-control-allow-origin': '*' } })
     }
-    const rows = (tables[path] ?? []).toSorted((a, b) => {
+    const found = matching(tables[path] ?? [], url).toSorted((a, b) => {
       const [by, way] = url.searchParams.get('order')?.split('.') ?? []
       return by === 'position' && path === 'setlist_items' ? (way === 'desc' ? -1 : 1) * (Number(a['position']) - Number(b['position'])) : 0
     })
-    const id = url.searchParams.get('id') ?? url.searchParams.get('song_id')
-    const found = id ? rows.filter((r) => `eq.${String(r['id'] ?? r['song_id'])}` === id) : rows
-    return json(request.headers()['accept']?.includes('vnd.pgrst.object') ? found[0] : found)
+    // Nobody without a profile sees anybody else's.
+    if (path === 'profiles' && !(signedIn && tables['profiles']!.some((p) => p['user_id'] === user.id))) return json([])
+    const wanted = url.searchParams.get('select') ?? ''
+    const rows = found.map((row) => ({
+      ...row,
+      ...(wanted.includes('band_roles(') && { band_roles: tables['band_roles']!.filter((r) => r['band_id'] === row['id']), band_members: [{ count: tables['band_members']!.filter((m) => m['band_id'] === row['id']).length }] }),
+      ...(wanted.includes('bands!inner') && { bands: tables['bands']!.find((band) => band['id'] === row['band_id']) }),
+      ...(wanted.includes('profiles!') && { profiles: tables['profiles']!.find((p) => p['user_id'] === (wanted.includes('followed_fkey') ? row['followed'] : row['follower'])) }),
+    }))
+    return json(request.headers()['accept']?.includes('vnd.pgrst.object') ? rows[0] : rows)
   })
   return state
+}
+
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64')
+
+/** The few filters that the app uses, for columns that the rows have. */
+function matching(rows: Record<string, unknown>[], url: URL) {
+  return rows.filter((row) =>
+    [...url.searchParams].every(([column, filter]) => {
+      if (!(column in row)) return true
+      const value = row[column]
+      const [how = '', ...rest] = filter.split('.')
+      const wanted = rest.join('.')
+      if (how === 'eq') return String(value) === wanted
+      if (how === 'is') return value === null
+      if (how === 'in') return wanted.slice(1, -1).split(',').includes(String(value))
+      if (how === 'like') return String(value).includes(wanted.replaceAll('%', ''))
+      if (how === 'cs') return wanted.slice(1, -1).split(',').every((word) => (value as string[]).includes(word))
+      return true
+    }),
+  )
 }
 
 /** Signed in from the start, for tests about what comes after that. */

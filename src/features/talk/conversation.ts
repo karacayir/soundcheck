@@ -1,3 +1,4 @@
+import { keyOf } from '@/content'
 import type { Song } from '@/content/types'
 import { api, ApiError } from '@/features/adding/api'
 import { whenFilled } from '@/features/adding/job'
@@ -43,7 +44,7 @@ export interface Hands {
 
 const NOTHING: Talk = { messages: [], doing: null }
 const talks = createStore<Record<string, Talk>>({})
-export const useTalk = (slug: string): Talk => useStore(talks, (all) => all[slug] ?? NOTHING)
+export const useTalk = (slug: string): Talk => useStore(talks, (all) => all[keyOf(slug)] ?? NOTHING)
 
 /** What was said, the way the server wants to hear it again. */
 const turns = new Map<string, Turn[]>()
@@ -68,19 +69,22 @@ function remember(slug: string, ...more: Turn[]): void {
   turns.set(slug, all.slice(Math.max(0, from)))
 }
 
-export function say(slug: string, text: string, hands: Hands): void {
+export function say(song: string, text: string, hands: Hands): void {
+  // From here on `slug` is what `keyOf` made of it: it goes on while another band is open.
+  const slug = keyOf(song)
   change(slug, (talk) => ({ ...talk, messages: [...talk.messages.filter((m) => !m.failed), { id: ++last, from: 'person', text }] }))
   remember(slug, { from: 'person', text })
   void answer(slug, hands)
 }
 
 /** The same once more, after the connection was gone. */
-export function sayAgain(slug: string, hands: Hands): void {
+export function sayAgain(song: string, hands: Hands): void {
+  const slug = keyOf(song)
   change(slug, (talk) => ({ ...talk, messages: talk.messages.filter((m) => !m.failed) }))
   void answer(slug, hands)
 }
 
-export const stopTalking = (slug: string): void => running.get(slug)?.abort()
+export const stopTalking = (song: string, band?: string): void => running.get(keyOf(song, band))?.abort()
 
 async function answer(slug: string, hands: Hands): Promise<void> {
   // What was asked while it was still busy is answered in one go with that.

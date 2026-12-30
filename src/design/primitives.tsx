@@ -1,13 +1,8 @@
 import { X } from 'lucide-react'
-import { useEffect, type AnimationEvent, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type PointerEvent, type ReactNode } from 'react'
 
 export function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ')
-}
-
-/** Drops the `sc-condense` mask once an element has finished arriving. */
-export function arrived(event: AnimationEvent<HTMLElement>): void {
-  if (event.animationName === 'sc-condense') event.currentTarget.classList.remove('sc-condense')
 }
 
 /* ------------------------------------------------------------------ text -- */
@@ -115,7 +110,7 @@ export function Button({
     solid: 'bg-accent text-on-accent hover:bg-accent-hover',
     soft: active
       ? 'bg-accent-soft text-accent'
-      : 'bg-sunk text-ink hover:bg-ink hover:text-bg',
+      : 'bg-sunk text-ink hover:bg-lift',
     quiet: active ? 'bg-sunk text-ink' : 'text-ink-2 hover:bg-sunk hover:text-ink',
   } as const
 
@@ -124,7 +119,7 @@ export function Button({
       type="button"
       className={cx(
         'sc-tight inline-flex shrink-0 items-center justify-center rounded-full font-medium',
-        'transition-all duration-200 ease-[var(--ease-smooth)] active:scale-[0.97]',
+        'transition-[background-color,color,transform,opacity] duration-150 ease-out active:scale-[0.97]',
         'disabled:pointer-events-none disabled:opacity-40',
         sizes[size],
         variants[variant],
@@ -145,13 +140,13 @@ export function IconButton({
     <button
       type="button"
       className={cx(
-        'inline-flex shrink-0 items-center justify-center rounded-full transition-all',
-        'duration-200 ease-[var(--ease-smooth)] active:scale-90',
+        'inline-flex shrink-0 items-center justify-center rounded-full',
+        'transition-[background-color,color,transform,opacity] duration-150 ease-out active:scale-90',
         'disabled:pointer-events-none disabled:opacity-30',
         size === 'sm' ? 'size-8' : 'size-10',
         active
           ? 'bg-accent text-on-accent'
-          : 'bg-sunk text-ink-2 hover:bg-ink hover:text-bg',
+          : 'bg-sunk text-ink-2 hover:bg-lift hover:text-ink',
         className,
       )}
       {...rest}
@@ -176,7 +171,7 @@ export function Segmented<T extends string>({
     <div role="tablist" className={cx('relative flex rounded-full bg-sunk p-1', className)}>
       <span
         aria-hidden
-        className="absolute inset-y-1 left-1 rounded-full bg-ink transition-transform duration-400 ease-[var(--ease-smooth)]"
+        className="absolute inset-y-1 left-1 rounded-full bg-ink transition-transform duration-260 ease-[var(--ease-smooth)]"
         style={{
           width: `calc((100% - 0.5rem) / ${options.length})`,
           transform: `translateX(${Math.max(0, at) * 100}%)`,
@@ -292,6 +287,15 @@ export function Stepper({
   )
 }
 
+/** How far down it has to be pulled to close, and how fast is a flick. */
+const PULLED = 96
+const FLICK = 0.5
+
+/**
+ * A panel: from below on a phone, where it can be pulled down again, and in the
+ * middle of a wide screen. A native dialog, so it takes the focus, gives it
+ * back, and closes on Escape by itself.
+ */
 export function Sheet({
   open,
   onClose,
@@ -303,38 +307,74 @@ export function Sheet({
   title: string
   children: ReactNode
 }) {
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  const ref = useRef<HTMLDialogElement>(null)
+  // It still shows what was in it while it closes.
+  const [shown, setShown] = useState(open)
+  if (open && !shown) setShown(true)
+  const last = useRef(children)
+  if (open) last.current = children
 
-  if (!open) return null
+  useEffect(() => {
+    const dialog = ref.current
+    if (!dialog) return
+    if (open && !dialog.open) dialog.showModal()
+    if (open || !dialog.open) return
+    dialog.close()
+    const timer = setTimeout(() => setShown(false), 280)
+    return () => clearTimeout(timer)
+  }, [open, shown])
+
+  const pull = useRef({ from: 0, at: 0, y: 0 })
+  const onDown = (event: PointerEvent) => {
+    if (event.pointerType === 'mouse' || (event.target as Element).closest('button')) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    pull.current = { from: event.clientY, at: event.timeStamp, y: 0 }
+    ref.current?.setAttribute('data-pulled', '')
+  }
+  const onMove = (event: PointerEvent) => {
+    if (!ref.current?.hasAttribute('data-pulled')) return
+    pull.current.y = Math.max(0, event.clientY - pull.current.from)
+    ref.current.style.setProperty('--sc-pull', `${pull.current.y}px`)
+  }
+  const onUp = (event: PointerEvent) => {
+    const dialog = ref.current
+    if (!dialog?.hasAttribute('data-pulled')) return
+    dialog.removeAttribute('data-pulled')
+    dialog.style.removeProperty('--sc-pull')
+    const { y, at } = pull.current
+    if (y > PULLED || (y > 16 && y / (event.timeStamp - at) > FLICK)) onClose()
+  }
+
+  if (!open && !shown) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end sm:justify-center sm:p-6">
-      <button
-        type="button"
-        aria-label="Close"
-        onClick={onClose}
-        className="absolute inset-0 bg-night/45 backdrop-blur-[3px]"
-        style={{ animation: 'sc-fade 200ms var(--ease-smooth)' }}
-      />
-      <div
-        onAnimationEnd={arrived}
-        className="sc-sh-lg sc-condense relative mx-auto max-h-[84vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-card sm:rounded-2xl"
-      >
-        <div className="sticky top-0 z-10 flex items-center justify-between bg-card px-5 pt-5 pb-3">
+    <dialog
+      ref={ref}
+      aria-label={title}
+      className="sc-sheet"
+      onCancel={(event) => {
+        event.preventDefault()
+        onClose()
+      }}
+      // Everything inside is in the div, so a click on the dialog itself is one next to it.
+      onPointerDown={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <div className="safe-b flex max-h-[88dvh] flex-col">
+        <div
+          onPointerDown={onDown}
+          onPointerMove={onMove}
+          onPointerUp={onUp}
+          onPointerCancel={onUp}
+          className="relative flex shrink-0 touch-none items-center justify-between px-5 pt-6 pb-3 sm:touch-auto sm:pt-5"
+        >
+          <span aria-hidden className="absolute top-2 left-1/2 h-1 w-9 -translate-x-1/2 rounded-full bg-lift sm:hidden" />
           <h2 className="m-0 text-[22px]">{title}</h2>
           <IconButton size="sm" onClick={onClose} aria-label="Close">
             <X size={15} strokeWidth={2.25} />
           </IconButton>
         </div>
-        <div className="px-5 pb-6">{children}</div>
+        <div className="min-h-0 overflow-y-auto overscroll-contain px-5 pb-6">{open ? children : last.current}</div>
       </div>
-    </div>
+    </dialog>
   )
 }

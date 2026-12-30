@@ -10,6 +10,12 @@ import { dustClock, reducedMotion } from './clock'
  */
 export type Figure = 'setlist' | 'lyrics' | 'chart' | 'dial' | 'pulse' | 'offline'
 
+/** Lines on a 24 by 24 grid, such as an instrument. Without any, it stays a cloud. */
+export interface Drawing {
+  name: string
+  paths: readonly string[]
+}
+
 const W = 320
 const H = 240
 const GRAINS = 5200
@@ -140,16 +146,37 @@ interface Targets {
   ink: Uint8Array
 }
 
-const cache = new Map<Figure, Targets>()
+function paintDrawing(c: CanvasRenderingContext2D, { paths }: Drawing) {
+  if (!paths.length) {
+    c.fillStyle = INK
+    c.beginPath()
+    c.ellipse(W / 2, H / 2, 130, 46, 0, 0, Math.PI * 2)
+    c.fill()
+    return
+  }
+  const size = H / 25
+  c.setTransform(size, 0, 0, size, W / 2 - 12 * size, H / 2 - 12 * size)
+  c.lineWidth = 1.15
+  c.lineCap = 'round'
+  c.lineJoin = 'round'
+  paths.forEach((path, i) => {
+    c.strokeStyle = i ? INK : ORANGE
+    c.stroke(new Path2D(path))
+  })
+}
 
-function sample(figure: Figure): Targets {
-  const known = cache.get(figure)
+const nameOf = (figure: Figure | Drawing): string => (typeof figure === 'string' ? figure : `drawing ${figure.name}`)
+const cache = new Map<string, Targets>()
+
+function sample(figure: Figure | Drawing): Targets {
+  const known = cache.get(nameOf(figure))
   if (known) return known
   const canvas = document.createElement('canvas')
   canvas.width = W
   canvas.height = H
   const c = canvas.getContext('2d', { willReadFrequently: true })!
-  PAINT[figure](c)
+  if (typeof figure === 'string') PAINT[figure](c)
+  else paintDrawing(c, figure)
   const { data } = c.getImageData(0, 0, W, H)
   const filled: number[] = []
   for (let i = 0; i < W * H; i++) if (data[i * 4 + 3]! > 128) filled.push(i)
@@ -165,21 +192,22 @@ function sample(figure: Figure): Targets {
     const gr = data[at * 4 + 1]! > 128
     out.ink[g] = r && gr ? 3 : r ? 0 : gr ? 2 : 1
   }
-  cache.set(figure, out)
+  cache.set(nameOf(figure), out)
   return out
 }
 
-export function Figures({ figure, className }: { figure: Figure; className?: string }) {
+export function Figures({ figure, className }: { figure: Figure | Drawing; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const current = useRef(figure)
   current.current = figure
   const changed = useRef(0)
+  const name = nameOf(figure)
 
   useEffect(() => {
     changed.current = performance.now()
     dustClock().wake()
     if (reducedMotion()) ref.current?.dispatchEvent(new Event('settle'))
-  }, [figure])
+  }, [name])
 
   useEffect(() => {
     const canvas = ref.current

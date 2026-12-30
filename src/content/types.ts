@@ -12,12 +12,21 @@ import type {
 
 export type Member = z.infer<typeof MemberSchema>
 export type Role = z.infer<typeof RoleSchema>
-export type Band = z.infer<typeof BandSchema>
+export type Band = z.infer<typeof BandSchema> & {
+  /** A file in the bucket `photos` (see `features/people/photo.ts`). */
+  photo?: string
+  genres?: string[]
+  /** Only the people in it can see it. */
+  isPrivate?: boolean
+  /** Not a band but the songs of one person: their account. */
+  personal?: string
+}
 export type Concert = z.infer<typeof ConcertSchema> & {
   /** `20:30`, local to the venue. */
   startsAt?: string
   /** Guests may say whether they are coming. */
   rsvpOpen?: boolean
+  photo?: string
 }
 export type SetlistEntry = z.infer<typeof SetlistEntrySchema>
 export type SongEntry = Extract<SetlistEntry, { kind: 'song' }>

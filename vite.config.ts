@@ -44,6 +44,20 @@ export default defineConfig({
         globIgnores: ['previews/**', '_routes.json'],
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
+        // Faces that were seen once are there without a connection. Their names
+        // never come back with another picture, so there is nothing to refresh.
+        runtimeCaching: [
+          {
+            urlPattern: /\/storage\/v1\/object\/public\/photos\//,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'photos',
+              expiration: { maxEntries: 300, purgeOnQuotaError: true },
+              // 0: a picture from another site does not say whether it worked.
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+        ],
         // Take control on the very first load, so someone opening the app for
         // the first time at the venue is protected immediately rather than
         // from their next navigation onwards.

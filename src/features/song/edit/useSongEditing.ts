@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { keyOf } from '@/content'
 import { explain } from '@/lib/backend'
 import { useStore } from '@/lib/store'
 import { changesOf, marksOf } from '../changes'
@@ -37,7 +38,7 @@ export function useSongEditing(song: string, allowed: boolean) {
   }, [song])
 
   /** The song as it is now, also when this page has not been drawn again since. */
-  const now = useCallback(() => current.current?.state.get().doc ?? (allowed ? drafts.get()[song]?.doc : undefined), [allowed, song])
+  const now = useCallback(() => current.current?.state.get().doc ?? (allowed ? drafts.get()[keyOf(song)]?.doc : undefined), [allowed, song])
 
   const stop = useCallback(() => {
     current.current?.close()
@@ -56,14 +57,14 @@ export function useSongEditing(song: string, allowed: boolean) {
   // Saved without a connection, in an app that was closed since: the first thing to take care of.
   useEffect(() => {
     const finish = () => {
-      if (allowed && drafts.get()[song]?.wanted && !EditSession.onItsWay(song)) void start()
+      if (allowed && drafts.get()[keyOf(song)]?.wanted && !EditSession.onItsWay(song)) void start()
     }
     finish()
     window.addEventListener('online', finish)
     return () => window.removeEventListener('online', finish)
   }, [allowed, song, start])
 
-  const draft = useStore(drafts, (all) => (allowed ? all[song] : undefined))
+  const draft = useStore(drafts, (all) => (allowed ? all[keyOf(song)] : undefined))
   const [before, after] = state ? [state.stored, state.doc] : [draft?.before, draft?.doc]
   const changes = useMemo(() => (before && after ? changesOf(before, after) : []), [before, after])
   const marks = useMemo(() => (session ? marksOf(changes) : null), [session, changes])

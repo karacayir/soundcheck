@@ -4,21 +4,23 @@ import { flushSync } from 'react-dom'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { rolesInSong, useContent } from '@/content'
 import type { SetlistEntry, SetlistItem } from '@/content/types'
-import { Dot, Page, PageAura, PageHead, TopBar } from '@/app/Shell'
+import { Dot, Page, PageAir, PageHead, TopBar } from '@/app/Shell'
 import { River } from '@/design/dust/River'
 import { tempoHeat, type Stretch } from '@/design/dust/heat'
-import { arrived, Button, Chip, Empty, IconButton, Num, SectionHead, Stats, cx } from '@/design/primitives'
+import { Button, Chip, Empty, IconButton, Num, SectionHead, Stats, cx } from '@/design/primitives'
 import { useAccount } from '@/features/account/account'
 import { AddSong } from '@/features/adding/AddSong'
 import { Filling, useFilling } from '@/features/adding/Filling'
 import { isUnchecked } from '@/features/adding/unchecked'
+import { when } from '@/features/band/EventPoster'
+import { formatDuration, runtimeOf } from '@/features/band/runtime'
 import { EventSheet } from '@/features/event/EventSheet'
 import { Rsvp } from '@/features/event/Rsvp'
-import { estimateSeconds } from '@/features/music/chart'
 import { IdentityButton, IdentitySheet } from '@/features/session/IdentityPicker'
 import { usePrefs } from '@/features/session/prefs'
 import { explain } from '@/lib/backend'
 import { keysOf, moved } from './order'
+import { rememberSetlist } from './last'
 import { reorder } from './reorder'
 import { setHeat } from './ShowRiver'
 import { useReorder } from './useReorder'
@@ -59,26 +61,14 @@ export function SetlistScreen() {
     return () => window.removeEventListener('keydown', onKey)
   }, [mayAdd, adding, openAdding])
 
+  const path = concert && `/bands/${band.slug}/${concert.slug}`
+  useEffect(() => {
+    if (path) rememberSetlist(path)
+  }, [path])
+
   const items = useMemo(() => (concert ? setlistItems(concert) : []), [concert, setlistItems])
 
-  const runtime = useMemo(() => {
-    let seconds = 0
-    let known = 0
-    let unknown = 0
-    for (const item of items) {
-      if (item.kind === 'break') {
-        seconds += (item.minutes ?? 0) * 60
-        continue
-      }
-      const estimate = estimateSeconds(item.song_)
-      if (estimate === null) unknown += 1
-      else {
-        seconds += estimate
-        known += 1
-      }
-    }
-    return { seconds, known, unknown }
-  }, [items])
+  const runtime = useMemo(() => runtimeOf(items), [items])
 
   const river = useRowStretches(items, prefs.memberId)
 
@@ -124,7 +114,7 @@ export function SetlistScreen() {
   return (
     <>
       <TopBar back={`/bands/${band.slug}`} backLabel={band.name} title={concert.title} />
-      <PageAura heat={setHeat(items)} />
+      <PageAir heat={setHeat(items)} />
 
       <Page>
         <PageHead
@@ -132,12 +122,7 @@ export function SetlistScreen() {
           kicker={
             concert.date || concert.venue ? (
               <>
-                {concert.date && (
-                  <span>
-                    {concert.date}
-                    {concert.startsAt && `, ${concert.startsAt}`}
-                  </span>
-                )}
+                {concert.date && <span>{when(concert.date, concert.startsAt)}</span>}
                 {concert.date && concert.venue && <Dot />}
                 {concert.venue && <span>{concert.venue}</span>}
               </>
@@ -173,14 +158,15 @@ export function SetlistScreen() {
                 { label: 'Sets', value: items.filter((i) => i.kind === 'break').length + 1 },
                 {
                   label: 'Runtime',
-                  value: runtime.known > runtime.unknown ? `≈${formatDuration(runtime.seconds)}` : '—',
+                  value: runtime === null ? '—' : `≈${formatDuration(runtime)}`,
                 },
               ]}
             />
           </div>
         </PageHead>
 
-        {concert.rsvpOpen && <Rsvp concert={concert} />}
+        {/* Guests come for this. The band comes for the songs. */}
+        {concert.rsvpOpen && !membership && <Rsvp concert={concert} />}
 
         <SectionHead
           title="Running order"
@@ -192,8 +178,7 @@ export function SetlistScreen() {
             )
           }
         >
-          Tap a song for words, chords, key and tempo. The dust alongside runs blue where the set is
-          slow and orange where it is fast.{mayAdd && items.length > 1 && ' Hold a song and drag it to change the order.'}
+          The grain along the edge is the tempo: blue is slow, orange is fast.{mayAdd && items.length > 1 && ' Hold a song and drag it to change the order.'}
         </SectionHead>
 
         {items.length === 0 ? (
@@ -202,18 +187,18 @@ export function SetlistScreen() {
           <div ref={river.ref} onPointerDown={onPointerDown} onKeyDown={onKeyDown} className={cx('relative -mx-5 sm:mx-0', mayAdd && 'sc-sortable')}>
             <River
               vertical
-              middle={{ phone: 0, wide: 0.45 }}
+              middle={{ phone: 0, wide: 0.5 }}
+              density={0.28}
               stretches={river.stretches}
               length={river.length}
-              className="absolute top-0 left-0 h-full w-[92px] sm:-left-[190px] sm:w-[200px]"
+              className="absolute top-0 left-0 h-full w-[22px] sm:-left-[34px] sm:w-[34px]"
             />
             {items.map((item, index) => (
               <div
                 key={keys[index]}
                 data-row
                 data-song={item.kind === 'song' ? item.song : undefined}
-                onAnimationEnd={arrived}
-                className={cx(item.kind === 'song' && item.song === fresh && 'sc-condense')}
+                className={cx(item.kind === 'song' && item.song === fresh && 'sc-arrive')}
               >
                 {item.kind === 'break' ? (
                   <BreakRow title={item.title} minutes={item.minutes} />
@@ -235,13 +220,19 @@ export function SetlistScreen() {
           <button
             type="button"
             onClick={openAdding}
-            className="group -mx-5 flex w-[calc(100%+2.5rem)] items-center gap-3 py-5 pr-5 pl-[68px] text-left text-ink-3 transition-colors hover:text-ink sm:mx-0 sm:w-full sm:pl-5"
+            className="group -mx-5 flex w-[calc(100%+2.5rem)] items-center gap-3 py-5 pr-5 pl-5 text-left text-ink-3 transition-colors hover:text-ink sm:mx-0 sm:w-full"
           >
             <span className="flex w-6 shrink-0 justify-end">
               <Plus size={17} strokeWidth={2.25} className="text-accent transition-transform duration-300 ease-[var(--ease-smooth)] group-hover:rotate-90" />
             </span>
             <span className="sc-tight text-[17px] font-medium">Add a song</span>
           </button>
+        )}
+
+        {concert.rsvpOpen && membership && (
+          <div className="pt-14">
+            <Rsvp concert={concert} />
+          </div>
         )}
       </Page>
 
@@ -325,7 +316,7 @@ function SongRow({
       <Link
         to={`${base}/${song.id}`}
         className={cx(
-          'group relative flex items-center gap-3 py-4 pr-5 pl-[68px] transition-opacity duration-300 sm:pl-5',
+          'group relative flex items-center gap-3 py-4 px-5 transition-opacity duration-300',
           sittingOut && 'opacity-45 hover:opacity-100',
         )}
       >
@@ -333,7 +324,7 @@ function SongRow({
           <span
             aria-hidden
             title="Runs straight on from the previous song"
-            className="absolute -top-1.5 left-[78px] text-ink-3 sm:left-[30px]"
+            className="absolute -top-1.5 left-[30px] text-ink-3"
           >
             <CornerDownRight size={11} strokeWidth={2.25} />
           </span>
@@ -379,7 +370,7 @@ function SongRow({
           <Num key={`${song.tempo}`} className={cx('w-7 text-right text-[12.5px] text-ink-3', filling && '[animation:sc-fade_300ms]')}>{song.tempo ?? ''}</Num>
         </div>
       </Link>
-      {filling && <Filling {...filling} className="pr-5 pb-4 pl-[104px] sm:pl-14" />}
+      {filling && <Filling {...filling} className="pr-5 pb-4 pl-14" />}
     </div>
   )
 }
@@ -387,7 +378,7 @@ function SongRow({
 /** The dust clears for the length of the break; the row just names the gap. */
 function BreakRow({ title, minutes }: { title: string; minutes?: number }) {
   return (
-    <div className="flex items-baseline gap-3 py-9 pl-[76px] font-mono text-[13px] font-medium text-ink-2 sm:pl-5">
+    <div className="flex items-baseline gap-3 py-9 pl-5 font-mono text-[13px] font-medium text-ink-2">
       <span>{title}</span>
       {minutes && <span className="text-ink-3">{minutes} min</span>}
     </div>
@@ -429,11 +420,4 @@ function useRowStretches(items: SetlistItem[], memberId: string | null) {
   }, [items, memberId])
 
   return { ref, ...river }
-}
-
-function formatDuration(seconds: number): string {
-  const total = Math.round(seconds / 60)
-  const h = Math.floor(total / 60)
-  const m = total % 60
-  return h > 0 ? `${h}h ${m}m` : `${m}m`
 }

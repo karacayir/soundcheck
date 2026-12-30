@@ -9,7 +9,7 @@ import { CODE_LENGTH, CodeInput } from './CodeInput'
  * Sign-in with a code rather than a link: a link opens in the browser, which on
  * an iPhone is a different place from the installed app.
  */
-export function SignIn() {
+export function SignIn({ mayJoin = false }: { /** Somebody new gets an account: see `sendCode`. */ mayJoin?: boolean }) {
   const [typed, setTyped] = useState('')
   const [contact, setContact] = useState<Contact | null>(null)
   const [code, setCode] = useState('')
@@ -50,7 +50,7 @@ export function SignIn() {
         />
         <Problem>{problem}</Problem>
         <div className="flex gap-2">
-          <Button disabled={busy} onClick={() => void run(() => sendCode(contact))}>
+          <Button disabled={busy} onClick={() => void run(() => sendCode(contact, mayJoin))}>
             Send a new code
           </Button>
           <Button
@@ -78,7 +78,7 @@ export function SignIn() {
           const next: Contact = value.includes('@')
             ? { email: value.toLowerCase() }
             : { phone: value.replace(/[^\d+]/g, '') }
-          await sendCode(next)
+          await sendCode(next, mayJoin)
           setContact(next)
         })
       }}
@@ -97,7 +97,7 @@ export function SignIn() {
         />
       </Field>
       <Problem>{problem}</Problem>
-      <Button type="submit" variant="solid" disabled={busy || !typed.trim()}>
+      <Button type="submit" variant="solid" size="lg" disabled={busy || !typed.trim()}>
         Send code
       </Button>
     </form>

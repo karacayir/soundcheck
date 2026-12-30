@@ -11,10 +11,10 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { rolesInSong, useContent } from '@/content'
+import { ALL_SONGS, rolesInSong, useContent } from '@/content'
 import { clock } from '@/content/from-database'
 import type { SetlistItem } from '@/content/types'
-import { Dot, Page, PageAura, TopBar } from '@/app/Shell'
+import { Dot, Page, PageAir, TopBar } from '@/app/Shell'
 import { BeatGlow } from '@/design/dust/BeatGlow'
 import { tempoHeat } from '@/design/dust/heat'
 import { PillSelect } from '@/design/form'
@@ -113,7 +113,7 @@ function SongScreenBody({
   setOnStage: React.Dispatch<React.SetStateAction<boolean>>
 }) {
   const { band } = useContent()
-  const { membership } = useAccount()
+  const { membership, userId, profile } = useAccount()
   const isMember = Boolean(membership)
   const saved = item.song_
   const prefs = usePrefs()
@@ -149,6 +149,8 @@ function SongScreenBody({
   const now = onStage ? live.now : sounding
   const bpb = score.perBar
   const base = `/bands/${band.slug}/${concertSlug}`
+  const alone = concertSlug === ALL_SONGS
+  const mine = band.personal !== undefined && band.personal === userId
 
   const goto = useCallback(
     (target: SongItem | null) => {
@@ -184,7 +186,7 @@ function SongScreenBody({
     }),
     [],
   )
-  useEffect(() => () => stopTalking(saved.id), [saved.id])
+  useEffect(() => () => stopTalking(saved.id, band.slug), [saved.id, band.slug])
   const saveFromChat = async () => {
     const session = await editing.start()
     await session?.save()
@@ -343,19 +345,30 @@ function SongScreenBody({
 
   return (
     <div className="pr-[var(--sc-side)]">
-      {!onStage && <TopBar back={base} backLabel={concertTitle} title={song.title} shared />}
-      {!onStage && <PageAura heat={tempoHeat(tempo)} spread={0.35} />}
+      {!onStage && (
+        <TopBar
+          // Somebody's own songs are on their own page.
+          back={!alone ? base : mine && profile ? `/people/${profile.slug}` : `/bands/${band.slug}`}
+          backLabel={!alone ? concertTitle : mine ? 'Your songs' : band.name}
+          title={song.title}
+          shared
+        />
+      )}
+      {!onStage && <PageAir heat={tempoHeat(tempo)} spread={0.35} density={0.24} />}
 
       <Page className={cx('!pb-[calc(var(--sc-dock,8rem)+5rem+var(--sc-sheet,0px))]', onStage && 'pt-6')}>
-        <header className={cx(onStage ? 'pb-8' : 'pt-20 pb-5 sm:pt-24')}>
+        <header className={cx(onStage ? 'pb-8' : 'pt-12 pb-5 sm:pt-16')}>
           {!onStage && (
             <div className="mb-2.5 flex flex-wrap items-center gap-2 font-mono text-[13px] font-medium tracking-[-0.02em] text-ink-3">
-              <Num>
-                {item.number} of {total}
-              </Num>
+              {/* A place in a list from A to Z says nothing. */}
+              {!alone && (
+                <Num>
+                  {item.number} of {total}
+                </Num>
+              )}
               {doc ? (
                 <>
-                  <Dot />
+                  {!alone && <Dot />}
                   <input
                     aria-label="Artist"
                     placeholder="Artist"
@@ -371,12 +384,12 @@ function SongScreenBody({
                   {song.artist && (
                     // With several artists this takes a line of its own, and its dot goes along.
                     <span>
-                      <Dot /> {song.artist}
+                      {!alone && <Dot />} {song.artist}
                     </span>
                   )}
                   {song.duration && (
                     <span>
-                      <Dot /> <Num>{song.duration}</Num>
+                      {(!alone || song.artist) && <Dot />} <Num>{song.duration}</Num>
                     </span>
                   )}
                 </>
@@ -687,7 +700,7 @@ function SongScreenBody({
                       onClick={() => setOnStage(true)}
                       aria-label="Concert mode"
                       title="Concert mode: play along with the band (F)"
-                      className="sc-tight inline-flex size-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-sunk text-[14px] font-medium text-ink-2 transition-all duration-200 ease-[var(--ease-smooth)] hover:bg-ink hover:text-bg active:scale-95 sm:h-10 sm:w-auto sm:px-4"
+                      className="sc-tight inline-flex size-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-sunk text-[14px] font-medium text-ink-2 transition-all duration-200 ease-[var(--ease-smooth)] hover:bg-lift hover:text-ink active:scale-95 sm:h-10 sm:w-auto sm:px-4"
                     >
                       <Spotlight size={17} strokeWidth={2} /> <span className="max-sm:hidden">Concert</span>
                     </button>

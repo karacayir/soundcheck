@@ -245,7 +245,7 @@ test('saved without a connection, it waits on the device, also when the page is 
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(status(page)).toHaveText('Kept here')
   expect(db.song['title']).toBe('First Song')
-  await page.goto('/bands')
+  await page.goto('/account')
   db.offline = false
   await page.goto(SONG)
   await expect.poll(() => db.song['title']).toBe('Written in a tunnel')

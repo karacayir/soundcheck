@@ -1,7 +1,11 @@
 # Soundcheck
 
-A live-performance companion for bands. One URL — `/bands/funky-monkey/february` —
-that every member opens on stage.
+One place for a musician's songs, bands and shows. It began as one URL that a
+band opens on stage, `/bands/funky-monkey/february`, and that is still what
+everything else leads to.
+
+It is invite only. Whoever is let in makes a profile, finds people, bands and
+events under Discover, starts bands, and keeps songs of their own.
 
 Tap a song and you get the lineup for *that* song plus two purpose-built
 reading modes: **Singer view** (lyrics, large, section-labelled) and **Musician
@@ -37,15 +41,42 @@ npm run dev            # http://localhost:5173
 ## Routes
 
 ```
-/                                          landing
-/bands                                     every band
-/bands/funky-monkey                        concerts + roster
+/                                          landing, or Discover for whoever is in
+/discover                                  people, bands and events
+/people/burak                              a person: what they play, their bands and songs
+/welcome                                   the first five minutes: makes the profile
+/join                                      what an invite opens
+/account                                   settings
+/bands/funky-monkey                        the band: songs, members, setlists, events
+/bands/funky-monkey/songs/bad-romance      a song by itself, on a setlist or not
 /bands/funky-monkey/february               the setlist
 /bands/funky-monkey/february/bad-romance   one song: read it, follow it, edit it
 /bands/funky-monkey/february/print         printable running order
 ```
 
-Old flat URLs (`/funky-monkey/february/...`) redirect to the `/bands` ones.
+Old flat URLs (`/funky-monkey/february/...`) redirect to the `/bands` ones, and
+`/bands` to Discover.
+
+## People and bands
+
+**Invite only, and the database says so.** Anybody can still sign in, because
+guests answer to a gig with an account. But only somebody who was invited, by a
+band or by a person who is here, can make a profile, and without one there is
+nothing to see but public bands. Every member can invite.
+
+**The welcome asks one thing at a time**: name, instruments, photo, music, birthday,
+and what brings you here. The answers so far stay on the device, a photo goes up
+while the next question is on screen, and it ends where somebody was going. Who
+plays the cello is asked about other music than who plays the drums. Nobody has to
+do it to get to a setlist.
+
+**Your own songs are a band of one.** So adding, chords, words, the chat and playing
+along all work for them, with nothing written twice. Taking a song from a band makes
+a copy: what you change in yours, the band never sees.
+
+**The first instrument is who you are** until there is a photo: on Discover, in the
+menu, and on the band's page, where the members stand as they do on a stage, drums at
+the back and singers in front. An orchestra sits by the same rule.
 
 ## Editing the setlist
 
@@ -167,7 +198,11 @@ The app plays shortened versions of both, evened out in loudness.
 | Content → app | [`build/content-plugin.ts`](build/content-plugin.ts) | Exposes it as `virtual:soundcheck-content`. |
 | Database → app | [`src/content/sync.ts`](src/content/sync.ts) | Background refresh. The device keeps the last copy and shows it first. |
 | Database schema | [`docs/SCHEMA.md`](docs/SCHEMA.md) | Generated from the migrations, as are the types the app is checked against. |
+| Several bands | [`src/content/index.ts`](src/content/index.ts) | One is open at a time. What a device keeps, it keeps by band. |
 | Accounts | [`src/features/account/`](src/features/account/) | Sign-in by code, invites, who may edit. |
+| People | [`src/features/people/`](src/features/people/) | Profiles, Discover, following, photos. `instruments.ts`: every instrument, who plays it and where they stand. |
+| The welcome | [`src/features/welcome/`](src/features/welcome/) | `draft.ts`: the answers so far, and which question comes next. |
+| Bands | [`src/features/band/`](src/features/band/) | The band's page. `Stage.tsx`: the members. |
 | Schemas | [`src/content/schema.ts`](src/content/schema.ts) | Build-time only; zod never reaches the browser bundle. |
 | Chart parsing | [`src/features/music/chart.ts`](src/features/music/chart.ts) | `"\| Am \| C F \|"` → bars. |
 | The score | [`src/features/music/score.ts`](src/features/music/score.ts) | Chart and words on one line of beats. Both ways of reading, and the follower, draw from it. |
@@ -219,21 +254,27 @@ de-obfuscate with a 50-character block permutation: swap `i ↔ 49-i` for
 `i ∈ [0,5) ∪ [10,24)`, leaving a trailing block shorter than 50 characters
 untouched). An importer is a small script away if it earns its place.
 
-**Dust carries information.** The page itself is quiet and near-black,
-and strong colour only arrives as moving grains. Colour is always tempo: blue
-is slow, red is the middle, orange is fast. So the current running down the
-setlist is the energy of the night, it thins to nothing at the break, and it
-fades beside the songs you sit out. Each show's card carries the same shape as
-a waveform. On a song, dust jumps along the bottom of the screen on every beat,
+**Dust carries information, quietly.** The page itself is near-black, and
+strong colour only arrives as moving grains, one pixel each. Colour is always
+tempo: blue is slow, red is the middle, orange is fast. So the thin current down
+the edge of the setlist is the energy of the night, it thins to nothing at the
+break, and it fades beside the songs you sit out. The next show carries the same
+line along its foot. On a song, dust jumps along the bottom of the screen on every beat,
 left to right through the bar, colourless until the count-in is over, which
 makes the click readable from the corner of your eye. Below the chord that
-sounds, a thin line of it follows the beat, settles, and blows away. New pages open through a ring of it from where you tapped, and
-nothing it does ever takes a tap away from you.
+sounds, a thin line of it follows the beat, settles, and blows away.
+
+**There is one cloud, and it stays.** Every page says how warm its light is and where
+it comes from. Going to another one, the same grains drift there and take the new
+colour, which is all the transition there is. In the welcome they gather into the
+instrument that was picked. Nothing dust does ever covers a word or takes a tap.
 
 **Dust settles.** It moves while someone is touching the app and comes to rest
 a few seconds later, after which nothing is drawn at all until the next touch
 or the next beat. An end-to-end test holds it to that. It also honours reduced
-motion, and where WebGL is missing the app simply has no dust.
+motion, and where WebGL is missing the app simply has no dust. Only the grains are
+worked out for every pixel. The cloud they are in is smooth, so that is worked out
+on a coarse net, and each kind of dust is a small program of its own.
 
 **Nothing has a hard edge.** Panels are a shift in tone, rules fade out at both
 ends, and text scrolls out of sight through a fade. Geist sets titles large,
@@ -280,7 +321,8 @@ npm run build   # → dist/
 
 ## Status
 
-Working today: setlist with per-song lineup, the "who are you" identity picker,
+Working today: invites, the welcome, profiles, Discover, following, bands and their
+pages, photos, songs of your own, setlist with per-song lineup, the "who are you" identity picker,
 lyrics and chart views, transposition, tempo override and tap tempo, click with
 count-in, chord-driven backing band, offline/PWA, screen wake lock, concert mode,
 keyboard and pedal navigation, and a printable setlist.
@@ -288,4 +330,5 @@ keyboard and pedal navigation, and a printable setlist.
 The interface is in English throughout; song titles, artists and lyrics stay in
 whatever language they belong to.
 
-Not built yet: follow-along sync between devices, and score upload.
+Not built yet: follow-along sync between devices, score upload, and deleting one's
+own account from the app.

@@ -8,6 +8,20 @@ async function bring(page: Page, i: number, share: number) {
   }, share)
 }
 
+test('the front door shows nobody, and only lets people in', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByText(/Invite only/)).toBeVisible()
+  await expect(page.getByText(/Funky Monkey|February/)).toHaveCount(0)
+  await page.getByRole('link', { name: 'Sign in' }).last().click()
+  await expect(page).toHaveURL(/\/account$/)
+
+  // Neither do the pages behind it.
+  for (const path of ['/discover', '/people/doga-simsek', '/bands']) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('For members.')
+  }
+})
+
 test.describe('built for the gig', () => {
   test.use({ viewport: { width: 1060, height: 697 } })
 

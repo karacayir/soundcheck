@@ -1,5 +1,5 @@
 import { useRegisterSW } from 'virtual:pwa-register/react'
-import { Button, arrived } from '@/design/primitives'
+import { Button } from '@/design/primitives'
 
 /**
  * Updates are opt-in, never automatic: a service worker swapping itself out
@@ -15,8 +15,7 @@ export function UpdatePrompt() {
 
   return (
     <div
-      onAnimationEnd={arrived}
-      className="sc-sh-lg sc-condense fixed inset-x-5 bottom-5 z-50 mx-auto flex max-w-md items-center justify-between gap-4 rounded-lg bg-card px-5 py-4"
+      className="sc-sh-lg sc-arrive fixed inset-x-5 bottom-5 z-50 mx-auto flex max-w-md items-center justify-between gap-4 rounded-lg bg-card px-5 py-4"
     >
       <span className="text-[14px] font-medium">A new version is ready.</span>
       <div className="flex gap-1.5">

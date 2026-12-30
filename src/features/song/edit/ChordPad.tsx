@@ -336,7 +336,7 @@ export function Tool({
       onClick={onClick}
       className={cx(
         'sc-tight flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium whitespace-nowrap transition-colors disabled:opacity-30',
-        active ? 'bg-accent-soft text-accent' : 'bg-sunk text-ink-2 hover:bg-ink hover:text-bg',
+        active ? 'bg-accent-soft text-accent' : 'bg-sunk text-ink-2 hover:bg-lift hover:text-ink',
       )}
     >
       {children}
@@ -368,7 +368,7 @@ function ChordChip({
       className={cx(
         // Sideways it scrolls, upwards it comes along onto the chart.
         'sc-hold flex h-12 min-w-12 shrink-0 cursor-grab touch-pan-x flex-col items-center justify-center rounded-sm px-2.5 transition-colors',
-        active ? 'bg-ink text-bg' : quiet ? 'bg-sunk/55 text-ink-2 hover:text-ink' : 'bg-sunk text-ink hover:bg-ink hover:text-bg',
+        active ? 'bg-ink text-bg' : quiet ? 'bg-sunk/55 text-ink-2 hover:text-ink' : 'bg-sunk text-ink hover:bg-lift hover:text-ink',
       )}
     >
       <ChordSymbol symbol={symbol} muted="opacity-65" className="sc-tight text-[17px] leading-tight font-semibold whitespace-nowrap" />
@@ -495,7 +495,7 @@ export function NoteField({
                 onClick={() => open(note.text)}
                 className={cx(
                   'max-w-full truncate rounded-full px-3 py-1 text-[12.5px] font-medium transition-colors',
-                  note === mine ? 'bg-signal text-bg' : 'bg-sunk text-signal hover:bg-ink hover:text-bg',
+                  note === mine ? 'bg-signal text-bg' : 'bg-sunk text-signal hover:bg-lift hover:text-ink',
                 )}
               >
                 {note.text}

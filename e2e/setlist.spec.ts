@@ -20,17 +20,16 @@ test.describe('setlist', () => {
     expect(titles.at(-1)).toBe('Bi Dans Etsek')
   })
 
-  test('the landing page leads to the band and its concert', async ({ page }) => {
+  test('the band leads to its next show, and the front door leads back there', async ({ page }) => {
+    await page.goto('/bands/funky-monkey')
+    await page.getByRole('link', { name: /Next up/ }).click()
+    await expect(page).toHaveURL(/\/bands\/funky-monkey\/february$/)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('February Show')
+
+    // Whoever plays from a link, without an account, opens the app here.
     await page.goto('/')
     await expect(page.getByRole('heading', { level: 1 })).toContainText('on the stand')
-
-    await page.getByRole('link', { name: /Browse bands/ }).click()
-    await expect(page).toHaveURL(/\/bands$/)
-
-    await page.getByRole('link', { name: /Funky Monkey/ }).click()
-    await expect(page).toHaveURL(/\/bands\/funky-monkey$/)
-
-    await page.getByRole('link', { name: /February Show/ }).click()
+    await page.getByRole('link', { name: 'Back to your last setlist' }).click()
     await expect(page).toHaveURL(/\/bands\/funky-monkey\/february$/)
   })
 

@@ -42,9 +42,24 @@ describe('what a link says', () => {
 
   it('still looks like an invite without the name', async () => {
     const plain = { title: 'Join your band on Soundcheck', card: 'invite' }
-    expect(await at('/join')).toMatchObject(plain)
     expect(await at('/join?band=gone', ask({ bands: null }))).toMatchObject(plain)
     expect(await at('/join?band=funky-monkey', down)).toMatchObject(plain)
+  })
+
+  it('invites somebody who is in no band yet, without asking who sent it', async () => {
+    const asked = ask()
+    expect(await at('/join', asked)).toMatchObject({ title: 'You’re invited to Soundcheck', card: 'invite' })
+    expect(asked).not.toHaveBeenCalled()
+  })
+
+  it('names a song that is on no setlist', async () => {
+    expect(await at('/bands/funky-monkey/songs/tas')).toMatchObject({ title: 'Taş · Gökhan Türkmen', card: 'song' })
+  })
+
+  it('keeps people to people who are here', async () => {
+    const asked = ask()
+    expect(await at('/people/doga-simsek', asked)).toBe(SITE)
+    expect(asked).not.toHaveBeenCalled()
   })
 
   it('tells when and where a show is, and counts what is really played', async () => {

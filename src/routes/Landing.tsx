@@ -1,13 +1,12 @@
 import { ArrowRight } from 'lucide-react'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { useContent } from '@/content'
-import { Page, TopBar } from '@/app/Shell'
-import { Aura } from '@/design/dust/Aura'
+import { PageAir, TopBar } from '@/app/Shell'
 import { Figures, type Figure } from '@/design/dust/Figures'
-import { Button, Chip, SectionHead, cx } from '@/design/primitives'
+import { Button, SectionHead, cx } from '@/design/primitives'
+import { useAccount } from '@/features/account/account'
+import { lastSetlist } from '@/features/setlist/last'
 import { itemAtLine } from '@/lib/reading'
-import { ShowRiver } from '@/features/setlist/ShowRiver'
 
 const FEATURES: Array<{ figure: Figure; title: string; body: string }> = [
   {
@@ -43,82 +42,47 @@ const FEATURES: Array<{ figure: Figure; title: string; body: string }> = [
 ]
 
 export function Landing() {
-  const { band, concerts, songs } = useContent()
-  const songCount = Object.keys(songs).length
-  const next = concerts[0]
+  const { status } = useAccount()
+  const last = lastSetlist()
 
   return (
     <>
       <TopBar />
+      <PageAir tall density={0.5} spread={1} blob={[0.6, 0.8, 0.95, 0.24]} wideBlob={[0.98, 0.56, 0.46, 0.66]} />
 
-      {/* Pulled up under the top bar, so the cloud has no top edge either. */}
-      <section className="relative -mt-14 overflow-hidden pt-14 pb-[250px] sm:pb-[170px]">
-        <Aura
-          spread={1}
-          blob={[0.55, 0.84, 0.95, 0.22]}
-          wideBlob={[0.98, 0.6, 0.44, 0.7]}
-          className="absolute inset-0 size-full"
-        />
+      <section className="sc-appear mx-auto flex min-h-[calc(100dvh-56px)] max-w-[900px] flex-col px-5 pt-8 pb-10 sm:pt-14">
+        <h1 className="sc-display m-0 mt-4 max-w-[12ch] text-[clamp(52px,12vw,112px)]">Everything the band needs, on the stand.</h1>
 
-        <div className="relative mx-auto max-w-[900px] px-5 pt-8 sm:pt-14">
-          <div className="sc-label flex items-center justify-between gap-4 !text-ink">
-            <span>Live performance companion</span>
-            <span className="hidden sm:block">{songCount} songs loaded</span>
-          </div>
+        <p className="mt-6 max-w-[46ch] text-[17.5px] leading-relaxed text-ink-2">
+          One place for your songs, your band and your shows. Tap a song and you get exactly your view of it: words if you
+          sing, the chart if you play, and the key, tempo and cues either way.
+        </p>
 
-          <h1 className="sc-display m-0 mt-6 max-w-[12ch] text-[clamp(52px,12vw,112px)]">
-            Everything the band needs, on the stand.
-          </h1>
-
-          <p className="mt-6 max-w-[46ch] text-[17.5px] leading-relaxed text-ink-2">
-            One link the whole band opens at soundcheck. Tap a song and you get exactly your view
-            of it — words if you sing, the chart if you play, and the key, tempo and cues either
-            way.
-          </p>
-
-          <div className="mt-8 flex flex-wrap items-center gap-3">
-            <Link to="/bands">
-              <Button variant="solid" size="lg">
-                Browse bands <ArrowRight size={16} strokeWidth={2.25} />
-              </Button>
+        <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-4">
+          <Link to={status === 'in' ? '/welcome' : '/account'}>
+            <Button variant="solid" size="lg" className="!h-13 !px-7 !text-[16.5px]">
+              {status === 'in' ? 'Make your profile' : 'Sign in'} <ArrowRight size={17} strokeWidth={2.25} />
+            </Button>
+          </Link>
+          {last && (
+            <Link to={last} className="sc-tight text-[15.5px] font-medium text-ink-2 underline decoration-ink/25 underline-offset-4 transition-colors duration-150 hover:text-ink">
+              Back to your last setlist
             </Link>
-            {next && (
-              <Link to={`/bands/${band.slug}/${next.slug}`}>
-                <Button size="lg">Open {next.title}</Button>
-              </Link>
-            )}
-          </div>
+          )}
         </div>
+        <p className="m-0 mt-5 max-w-[44ch] text-[14.5px] leading-snug text-ink-3">Invite only. Somebody in your band can let you in, or anybody else who is here.</p>
       </section>
 
       <Features />
 
-      <Page className="pt-16 pb-16">
-        <SectionHead title="Bands">Pick a band to see its shows.</SectionHead>
-
-        <Link
-          to={`/bands/${band.slug}`}
-          className="sc-card sc-card-hover group relative flex items-center gap-4 overflow-hidden p-6 pb-28"
-        >
-          {next && (
-            <ShowRiver concert={next} className="absolute inset-x-0 bottom-2 h-28 w-full" />
-          )}
-          <div className="relative min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h3 className="m-0 text-[26px] leading-tight">{band.name}</h3>
-              <Chip>{band.members.length} members</Chip>
-            </div>
-            <p className="m-0 mt-0.5 text-[14px] text-ink-2">
-              {songCount} songs · {concerts.length} concert{concerts.length === 1 ? '' : 's'}
-            </p>
-          </div>
-          <ArrowRight
-            size={18}
-            strokeWidth={2}
-            className="shrink-0 text-ink-3 transition-transform duration-200 ease-[var(--ease-smooth)] group-hover:translate-x-0.5"
-          />
+      <section className="mx-auto max-w-[900px] px-5 pt-20 pb-28 sm:pt-28">
+        <h2 className="sc-display m-0 max-w-[14ch] text-[clamp(38px,7.5vw,68px)]">Got an invite? Bring your instrument.</h2>
+        <Link to={status === 'in' ? '/welcome' : '/account'} className="mt-8 inline-block">
+          <Button variant="solid" size="lg" className="!h-13 !px-7 !text-[16.5px]">
+            {status === 'in' ? 'Make your profile' : 'Sign in'}
+          </Button>
         </Link>
-      </Page>
+      </section>
     </>
   )
 }

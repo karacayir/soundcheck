@@ -56,4 +56,18 @@ export const safeStorage = {
       /* ignore: preferences are a convenience, never a requirement */
     }
   },
+  remove(key: string): void {
+    try {
+      globalThis.localStorage?.removeItem(key)
+    } catch {
+      /* the same */
+    }
+  },
+  keys(): string[] {
+    try {
+      return Object.keys(globalThis.localStorage ?? {})
+    } catch {
+      return []
+    }
+  },
 }

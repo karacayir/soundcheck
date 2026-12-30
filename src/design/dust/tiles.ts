@@ -1,7 +1,7 @@
 /**
  * Three dust tiles of rising density, each containing all the grains of the
  * one before. Stacked in a CSS mask they let any element appear out of dust
- * (see `sc-condense` in tokens.css) with no canvas of its own.
+ * (see `sc-marked` in tokens.css) with no canvas of its own.
  */
 const SIZE = 96
 

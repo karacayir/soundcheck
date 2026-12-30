@@ -82,7 +82,7 @@ function Small({ icon, onClick, children }: { icon: React.ReactNode; onClick: ()
     <button
       type="button"
       onClick={onClick}
-      className="sc-tight flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-sunk px-3 text-[12.5px] font-medium text-ink-2 transition-colors hover:bg-ink hover:text-bg"
+      className="sc-tight flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-sunk px-3 text-[12.5px] font-medium text-ink-2 transition-colors hover:bg-lift hover:text-ink"
     >
       {icon}
       {children}

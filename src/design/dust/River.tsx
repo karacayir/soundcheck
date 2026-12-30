@@ -5,8 +5,9 @@ import { useDust } from './useDust'
 
 /**
  * A set as a current of dust: coloured by tempo, wider where it is faster,
- * and gone where the band is off stage. Runs down the side of the setlist, or
- * across a card, where it reads as that show's waveform.
+ * and gone where the band is off stage. Runs down the edge of the setlist, or
+ * along the bottom of a card. An edge, and never a background: words go on it
+ * nowhere.
  */
 export function River({
   stretches,

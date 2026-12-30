@@ -5,6 +5,40 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      band_follows: {
+        Row: {
+          band_id: string;
+          created_at: string;
+          follower: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          band_id: string;
+          created_at?: string;
+          follower?: string;
+        };
+        Update: {
+          band_id?: string;
+          created_at?: string;
+          follower?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "band_follows_band_id_fkey";
+            columns: ["band_id"];
+            isOneToOne: false;
+            referencedRelation: "bands";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "band_follows_follower_fkey";
+            columns: ["follower"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
       band_invites: {
         Row: {
           access: string;
@@ -181,8 +215,12 @@ export type Database = {
       bands: {
         Row: {
           created_at: string;
+          followers: number;
+          genres: string[];
           id: string;
           name: string;
+          personal_of: string | null;
+          photo: string | null;
           slug: string;
           tagline: string | null;
           visibility: string;
@@ -190,16 +228,24 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           created_at?: string;
+          followers?: number;
+          genres?: string[];
           id?: string;
           name: string;
+          personal_of?: string | null;
+          photo?: string | null;
           slug: string;
           tagline?: string | null;
           visibility?: string;
         };
         Update: {
           created_at?: string;
+          followers?: number;
+          genres?: string[];
           id?: string;
           name?: string;
+          personal_of?: string | null;
+          photo?: string | null;
           slug?: string;
           tagline?: string | null;
           visibility?: string;
@@ -257,6 +303,7 @@ export type Database = {
           held_on: string | null;
           id: string;
           notes: string | null;
+          photo: string | null;
           rsvp_open: boolean;
           setlist_id: string | null;
           slug: string;
@@ -273,6 +320,7 @@ export type Database = {
           held_on?: string | null;
           id?: string;
           notes?: string | null;
+          photo?: string | null;
           rsvp_open?: boolean;
           setlist_id?: string | null;
           slug: string;
@@ -288,6 +336,7 @@ export type Database = {
           held_on?: string | null;
           id?: string;
           notes?: string | null;
+          photo?: string | null;
           rsvp_open?: boolean;
           setlist_id?: string | null;
           slug?: string;
@@ -309,6 +358,45 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "setlists";
             referencedColumns: ["id", "band_id"];
+          },
+        ];
+      };
+      invites: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          expires_at: string;
+          id: string;
+          token_hash: string;
+          used_at: string | null;
+          used_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          expires_at?: string;
+          id?: string;
+          token_hash: string;
+          used_at?: string | null;
+          used_by?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          expires_at?: string;
+          id?: string;
+          token_hash?: string;
+          used_at?: string | null;
+          used_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "invites_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
           },
         ];
       };
@@ -384,6 +472,116 @@ export type Database = {
             referencedColumns: ["id", "band_id"];
           },
         ];
+      };
+      profile_details: {
+        Row: {
+          born_on: string | null;
+          reasons: string[];
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          born_on?: string | null;
+          reasons?: string[];
+          user_id: string;
+        };
+        Update: {
+          born_on?: string | null;
+          reasons?: string[];
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "profile_details_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
+      profile_follows: {
+        Row: {
+          created_at: string;
+          followed: string;
+          follower: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          followed: string;
+          follower?: string;
+        };
+        Update: {
+          created_at?: string;
+          followed?: string;
+          follower?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "profile_follows_followed_fkey";
+            columns: ["followed"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "profile_follows_follower_fkey";
+            columns: ["follower"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
+      profiles: {
+        Row: {
+          about: string | null;
+          created_at: string;
+          first_name: string;
+          followers: number;
+          following: number;
+          genres: string[];
+          instruments: string[];
+          last_name: string | null;
+          name: string;
+          photo: string | null;
+          slug: string;
+          user_id: string;
+          visibility: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          about?: string | null;
+          created_at?: string;
+          first_name: string;
+          followers?: number;
+          following?: number;
+          genres?: string[];
+          instruments: string[];
+          last_name?: string | null;
+          name?: never;
+          photo?: string | null;
+          slug: string;
+          user_id: string;
+          visibility?: string;
+        };
+        Update: {
+          about?: string | null;
+          created_at?: string;
+          first_name?: string;
+          followers?: number;
+          following?: number;
+          genres?: string[];
+          instruments?: string[];
+          last_name?: string | null;
+          name?: never;
+          photo?: string | null;
+          slug?: string;
+          user_id?: string;
+          visibility?: string;
+        };
+        Relationships: [];
       };
       setlist_items: {
         Row: {
@@ -691,13 +889,65 @@ export type Database = {
         Args: { first_name?: string; last_name?: string; member?: string; token: string };
         Returns: string;
       };
+      accept_personal_invite: { Args: { token: string }; Returns: undefined };
+      am_i_invited: { Args: Record<PropertyKey, never>; Returns: boolean };
+      band_people: {
+        Args: { band: string };
+        Returns: {
+          instruments: string[];
+          member_id: string;
+          photo: string;
+          slug: string;
+          user_id: string;
+        }[];
+      };
       claim_invites: { Args: Record<PropertyKey, never>; Returns: number };
+      create_band: {
+        Args: {
+          genres?: string[];
+          name: string;
+          parts: Json;
+          photo?: string;
+          tagline?: string;
+          visibility?: string;
+        };
+        Returns: string;
+      };
       create_invite: {
         Args: { band: string; email?: string; member?: string; phone?: string; uses?: number };
         Returns: string;
       };
+      create_profile: {
+        Args: {
+          born_on?: string;
+          first_name: string;
+          genres?: string[];
+          instruments: string[];
+          last_name?: string;
+          photo?: string;
+          reasons?: string[];
+          visibility?: string;
+        };
+        Returns: string;
+      };
       event_headcount: { Args: { event: string }; Returns: number };
+      invite_somebody: { Args: Record<PropertyKey, never>; Returns: string };
+      is_address_invited: { Args: { address: string }; Returns: boolean };
       peek_invite: { Args: { token: string }; Returns: Json };
+      peek_personal_invite: { Args: { token: string }; Returns: Json };
+      profile_bands: {
+        Args: { person: string };
+        Returns: {
+          followers: number;
+          genres: string[];
+          id: string;
+          name: string;
+          photo: string;
+          plays: string[];
+          slug: string;
+          tagline: string;
+        }[];
+      };
       save_song: {
         Args: {
           base_lyrics_version?: number;
