@@ -6,6 +6,7 @@ import { InstrumentIcon } from '@/features/people/InstrumentIcon'
 import { instrumentOf, type Depth } from '@/features/people/instruments'
 import { PersonPhoto } from '@/features/people/Portrait'
 import type { Person } from '@/features/people/types'
+import { personPath } from '@/lib/paths'
 
 /** From the back of the stage to the front, which is nearer and therefore larger. */
 const ROWS: ReadonlyArray<{ depth: Depth; face: string; width: string }> = [
@@ -85,7 +86,7 @@ export function Stage({
                 return (
                   <li key={member.id} data-member={member.id}>
                     {person ? (
-                      <Link to={`/people/${person.slug}`} className={box}>
+                      <Link to={personPath(person.slug)} className={box}>
                         {seat}
                       </Link>
                     ) : onEmptySeat ? (

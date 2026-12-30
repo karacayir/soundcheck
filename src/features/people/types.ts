@@ -9,6 +9,9 @@ export interface Person {
   name: string
   photo: string | null
   instruments: string[]
+  /** Both or neither (see `places.ts`). */
+  city: string | null
+  country: string | null
 }
 
 export interface PublicProfile extends Person {

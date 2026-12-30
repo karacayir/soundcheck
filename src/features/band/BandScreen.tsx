@@ -13,12 +13,14 @@ import { AddSong } from '@/features/adding/AddSong'
 import { EventSheet } from '@/features/event/EventSheet'
 import { bandPage, today, type BandPage } from '@/features/people/api'
 import { CircleSheet, Count } from '@/features/people/CircleSheet'
+import { CopyAddress } from '@/features/people/CopyAddress'
 import { FollowButton } from '@/features/people/FollowButton'
 import { genreLabel } from '@/features/people/genres'
 import { BandPhoto, PosterPhoto } from '@/features/people/Portrait'
 import { useSeen } from '@/features/people/seen'
 import { usePrefs } from '@/features/session/prefs'
 import { setHeat, ShowRiver } from '@/features/setlist/ShowRiver'
+import { bandPath } from '@/lib/paths'
 import { AddMember } from './AddMember'
 import { EditBand } from './EditBand'
 import { EventPoster, when } from './EventPoster'
@@ -41,7 +43,7 @@ export function BandScreen() {
   const page = useSeen<BandPage>(remote ? `band:${band.slug}` : null, () => bandPage(remote!.bandId, userId))
   const people = page.value?.people ?? {}
   const isOwner = membership?.access === 'owner'
-  const base = `/bands/${band.slug}`
+  const base = bandPath(band.slug)
 
   const asked = params.get('tab') as Tab | null
   const tab: Tab = asked && TABS.includes(asked) ? asked : 'songs'
@@ -75,6 +77,7 @@ export function BandScreen() {
                 page.value && <Count n={page.value.followers} one="follower" many="followers" onClick={profile ? () => setOpen('followers') : undefined} />
               )}
               {band.genres?.length ? <span className="text-[14.5px] text-ink-3">{band.genres.map(genreLabel).join(', ')}</span> : null}
+              <CopyAddress address={band.slug} />
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">

@@ -1,5 +1,6 @@
 import { Navigate } from 'react-router-dom'
 import { useAccount } from '@/features/account/account'
+import { bandPath } from '@/lib/paths'
 import { Landing } from './Landing'
 
 /**
@@ -10,6 +11,6 @@ export function Home() {
   const { profile, memberships } = useAccount()
   if (profile) return <Navigate to="/discover" replace />
   const band = memberships.find((m) => !m.band.personal)?.band
-  if (band) return <Navigate to={`/bands/${band.slug}`} replace />
+  if (band) return <Navigate to={bandPath(band.slug)} replace />
   return <Landing />
 }

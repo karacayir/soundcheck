@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { useAccount } from '@/features/account/account'
-import { BAND_SLUG, forgetBand, openBand, useContent } from '.'
+import { BAND_SLUG, forgetBand, nowAt, openBand, useContent } from '.'
 import { isStale, refreshContent } from './sync'
 
 /** For a page below a band's address. What the device has of it is there at once. */
@@ -21,12 +21,12 @@ export function useOpenBand(slug: string | undefined): 'here' | 'loading' | 'mis
     if (known && !isStale(slug)) return
     refreshContent(slug).then(
       (found) => {
-        if (!found && slug !== BAND_SLUG) forgetBand(slug)
+        if (!found && slug !== nowAt(BAND_SLUG)) forgetBand(slug)
         if (gone) return
         if (found) {
           openBand(slug)
           setMissing(null)
-        } else setMissing(slug === BAND_SLUG ? null : slug)
+        } else setMissing(slug === nowAt(BAND_SLUG) ? null : slug)
       },
       () => !gone && !known && setMissing(slug),
     )

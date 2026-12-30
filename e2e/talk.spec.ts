@@ -5,7 +5,7 @@ import { services, type Reply } from './services'
 
 test.describe.configure({ timeout: 60_000 })
 
-const SONG = '/bands/funky-monkey/gig/first'
+const SONG = '/funky-monkey/gig/first'
 const chat = (page: Page) => page.getByRole('complementary', { name: 'Chat about First Song' })
 const field = (page: Page) => chat(page).getByRole('textbox', { name: 'Ask or change something' })
 const sections = (db: Awaited<ReturnType<typeof backend>>) => (db.song['chart'] as { sections: Array<{ id: string; label: string; bars: unknown[] }> }).sections
@@ -96,7 +96,7 @@ test('something said while the song is still being written waits for the end of 
   const asked = await services(context)
   await signedIn(context)
   asked.hold = true
-  await page.goto('/bands/funky-monkey/gig')
+  await page.goto('/funky-monkey/gig')
   await page.getByRole('button', { name: 'Add song' }).click()
   await page.getByRole('combobox').fill('blue lamp')
   await page.getByRole('option').first().click()

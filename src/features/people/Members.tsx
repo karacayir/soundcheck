@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { Page, PageAir, PageHead, TopBar } from '@/app/Shell'
 import { GhostPage } from '@/design/Ghost'
@@ -5,12 +6,12 @@ import { Button } from '@/design/primitives'
 import { useAccount } from '@/features/account/account'
 
 /** People and what they do are only for people who are here themselves. */
-export function Members() {
+export function Members({ children }: { children?: ReactNode }) {
   const { status, profile } = useAccount()
   const { pathname, search } = useLocation()
   const here = encodeURIComponent(pathname + search)
 
-  if (profile) return <Outlet />
+  if (profile) return children ?? <Outlet />
   if (status === 'in' && profile === null) return <Navigate to={`/welcome?next=${here}`} replace />
   return (
     <>

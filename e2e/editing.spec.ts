@@ -7,7 +7,7 @@ import { expect, test } from './fixtures'
 test.describe.configure({ timeout: 60_000 })
 
 /** Intro: | F | G | Am E/Ab | C/A |, and more after it. */
-const SONG = '/bands/funky-monkey/gig/first'
+const SONG = '/funky-monkey/gig/first'
 
 async function edit(page: Page, context: BrowserContext, view: 'Chords' | 'Lyrics' = 'Chords') {
   const db = await backend(context, { joined: true })

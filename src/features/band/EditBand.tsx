@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useContent } from '@/content'
 import { refreshContent } from '@/content/sync'
 import { Field, Input, Problem } from '@/design/form'
 import { cx, Sheet } from '@/design/primitives'
 import { reloadAccount } from '@/features/account/account'
+import { forBand } from '@/features/people/address'
+import { AddressField } from '@/features/people/AddressInput'
 import { GenrePicker } from '@/features/people/pickers'
 import { removePhoto, SQUARE } from '@/features/people/photo'
 import { PhotoField } from '@/features/people/PhotoPicker'
@@ -17,6 +19,7 @@ import type { TablesUpdate } from '@/lib/database.types'
 export function EditBand({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { band, remote } = useContent()
   const [name, setName] = useState(band.name)
+  const offers = useMemo(() => forBand(name), [name])
   const [tagline, setTagline] = useState(band.tagline ?? '')
   const [genres, setGenres] = useState<string[]>(band.genres ?? [])
   const [isPrivate, setPrivate] = useState(Boolean(band.isPrivate))
@@ -72,6 +75,12 @@ export function EditBand({ open, onClose }: { open: boolean; onClose: () => void
             }}
           />
         </Field>
+        {remote && (
+          <div>
+            <div className="sc-label mb-1.5">Address</div>
+            <AddressField now={band.slug} offers={offers} band={remote.bandId} />
+          </div>
+        )}
         <Field label="In one line">
           <Input
             maxLength={200}

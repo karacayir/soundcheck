@@ -19,7 +19,42 @@ import type { Concert, Dataset, Member, Role, SetlistItem, Song } from './types'
 
 const KEY = 'soundcheck:content:v1'
 const BUNDLED = bundled.band.slug
-const keyFor = (band: string) => (band === BUNDLED ? KEY : `${KEY}:${band}`)
+
+/**
+ * A band can move to another address. Songs, unsaved changes and settings on
+ * this device stay under the name they were first kept by, and whoever still
+ * has the old address is told the new one.
+ */
+const MOVES = 'soundcheck:moves:v1'
+interface Moves {
+  /** From an old address to the one that came after it. */
+  to: Record<string, string>
+  /** What a band that moved is called in things on this device. */
+  kept: Record<string, string>
+}
+const moves = createStore<Moves>(readMoves())
+function readMoves(): Moves {
+  try {
+    return { to: {}, kept: {}, ...(JSON.parse(safeStorage.read(MOVES) ?? '{}') as Partial<Moves>) }
+  } catch {
+    return { to: {}, kept: {} }
+  }
+}
+
+function move(how: (now: Moves) => Moves): void {
+  moves.set(how)
+  safeStorage.write(MOVES, JSON.stringify(moves.get()))
+}
+
+/** Where whoever was at this address is now, as far as this device knows. */
+export function nowAt(address: string, { to } = moves.get()): string {
+  let at = address
+  for (let i = 0; i < 20 && to[at]; i++) at = to[at]!
+  return at
+}
+export const useNowAt = (address: string): string => useStore(moves, (all) => nowAt(address, all))
+export const keptAs = (band: string): string => moves.get().kept[nowAt(band)] ?? nowAt(band)
+const keyFor = (band: string) => (keptAs(band) === BUNDLED ? KEY : `${KEY}:${keptAs(band)}`)
 
 export interface Content extends Dataset {
   roleById: Map<string, Role>
@@ -35,7 +70,7 @@ export interface Content extends Dataset {
   setlistItems: (concert: Concert) => SetlistItem[]
 }
 
-/** `/bands/<band>/songs/<song>`: a song by itself, whether or not it is on a setlist. */
+/** `/<band>/songs/<song>`: a song by itself, whether or not it is on a setlist. */
 export const ALL_SONGS = 'songs'
 
 /** The whole book as if it were one long setlist, so that every song has a page and a next one. */
@@ -101,11 +136,14 @@ function kept(band: string): Dataset | null {
   }
 }
 
-const datasets = new Map<string, Dataset>([[BUNDLED, kept(BUNDLED) ?? bundled]])
-let open = BUNDLED
+/** The bundled band, at the address it has now. */
+const first = (): Dataset => ({ ...bundled, band: { ...bundled.band, slug: nowAt(BUNDLED) } })
+
+const datasets = new Map<string, Dataset>([[nowAt(BUNDLED), kept(nowAt(BUNDLED)) ?? first()]])
+let open = nowAt(BUNDLED)
 const store = createStore<Content>(build(datasets.get(open)!))
 
-/** The band that every device has a copy of. Its old addresses had no `/bands` in them. */
+/** The band that every device has a copy of. */
 export const BAND_SLUG = BUNDLED
 
 export function useContent(): Content {
@@ -113,7 +151,8 @@ export function useContent(): Content {
 }
 
 /** Of the band that is open, or of another one. Empty, and never another band's, when this device has nothing of it. */
-export function getContent(band = open): Content {
+export function getContent(of = open): Content {
+  const band = nowAt(of)
   const here = store.get()
   if (here.band.slug === band) return here
   return build(known(band) ?? { band: { slug: band, name: '', roles: [], members: [] }, concerts: [], songs: {}, todos: [] })
@@ -122,14 +161,16 @@ export function getContent(band = open): Content {
 export const isKnown = (band: string): boolean => known(band) !== null
 
 /** What this device has of a band. Null when that is nothing yet. */
-function known(band: string): Dataset | null {
+function known(of: string): Dataset | null {
+  const band = nowAt(of)
   const dataset = datasets.get(band) ?? kept(band)
   if (dataset) datasets.set(band, dataset)
   return dataset
 }
 
 /** False when there is nothing to show of it yet. */
-export function openBand(band: string): boolean {
+export function openBand(of: string): boolean {
+  const band = nowAt(of)
   if (band === open) return true
   const dataset = known(band)
   if (!dataset) return false
@@ -139,11 +180,43 @@ export function openBand(band: string): boolean {
 }
 
 /** What a song is called in things kept on this device: two bands can both play "get-lucky". */
-export const keyOf = (song: string, band = open): string => (band === BUNDLED ? song : `${band}/${song}`)
+export const keyOf = (song: string, band = open): string => (keptAs(band) === BUNDLED ? song : `${keptAs(band)}/${song}`)
+
+/** It has another address from now on. Everything about it on this device goes along. */
+export function moveBand(from: string, to: string): void {
+  const old = nowAt(from)
+  if (old === to) return
+  const dataset = known(old)
+  const name = keptAs(old)
+  move((now) => {
+    const { [to]: _, ...rest } = now.to
+    return { to: { ...rest, [old]: to }, kept: { ...now.kept, [to]: name } }
+  })
+  datasets.delete(old)
+  if (!dataset) return
+  const moved = { ...dataset, band: { ...dataset.band, slug: to } }
+  datasets.set(to, moved)
+  safeStorage.write(keyFor(to), JSON.stringify(moved))
+  if (open !== old) return
+  open = to
+  store.set(build(moved))
+}
+
+/** Somebody else is at an address that a band has left. It does not lead there any more. */
+export function isAnothers(address: string): void {
+  if (!moves.get().to[address]) return
+  move(({ to: { [address]: _, ...to }, kept }) => ({
+    to,
+    // What is kept under this name belongs to the band that has moved.
+    kept: { ...kept, [address]: `${address}+` },
+  }))
+}
 
 /** Shows a new dataset and keeps it for next time. A no-op when nothing changed. */
 export function setDataset(dataset: Dataset): void {
   const band = dataset.band.slug
+  // On its way since before the band moved.
+  if (nowAt(band) !== band) return
   const next = JSON.stringify(dataset)
   if (next === JSON.stringify(known(band))) return
   datasets.set(band, dataset)
@@ -152,20 +225,21 @@ export function setDataset(dataset: Dataset): void {
 }
 
 /** It is gone, or not for this account any more. The bundled band goes back to its bundled copy. */
-export function forgetBand(band: string): void {
+export function forgetBand(of: string): void {
+  const band = nowAt(of)
+  const home = nowAt(BUNDLED)
   datasets.delete(band)
   safeStorage.remove(keyFor(band))
-  if (band === BUNDLED) datasets.set(BUNDLED, bundled)
+  if (band === home) datasets.set(home, first())
   if (band !== open) return
-  open = BUNDLED
-  store.set(build(datasets.get(BUNDLED) ?? bundled))
+  open = home
+  store.set(build(datasets.get(home) ?? first()))
 }
 
 /** After signing out: what only a member could see does not stay on the device. */
 export function forgetOtherBands(): void {
-  for (const key of safeStorage.keys()) {
-    if (key.startsWith(`${KEY}:`)) forgetBand(key.slice(KEY.length + 1))
-  }
+  for (const band of [...datasets.keys(), open]) if (band !== nowAt(BUNDLED)) forgetBand(band)
+  for (const key of safeStorage.keys()) if (key.startsWith(`${KEY}:`)) safeStorage.remove(key)
 }
 
 /** Something that is on its way to the database, and must not disappear until it is there. */
@@ -192,7 +266,8 @@ export function patchSong(id: string, patch: Partial<Song>, band = open): void {
 }
 
 /** The same, only on screen: for something that changes several times a second and is not finished. */
-export function sketchSong(id: string, patch: Partial<Song>, band = open): void {
+export function sketchSong(id: string, patch: Partial<Song>, of = open): void {
+  const band = nowAt(of)
   const dataset = known(band)
   const song = dataset?.songs[id]
   if (!dataset || !song) return

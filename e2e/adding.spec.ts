@@ -6,7 +6,7 @@ import { LIVE, RECORD, recording, services } from './services'
 
 test.describe.configure({ timeout: 60_000 })
 
-const GIG = '/bands/funky-monkey/gig'
+const GIG = '/funky-monkey/gig'
 const row = (page: Page, title = 'Blue Lamp') => page.locator('[data-song]').filter({ hasText: title })
 const field = (page: Page) => page.getByRole('combobox')
 

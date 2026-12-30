@@ -2,7 +2,7 @@ import type { BrowserContext, CDPSession, Page } from '@playwright/test'
 import { backend, signedIn } from './backend'
 import { expect, test } from './fixtures'
 
-const GIG = '/bands/funky-monkey/gig'
+const GIG = '/funky-monkey/gig'
 const rows = (page: Page) => page.locator('[data-row]')
 const order = (page: Page) => page.locator('[data-row] h3').allInnerTexts()
 const note = (page: Page) => page.getByRole('status').filter({ hasText: /Moved|put back/ })

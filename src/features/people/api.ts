@@ -1,12 +1,13 @@
-import { slugOf } from '@/features/adding/slug'
 import { supabase } from '@/lib/backend'
 import type { Tables } from '@/lib/database.types'
+import { addressOf } from './address'
 import { meantInstrument } from './instruments'
+import { countriesNamed } from './places'
 import type { BandCard, EventCard, Person, PublicProfile } from './types'
 
 /** Reading people, bands and events. Row level security decides what comes back. */
 
-const PERSON = 'user_id, slug, name, photo, instruments'
+const PERSON = 'user_id, slug, name, photo, instruments, city, country'
 const BAND = 'id, slug, name, tagline, photo, genres, followers'
 const EVENT = 'id, slug, title, held_on, starts_at, venue, photo, rsvp_open, bands!inner(slug, name, photo)'
 
@@ -27,17 +28,41 @@ export interface Discovered {
 /** The day it is here, and not in Greenwich. */
 export const today = (): string => new Date().toLocaleDateString('sv')
 
-/** For `slug`, where the accents are gone already: "Doğa" is found by "doga". Null when nothing is left of it. */
-export function pattern(typed: string): string | null {
-  const word = /[\p{L}\p{N}]/u.test(typed) ? slugOf(typed) : ''
-  return word ? `%${word}%` : null
+export interface Wanted {
+  /** For `search` and `slug`, where the accents are gone already: "Doğa" is found by "doga". */
+  like: string
+  /** The word can also be an instrument, or a country. */
+  plays: string | null
+  countries: string[]
+}
+/** They say how the others belong together. */
+const LITTLE = new Set(['a', 'an', 'the', 'in', 'from', 'near', 'at', 'of', 'and', 'for', 'who', 'play', 'plays', 'based'])
+
+/** "Drummer in Istanbul" is somebody who is both. "Istanbul, TR" is one place. */
+export function wantedOf(typed: string): Wanted[] {
+  const place = /^(.+),\s*([a-z]{2})$/i.exec(typed.trim())
+  const words = place ? [`${place[1]} ${place[2]}`] : typed.split(/[\s,/]+/).filter((word) => addressOf(word))
+  const telling = words.length > 1 ? words.filter((word) => !LITTLE.has(word.toLowerCase())) : words
+  const all: Wanted[] = []
+  for (let i = 0; i < telling.length; i++) {
+    const word = telling[i]!
+    // The rest of it, for "United Kingdom".
+    const rest = telling.slice(i).join(' ')
+    const named = place ? [] : countriesNamed(rest)
+    const whole = named.length > 0 && i < telling.length - 1
+    all.push({
+      like: `%${addressOf(whole ? rest : word)}%`,
+      plays: place || whole ? null : meantInstrument(word),
+      countries: named.length ? named : place ? [] : countriesNamed(word),
+    })
+    if (whole) break
+  }
+  return all
 }
 
 /** `plays`: only people and bands with that instrument. A typed word can also be one: "drummer". */
 export async function discover(typed = '', plays: string | null = null): Promise<Discovered> {
   const db = await supabase()
-  const like = pattern(typed)
-  const meant = typed ? meantInstrument(typed) : null
   let people = db.from('profiles').select(`${PERSON}, genres`).order('created_at', { ascending: false }).limit(MOST)
   let bands = db
     .from('bands')
@@ -54,9 +79,9 @@ export async function discover(typed = '', plays: string | null = null): Promise
     .order('held_on', { nullsFirst: false })
     .limit(MOST)
   if (plays) people = people.contains('instruments', [plays])
-  if (like) {
-    people = meant ? people.or(`slug.like.${like},instruments.cs.{${meant}}`) : people.like('slug', like)
-    bands = bands.like('slug', like)
+  for (const { like, plays, countries } of wantedOf(typed)) {
+    people = people.or([`search.like.${like}`, plays && `instruments.cs.{${plays}}`, countries.length && `country.in.(${countries.join()})`].filter(Boolean).join())
+    bands = bands.like('search', like)
     events = events.like('slug', like)
   }
   const [p, b, e] = await Promise.all([people, bands, events])
@@ -128,7 +153,7 @@ export async function bandPage(id: string, me: string | undefined): Promise<Band
   ])
   if (band.error) throw band.error
   return {
-    people: Object.fromEntries((people?.data ?? []).map(({ member_id, ...person }) => [member_id, { name: '', ...person }])),
+    people: Object.fromEntries((people?.data ?? []).map(({ member_id, ...person }) => [member_id, { name: '', city: null, country: null, ...person }])),
     followers: band.data.followers,
     follows: Boolean(follow?.data?.length),
   }

@@ -22,7 +22,7 @@ export interface ListedSong {
 const MANY = 9
 
 /** A book of songs. Of a band, or of one person. */
-export function SongList({ songs, base, canTake = false, empty }: { songs: readonly ListedSong[]; /** `/bands/<band>/songs` */ base: string; /** Whoever looks can have a copy among their own. */ canTake?: boolean; empty: ReactNode }) {
+export function SongList({ songs, base, canTake = false, empty }: { songs: readonly ListedSong[]; /** `/<band>/songs` */ base: string; /** Whoever looks can have a copy among their own. */ canTake?: boolean; empty: ReactNode }) {
   const [typed, setTyped] = useState('')
   const [problem, setProblem] = useState('')
   const shown = useMemo(() => {

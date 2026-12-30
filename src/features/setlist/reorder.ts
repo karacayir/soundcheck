@@ -1,4 +1,4 @@
-import { getContent, keepOnTop, patchContent } from '@/content'
+import { getContent, keepOnTop, nowAt, patchContent } from '@/content'
 import type { RemoteIds, SetlistEntry } from '@/content/types'
 import { supabase } from '@/lib/backend'
 import { apartFrom, inOrder, keysOf, stepsTo } from './order'
@@ -6,7 +6,7 @@ import { apartFrom, inOrder, keysOf, stepsTo } from './order'
 /** Every change that the database does not have yet, oldest first. */
 const pending: Array<{ band: string; concert: string; setlist: SetlistEntry[] }> = []
 
-keepOnTop((dataset) => pending.reduce((all, { band, concert, setlist }) => (band === dataset.band.slug ? inOrder(all, concert, setlist) : all), dataset))
+keepOnTop((dataset) => pending.reduce((all, { band, concert, setlist }) => (nowAt(band) === dataset.band.slug ? inOrder(all, concert, setlist) : all), dataset))
 
 let queue: Promise<unknown> = Promise.resolve()
 

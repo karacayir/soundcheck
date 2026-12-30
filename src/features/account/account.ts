@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { forgetOtherBands, getContent, useContent } from '@/content'
+import { forgetOtherBands, getContent, moveBand, nowAt, useContent } from '@/content'
 import { alsoKeepFresh, refreshContent } from '@/content/sync'
 import type { Profile } from '@/features/people/types'
 import { prefsStore, setPrefs } from '@/features/session/prefs'
@@ -50,7 +50,7 @@ alsoKeepFresh(() => store.get().memberships.map((m) => m.band.slug))
 
 export const getAccount = (): Account => store.get()
 
-const inBand = (account: Account, slug: string) => account.memberships.find((m) => m.band.slug === slug)
+const inBand = (account: Account, slug: string) => account.memberships.find((m) => nowAt(m.band.slug) === slug)
 
 /** With `membership`: what they are in the band that is open. Not set for a guest. */
 export function useAccount(): Account & { membership?: Membership } {
@@ -79,6 +79,11 @@ async function readAccount(): Promise<Account> {
     db.from('profiles').select('*, profile_details(born_on, reasons)').eq('user_id', user.id).maybeSingle(),
   ])
   const before = store.get().userId === user.id ? store.get() : null
+  // Somebody else in the band can have moved it to another address.
+  for (const { bands: band } of bands.data ?? []) {
+    const was = before?.memberships.find((m) => m.band.id === band.id)?.band.slug
+    if (was && was !== band.slug) moveBand(was, band.slug)
+  }
   return {
     status: 'in',
     userId: user.id,
@@ -112,6 +117,21 @@ export async function reloadAccount(): Promise<void> {
 /** Shown at once. Whoever changes something of it sends it to the database as well. */
 export function patchProfile(patch: Partial<Profile>): void {
   store.set((account) => (account.profile ? { ...account, profile: { ...account.profile, ...patch } } : account))
+}
+
+/** Moves the page of a band, or their own one, to `/<wanted>`. What has the old address finds the new one. */
+export async function chooseAddress(wanted: string, bandId?: string): Promise<void> {
+  const { error } = await (await supabase()).rpc('choose_address', { wanted, band: bandId })
+  if (error) throw error
+  const { memberships } = store.get()
+  // Their own songs are below their own address.
+  const moved = memberships.find((m) => (bandId ? m.band.id === bandId : m.band.personal))
+  if (moved) moveBand(moved.band.slug, wanted)
+  store.set((account) => ({
+    ...account,
+    memberships: account.memberships.map((m) => (m === moved ? { ...m, band: { ...m.band, slug: wanted } } : m)),
+    profile: account.profile && !bandId ? { ...account.profile, slug: wanted } : account.profile,
+  }))
 }
 
 /** Thrown for an address that nobody has invited. */

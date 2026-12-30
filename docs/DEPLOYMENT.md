@@ -67,8 +67,10 @@ What this buys:
 `dist/_worker.js` is a script that Cloudflare runs before it sends a page, to put
 in what chat apps show under the link (see [`worker/`](../worker/)). It is part of
 the build, so it needs no deployment of its own.
-[`public/_routes.json`](../public/_routes.json) lists the addresses it runs for;
-everything else is served as plain files, without limits.
+It runs for every page, since a band can be at any address.
+[`public/_routes.json`](../public/_routes.json) lists the files that it leaves alone,
+and which are served without limits. The free plan of Cloudflare has 100,000 runs a day.
+A phone that has the app does not use any: it opens pages from its own copy.
 
 The same script answers `/api/`, for adding songs. That needs three keys, which are
 secrets of the Pages project: see [ADDING.md](ADDING.md#setting-it-up-on-the-live-site).

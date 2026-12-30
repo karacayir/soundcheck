@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { BrowserContext, Page, Route } from '@playwright/test'
 import { loadContent } from '../build/load-content.ts'
+import { slugOf } from '../src/features/adding/slug.ts'
 import { chartFromSong } from '../src/features/music/chart-doc.ts'
 import { backendFor } from '../src/lib/backend.ts'
 
@@ -13,7 +14,7 @@ const tokens = () => ({
 /** What the guest has said about themselves, for tests that begin after the welcome. */
 export const PROFILE = {
   user_id: user.id, slug: 'selcuk-demir', first_name: 'Selçuk', last_name: 'Demir', name: 'Selçuk Demir', photo: null, about: null,
-  instruments: ['keys', 'vocals'], genres: ['funk'], visibility: 'public', followers: 2, following: 0, created_at: '2026-12-30',
+  instruments: ['keys', 'vocals'], city: null as string | null, country: null as string | null, genres: ['funk'], visibility: 'public', followers: 2, following: 0, created_at: '2026-12-30',
   profile_details: { born_on: '1990-05-17', reasons: ['band'] },
 }
 
@@ -33,8 +34,8 @@ export async function backend(context: BrowserContext, options: { joined: boolea
       { id: 'band-2', slug: 'night-bus', name: 'Night Bus', tagline: 'The last one home', photo: null, genres: ['soul'], followers: 9, visibility: 'public', personal_of: null },
     ],
     profiles: [
-      { ...PROFILE, user_id: 'user-2', slug: 'doga-simsek', first_name: 'Doğa', last_name: 'Şimşek', name: 'Doğa Şimşek', instruments: ['drums'], about: 'Early, loud.' },
-      { ...PROFILE, user_id: 'user-3', slug: 'elif-kaya', first_name: 'Elif', last_name: 'Kaya', name: 'Elif Kaya', instruments: ['cello', 'piano'], genres: ['baroque'] },
+      { ...PROFILE, user_id: 'user-2', slug: 'doga-simsek', first_name: 'Doğa', last_name: 'Şimşek', name: 'Doğa Şimşek', instruments: ['drums'], about: 'Early, loud.', city: 'Istanbul', country: 'TR' },
+      { ...PROFILE, user_id: 'user-3', slug: 'elif-kaya', first_name: 'Elif', last_name: 'Kaya', name: 'Elif Kaya', instruments: ['cello', 'piano'], genres: ['baroque'], city: 'London', country: 'GB' },
     ],
     profile_follows: [],
     band_follows: [],
@@ -82,6 +83,8 @@ export async function backend(context: BrowserContext, options: { joined: boolea
     /** Every call of a function, with what came along. */
     calls: [] as { name: string; args: Record<string, unknown> }[],
     photos: [] as string[],
+    /** Addresses that somebody has left, and where they lead. */
+    moved: {} as Record<string, string>,
     /** The song that the tests edit, as everybody else sees it now. */
     song: tables['songs']![0]!,
     lyrics: tables['song_lyrics']![0]!,
@@ -89,6 +92,13 @@ export async function backend(context: BrowserContext, options: { joined: boolea
     offline: false,
     sound: [] as unknown[],
     rsvp: null as unknown,
+  }
+  /** Who is at this address now. */
+  const whose = (address: string) => {
+    const person = tables['profiles']!.find((p) => p['slug'] === address)
+    if (person) return { kind: 'person', row: person }
+    const band = tables['bands']!.find((b) => b['slug'] === address && !b['personal_of'])
+    return band && { kind: 'band', row: band }
   }
   await context.route(/\.supabase\.co\//, async (route: Route) => {
     const request = route.request()
@@ -127,16 +137,40 @@ export async function backend(context: BrowserContext, options: { joined: boolea
     if (path === 'rpc/invite_somebody') return json('secret-2')
     if (path === 'rpc/create_profile') {
       const { born_on, reasons, ...own } = request.postDataJSON() as Record<string, unknown> & { first_name: string; last_name?: string }
-      return json(makeProfile({ ...own, slug: 'new-here', name: [own.first_name, own.last_name].filter(Boolean).join(' '), followers: 0, profile_details: { born_on, reasons } }).slug)
+      if (own['address'] && whose(own['address'] as string)) {
+        return json({ code: 'P0001', hint: 'address', message: `Somebody else has just taken ${String(own['address'])}. Choose another.` }, 400)
+      }
+      return json(makeProfile({ ...own, slug: own['address'] ?? 'new-here', name: [own.first_name, own.last_name].filter(Boolean).join(' '), followers: 0, profile_details: { born_on, reasons } }).slug)
     }
     if (path === 'rpc/create_band') {
-      const { name, parts } = request.postDataJSON() as { name: string; parts: { slug: string; label: string; mine: boolean }[] }
+      const { name, address = 'new-band', parts } = request.postDataJSON() as { name: string; address?: string; parts: { slug: string; label: string; mine: boolean }[] }
       const band_id = 'band-3'
-      tables['bands']!.push({ id: band_id, slug: 'new-band', name, tagline: null, photo: null, genres: [], followers: 0, visibility: 'private', personal_of: null, owner: true })
+      tables['bands']!.push({ id: band_id, slug: address, name, tagline: null, photo: null, genres: [], followers: 0, visibility: 'private', personal_of: null, owner: true })
       tables['band_roles']!.push(...parts.map((part, position) => ({ id: `n${position}`, band_id, slug: part.slug, label: part.label, slots: 1, view: 'musician', position })))
       tables['band_members']!.push({ id: 'm9', band_id, slug: 'selcuk', first_name: 'Selçuk', last_name: 'Demir', position: 0 })
       tables['member_roles']!.push(...parts.flatMap((part, position) => (part.mine ? [{ member_id: 'm9', role_id: `n${position}`, band_id, position }] : [])))
-      return json('new-band')
+      return json(address)
+    }
+    if (path === 'rpc/find_address') {
+      const { address } = request.postDataJSON() as { address: string }
+      const found = whose(state.moved[address] ?? address)
+      return json(found && (found.kind === 'band' || signedIn) ? [{ kind: found.kind, slug: found.row['slug'] }] : [])
+    }
+    if (path === 'rpc/check_addresses') {
+      const { wanted, band } = request.postDataJSON() as { wanted: string[]; band?: string }
+      const mine = (row: Record<string, unknown>) => (band ? row['id'] === band : row['user_id'] === user.id)
+      return json(wanted.map((address) => {
+        const found = whose(state.moved[address] ?? address)
+        return { address, state: found ? (mine(found.row) ? 'yours' : 'taken') : ['discover', 'account'].includes(address) ? 'taken' : 'free' }
+      }))
+    }
+    if (path === 'rpc/choose_address') {
+      const { wanted, band } = request.postDataJSON() as { wanted: string; band?: string }
+      if (whose(wanted)) return json({ code: '23505', message: 'Somebody else has that address.' }, 409)
+      const rows = band ? tables['bands']!.filter((b) => b['id'] === band) : [...tables['profiles']!.filter((p) => p['user_id'] === user.id), ...tables['bands']!.filter((b) => b['personal_of'] === user.id)]
+      state.moved[rows[0]!['slug'] as string] = wanted
+      for (const row of rows) row['slug'] = wanted
+      return json(wanted)
     }
     if (path === 'rpc/band_people') {
       return json(request.postDataJSON().band === band_id ? [{ member_id: 'm2', user_id: 'user-2', slug: 'doga-simsek', photo: null, instruments: ['drums'] }] : [])
@@ -275,19 +309,29 @@ const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
 function matching(rows: Record<string, unknown>[], url: URL) {
   return rows.filter((row) =>
     [...url.searchParams].every(([column, filter]) => {
-      if (!(column in row)) return true
-      const value = row[column]
-      const [how = '', ...rest] = filter.split('.')
-      const wanted = rest.join('.')
-      if (how === 'eq') return String(value) === wanted
-      if (how === 'is') return value === null
-      if (how === 'in') return wanted.slice(1, -1).split(',').includes(String(value))
-      if (how === 'like') return String(value).includes(wanted.replaceAll('%', ''))
-      if (how === 'cs') return wanted.slice(1, -1).split(',').every((word) => (value as string[]).includes(word))
-      return true
+      if (column !== 'or') return fits(row, column, filter)
+      // What is between brackets has commas of its own.
+      const either = filter.slice(1, -1).match(/(?:[^,({]|\([^)]*\)|\{[^}]*\})+/g) ?? []
+      return either.some((one) => fits(row, one.slice(0, one.indexOf('.')), one.slice(one.indexOf('.') + 1)))
     }),
   )
 }
+function fits(all: Record<string, unknown>, column: string, filter: string): boolean {
+  const row = { search: searchOf(all), ...all }
+  if (!(column in row)) return true
+  const value = (row as Record<string, unknown>)[column]
+  const [how = '', ...rest] = filter.split('.')
+  const wanted = rest.join('.')
+  if (how === 'eq') return String(value) === wanted
+  if (how === 'is') return value === null
+  if (how === 'in') return wanted.slice(1, -1).split(',').includes(String(value))
+  if (how === 'like') return String(value).includes(wanted.replaceAll('%', ''))
+  if (how === 'cs') return wanted.slice(1, -1).split(',').every((word) => (value as string[]).includes(word))
+  return true
+}
+/** Worked out by the database. */
+const searchOf = ({ name, slug, city, country }: Record<string, unknown>) =>
+  [slugOf(String(name)), slug, city && `${slugOf(String(city))}-${country === 'GB' ? 'uk' : String(country).toLowerCase()}`].filter(Boolean).join(' ')
 
 /** Signed in from the start, for tests about what comes after that. */
 export async function signedIn(context: BrowserContext) {

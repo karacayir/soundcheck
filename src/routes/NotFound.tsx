@@ -14,8 +14,8 @@ export function NotFound() {
           title="We couldn't find that."
           lead={
             status === 'out'
-              ? 'It isn’t here any more, or it is private. If it is your band, sign in to see it.'
-              : 'The band, event or song you were looking for isn’t here any more, or it is private.'
+              ? 'It isn’t here any more, or not everybody can see it. If you are a member, sign in.'
+              : 'Whatever you were looking for isn’t here any more, or it is private.'
           }
         >
           <div className="flex gap-3">

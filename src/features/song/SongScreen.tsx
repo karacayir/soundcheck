@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ALL_SONGS, rolesInSong, useContent } from '@/content'
+import { ALL_SONGS, nowAt, rolesInSong, useContent } from '@/content'
 import { clock } from '@/content/from-database'
 import type { SetlistItem } from '@/content/types'
 import { Dot, Page, PageAir, TopBar } from '@/app/Shell'
@@ -47,6 +47,7 @@ import { ReadThrough } from '@/features/adding/ReadThrough'
 import { NotFound } from '@/routes/NotFound'
 import { stopTalking, useTalk, type Hands } from '@/features/talk/conversation'
 import { TalkButton, TalkPanel } from '@/features/talk/TalkPanel'
+import { bandPath, personPath } from '@/lib/paths'
 import { docFromSong, insertBars, moveChord, placeLine, setMeter, setWords, songFromDoc, transposeDoc, wordsOfSection, type SongDoc } from './doc'
 import { respell } from './changes'
 import { startDrag } from './edit/drag'
@@ -60,7 +61,7 @@ import { COUNT_INS, useSongSound } from './sound'
 type SongItem = Extract<SetlistItem, { kind: 'song' }> & { number: number }
 
 export function SongScreen() {
-  const { bandSlug, concertSlug, songId } = useParams()
+  const { address = '', concertSlug, songId } = useParams()
   const navigate = useNavigate()
   const { band, getConcert, setlistItems } = useContent()
   const concert = getConcert(concertSlug)
@@ -72,7 +73,7 @@ export function SongScreen() {
   const index = songs.findIndex((i) => i.song === songId)
   const item = index >= 0 ? songs[index]! : null
 
-  if (!concert || !item || bandSlug !== band.slug) return <NotFound />
+  if (!concert || !item || nowAt(address) !== band.slug) return <NotFound />
 
   return (
     <SongScreenBody
@@ -113,7 +114,7 @@ function SongScreenBody({
   setOnStage: React.Dispatch<React.SetStateAction<boolean>>
 }) {
   const { band } = useContent()
-  const { membership, userId, profile } = useAccount()
+  const { membership, userId } = useAccount()
   const isMember = Boolean(membership)
   const saved = item.song_
   const prefs = usePrefs()
@@ -148,7 +149,7 @@ function SongScreenBody({
   const live = useConcert(onStage, score, tempo, `${view} ${prefs.lyricSize} ${prefs.chordsInLyrics} ${prefs.lyricsInChords}`)
   const now = onStage ? live.now : sounding
   const bpb = score.perBar
-  const base = `/bands/${band.slug}/${concertSlug}`
+  const base = bandPath(band.slug, concertSlug)
   const alone = concertSlug === ALL_SONGS
   const mine = band.personal !== undefined && band.personal === userId
 
@@ -348,7 +349,7 @@ function SongScreenBody({
       {!onStage && (
         <TopBar
           // Somebody's own songs are on their own page.
-          back={!alone ? base : mine && profile ? `/people/${profile.slug}` : `/bands/${band.slug}`}
+          back={!alone ? base : band.personal ? personPath(band.slug) : bandPath(band.slug)}
           backLabel={!alone ? concertTitle : mine ? 'Your songs' : band.name}
           title={song.title}
           shared

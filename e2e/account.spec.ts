@@ -4,11 +4,11 @@ import { expect, test } from './fixtures'
 
 test('shows what is in the database without signing in, and keeps it when the connection goes', async ({ page, context }) => {
   await backend(context, { joined: false })
-  await page.goto('/bands/funky-monkey/gig')
+  await page.goto('/funky-monkey/gig')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('The Gig')
   await expect(page.getByText('Sun 14 February, 20:30')).toBeVisible()
   const words = async () => {
-    await page.goto('/bands/funky-monkey/gig/first')
+    await page.goto('/funky-monkey/gig/first')
     await page.getByRole('tab', { name: 'Lyrics' }).click()
     await expect(page.getByRole('button', { name: 'Sung words' })).toBeVisible()
   }
@@ -17,7 +17,7 @@ test('shows what is in the database without signing in, and keeps it when the co
   await context.unrouteAll()
   await context.route(/\.supabase\.co\//, (route) => route.abort())
   await words()
-  await page.goto('/bands/funky-monkey/gig')
+  await page.goto('/funky-monkey/gig')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('The Gig')
 })
 
@@ -31,10 +31,10 @@ test('a copy kept by an earlier version keeps its lyrics and gets its names', as
     names: { misra: { first: 'Mısra', last: 'Kept' } },
   }
   await page.addInitScript((copy) => localStorage.setItem('soundcheck:content:v1', copy), JSON.stringify(old))
-  await page.goto('/bands/funky-monkey?tab=members')
+  await page.goto('/funky-monkey?tab=members')
   await expect(page.getByTitle('Mısra Kept')).toBeVisible()
   await expect(page.getByTitle('Doğa', { exact: true })).toBeVisible()
-  await page.goto('/bands/funky-monkey/february/bad-romance')
+  await page.goto('/funky-monkey/february/bad-romance')
   await page.getByRole('tab', { name: 'Lyrics' }).click()
   await expect(page.getByRole('button', { name: 'Kept words' })).toBeVisible()
 })
@@ -55,7 +55,7 @@ test('a wrong code is explained, the right one signs in', async ({ page, context
   // Signed in, and still a guest.
   await expect(page.getByRole('link', { name: 'Make your profile' }).first()).toBeVisible()
   // An outsider gets no way in to editing.
-  await page.goto('/bands/funky-monkey/gig/first')
+  await page.goto('/funky-monkey/gig/first')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('First Song')
   await expect(page.getByRole('button', { name: 'Edit song' })).toHaveCount(0)
 })
@@ -71,9 +71,9 @@ test('an invited member picks their name, and can sign out', async ({ page, cont
 
   // Whoever has to play now does that first.
   await page.getByRole('link', { name: 'Later' }).click()
-  await expect(page).toHaveURL(/\/bands\/funky-monkey$/)
+  await expect(page).toHaveURL(/\/funky-monkey$/)
   await expect(page.getByRole('link', { name: /Make yours in a minute/ })).toBeVisible()
-  await page.goto('/bands/funky-monkey/gig/first')
+  await page.goto('/funky-monkey/gig/first')
   await expect(page.getByRole('button', { name: 'Edit song' })).toBeVisible()
 
   await page.goto('/account')
@@ -87,7 +87,7 @@ test('a groove picked by the band is saved for everybody', async ({ page, contex
   await signIn(page)
   // Somebody who belongs to a band starts there.
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Funky Monkey')
-  await page.goto('/bands/funky-monkey/gig/first')
+  await page.goto('/funky-monkey/gig/first')
   await expect(page.getByRole('button', { name: 'Edit song' })).toBeVisible()
   await expect(page.getByLabel('Groove')).toHaveValue('pop')
 
@@ -97,14 +97,14 @@ test('a groove picked by the band is saved for everybody', async ({ page, contex
   await expect(page.getByRole('status')).toHaveText('Saved for the whole band.')
   await expect.poll(() => state.sound).toEqual([{ style: 'reggae' }, { count_in: 2 }])
 
-  await page.goto('/bands/funky-monkey/gig/first')
+  await page.goto('/funky-monkey/gig/first')
   await expect(page.getByLabel('Groove')).toHaveValue('reggae')
   await expect(page.getByLabel('Count-in')).toHaveValue('2')
 })
 
 test('a groove picked by anybody else stays on their phone, until they leave the song', async ({ page, context }) => {
   const state = await backend(context, { joined: false })
-  await page.goto('/bands/funky-monkey/gig/first')
+  await page.goto('/funky-monkey/gig/first')
   await page.getByLabel('Groove').selectOption('Funk')
   await expect(page.getByRole('status')).toHaveText('Only on this phone, until you leave this song.')
   await page.getByRole('button', { name: 'Next song' }).click()
@@ -116,7 +116,7 @@ test('a groove picked by anybody else stays on their phone, until they leave the
 
 test('the band stops after the last bar', async ({ page, context }) => {
   await backend(context, { joined: false })
-  await page.goto('/bands/funky-monkey/gig/second')
+  await page.goto('/funky-monkey/gig/second')
   await page.getByLabel('Count-in').selectOption('None')
   await page.getByRole('button', { name: 'Play' }).click()
   await expect(page.getByText('bar 2/2')).toBeVisible()
@@ -126,7 +126,7 @@ test('the band stops after the last bar', async ({ page, context }) => {
 
 test('a guest says they are coming', async ({ page, context }) => {
   const state = await backend(context, { joined: false })
-  await page.goto('/bands/funky-monkey/gig')
+  await page.goto('/funky-monkey/gig')
   await page.getByRole('button', { name: 'RSVP' }).click()
   await signIn(page)
   await page.getByLabel('Your name').fill('Deniz')

@@ -4,6 +4,8 @@
  * to be in the HTML already when that leaves the server.
  */
 
+import { OWN } from '../src/lib/paths.ts'
+
 /** The pictures in public/previews/, and what is written on each (see scripts/previews/). */
 export const CARDS = {
   site: 'Everything the band needs, on the stand.',
@@ -38,13 +40,21 @@ const INVITE: Preview = {
 }
 
 export async function previewFor(url: URL, ask: Ask): Promise<Preview> {
-  const [section, band, show, song] = url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
-  if (section === 'join') return url.searchParams.has('band') ? invitePreview(url.searchParams.get('band'), ask) : INVITE
-  if (section !== 'bands' || !band) return SITE
-  if (!show) return bandPreview(band, ask)
-  if (!song || song === 'print') return showPreview(band, show, ask)
-  return songPreview(band, song, ask)
+  const path = url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
+  if (path[0] === 'join') return url.searchParams.has('band') ? invitePreview(url.searchParams.get('band'), ask) : INVITE
+  // Links from before had /bands in front.
+  const [at, show, song] = path[0] === 'bands' ? path.slice(1) : path
+  if (!at || !ADDRESS.test(at) || (OWN as readonly string[]).includes(at)) return SITE
+  const below = (band: string) => (!show ? bandPreview(band, ask) : !song || song === 'print' ? showPreview(band, show, ask) : songPreview(band, song, ask))
+
+  const band = at.toLowerCase()
+  const preview = await below(band)
+  if (preview) return preview
+  // It can have moved since somebody sent the link. A person is never told about: only bands show themselves to everybody.
+  const [found] = await ask<{ kind: string; slug: string }>('rpc/find_address', { address: band })
+  return (found?.kind === 'band' && found.slug !== band && (await below(found.slug))) || SITE
 }
+const ADDRESS = /^[a-z0-9]+(-[a-z0-9]+)*$/i
 
 /** The invite itself comes after the #, which never gets here. The band's name is all there is to tell. */
 async function invitePreview(slug: string | null, ask: Ask): Promise<Preview> {
@@ -57,14 +67,15 @@ async function invitePreview(slug: string | null, ask: Ask): Promise<Preview> {
   }
 }
 
-async function bandPreview(slug: string, ask: Ask): Promise<Preview> {
+/** These are null when there is no such thing, or not for everybody. */
+async function bandPreview(slug: string, ask: Ask): Promise<Preview | null> {
   const name = await bandName(slug, ask)
-  if (!name) return SITE
+  if (!name) return null
   return { title: name, description: 'Songs, members, setlists and events.', card: 'site' }
 }
 
 async function bandName(slug: string, ask: Ask): Promise<string | undefined> {
-  const [band] = await ask<{ name: string }>('bands', { select: 'name', slug: `eq.${slug}` })
+  const [band] = await ask<{ name: string }>('bands', { select: 'name', slug: `eq.${slug}`, personal_of: 'is.null' })
   return band?.name
 }
 
@@ -78,7 +89,7 @@ interface ShowRow {
   setlists: { setlist_items: { songs: { archived_at: string | null } | null }[] } | null
 }
 
-async function showPreview(band: string, slug: string, ask: Ask): Promise<Preview> {
+async function showPreview(band: string, slug: string, ask: Ask): Promise<Preview | null> {
   const [show] = await ask<ShowRow>('events', {
     select:
       'title,held_on,starts_at,venue,rsvp_open,bands!inner(name),setlists(setlist_items(songs(archived_at)))',
@@ -86,7 +97,7 @@ async function showPreview(band: string, slug: string, ask: Ask): Promise<Previe
     'bands.slug': `eq.${band}`,
     archived_at: 'is.null',
   })
-  if (!show) return SITE
+  if (!show) return null
 
   const when = [show.held_on && day(show.held_on), show.starts_at?.slice(0, 5)].filter(Boolean).join(', ')
   // Breaks have no song, and the app leaves out archived ones.
@@ -109,14 +120,14 @@ interface SongRow {
   bands: { name: string }
 }
 
-async function songPreview(band: string, slug: string, ask: Ask): Promise<Preview> {
+async function songPreview(band: string, slug: string, ask: Ask): Promise<Preview | null> {
   const [song] = await ask<SongRow>('songs', {
     select: 'title,artist,key,tempo,bands!inner(name)',
     slug: `eq.${slug}`,
     'bands.slug': `eq.${band}`,
     archived_at: 'is.null',
   })
-  if (!song) return SITE
+  if (!song) return null
   const facts = [song.key, song.tempo && `${song.tempo} BPM`, 'lyrics and chart'].filter(Boolean)
   return {
     title: [song.title, song.artist].filter(Boolean).join(' · '),

@@ -4,7 +4,7 @@ import { usualParts } from '../src/features/band/NewBand'
 import { when } from '../src/features/band/EventPoster'
 import { formatDuration, songsWord } from '../src/features/band/runtime'
 import { standing } from '../src/features/band/Stage'
-import { pattern } from '../src/features/people/api'
+import { wantedOf } from '../src/features/people/api'
 import { ageOn, dateOf, problemWith, shownFor, typeDate, YOUNGEST, type Order } from '../src/features/people/birthday'
 import { genresFor } from '../src/features/people/genres'
 import { aPlayerOf, INSTRUMENTS, instrumentOf, isClassical, meantInstrument } from '../src/features/people/instruments'
@@ -182,14 +182,14 @@ describe('the welcome', () => {
   it('ends where somebody wanted to go', () => {
     const base = { reasons: ['band'], band: 'funky-monkey', handle: 'ada', next: null }
     expect(landingFor({ ...base, next: '/bands/x/gig' })).toBe('/bands/x/gig')
-    expect(landingFor(base)).toBe('/bands/funky-monkey')
-    expect(landingFor({ ...base, reasons: ['chords'] })).toBe('/people/ada?add')
+    expect(landingFor(base)).toBe('/funky-monkey')
+    expect(landingFor({ ...base, reasons: ['chords'] })).toBe('/ada?add')
     expect(landingFor({ ...base, reasons: ['people'] })).toBe('/discover')
     expect(landingFor({ ...base, band: undefined, reasons: [] })).toBe('/discover')
   })
 
   it('never leaves for another website', () => {
-    expect(safeNext('/bands/funky-monkey/february?tab=songs')).toBe('/bands/funky-monkey/february?tab=songs')
+    expect(safeNext('/funky-monkey/february?tab=songs')).toBe('/funky-monkey/february?tab=songs')
     for (const elsewhere of ['https://evil.example', '//evil.example', '/\\evil.example', '/\t/evil.example', '/\n/evil.example', 'javascript:alert(1)', '', null]) {
       expect(safeNext(elsewhere)).toBeNull()
     }
@@ -198,9 +198,30 @@ describe('the welcome', () => {
 
 describe('words', () => {
   it('finds names with and without accents', () => {
-    expect(pattern('Doğa')).toBe('%doga%')
-    expect(pattern('%')).toBeNull()
-    expect(pattern('  ')).toBeNull()
+    expect(wantedOf('Doğa')).toEqual([{ like: '%doga%', plays: null, countries: [] }])
+    expect(wantedOf('%')).toEqual([])
+    expect(wantedOf('  ')).toEqual([])
+  })
+
+  it('looks for all of what somebody says', () => {
+    expect(wantedOf('drummer in Istanbul')).toEqual([
+      { like: '%drummer%', plays: 'drums', countries: [] },
+      { like: '%istanbul%', plays: null, countries: [] },
+    ])
+    // As it stands on a profile.
+    expect(wantedOf('London, UK')).toEqual([{ like: '%london-uk%', plays: null, countries: [] }])
+    expect(wantedOf('New York, US')).toEqual([{ like: '%new-york-us%', plays: null, countries: [] }])
+    // A word alone is what somebody is still typing.
+    expect(wantedOf('in')).toHaveLength(1)
+  })
+
+  it('knows countries by their names', () => {
+    expect(wantedOf('bassist from Turkey').at(-1)!.countries).toEqual(['TR'])
+    expect(wantedOf('Türkiye')[0]!.countries).toEqual(['TR'])
+    expect(wantedOf('cello United Kingdom')).toEqual([
+      { like: '%cello%', plays: 'cello', countries: [] },
+      { like: '%united-kingdom%', plays: null, countries: ['GB'] },
+    ])
   })
 
   it('says when, for people', () => {

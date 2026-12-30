@@ -2,7 +2,7 @@ import { CornerDownRight, GripVertical, Pencil, Plus, Printer, Undo2 } from 'luc
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { rolesInSong, useContent } from '@/content'
+import { nowAt, rolesInSong, useContent } from '@/content'
 import type { SetlistEntry, SetlistItem } from '@/content/types'
 import { Dot, Page, PageAir, PageHead, TopBar } from '@/app/Shell'
 import { River } from '@/design/dust/River'
@@ -19,6 +19,7 @@ import { Rsvp } from '@/features/event/Rsvp'
 import { IdentityButton, IdentitySheet } from '@/features/session/IdentityPicker'
 import { usePrefs } from '@/features/session/prefs'
 import { explain } from '@/lib/backend'
+import { bandPath } from '@/lib/paths'
 import { keysOf, moved } from './order'
 import { rememberSetlist } from './last'
 import { reorder } from './reorder'
@@ -27,7 +28,7 @@ import { useReorder } from './useReorder'
 import { NotFound } from '@/routes/NotFound'
 
 export function SetlistScreen() {
-  const { bandSlug, concertSlug } = useParams()
+  const { address = '', concertSlug } = useParams()
   const { band, songs, getConcert, setlistItems } = useContent()
   const { membership } = useAccount()
   const concert = getConcert(concertSlug)
@@ -61,7 +62,7 @@ export function SetlistScreen() {
     return () => window.removeEventListener('keydown', onKey)
   }, [mayAdd, adding, openAdding])
 
-  const path = concert && `/bands/${band.slug}/${concert.slug}`
+  const path = concert && bandPath(band.slug, concert.slug)
   useEffect(() => {
     if (path) rememberSetlist(path)
   }, [path])
@@ -102,18 +103,18 @@ export function SetlistScreen() {
     ;(event.target as HTMLElement).focus()
   }
 
-  if (!concert || bandSlug !== band.slug) return <NotFound />
+  if (!concert || nowAt(address) !== band.slug) return <NotFound />
 
   const keys = keysOf(concert.setlist)
   const songCount = items.filter((i) => i.kind === 'song').length
   const myCount = prefs.memberId
     ? items.filter((i) => rolesInSong(i, prefs.memberId).length > 0).length
     : 0
-  const base = `/bands/${band.slug}/${concert.slug}`
+  const base = bandPath(band.slug, concert.slug)
 
   return (
     <>
-      <TopBar back={`/bands/${band.slug}`} backLabel={band.name} title={concert.title} />
+      <TopBar back={bandPath(band.slug)} backLabel={band.name} title={concert.title} />
       <PageAir heat={setHeat(items)} />
 
       <Page>

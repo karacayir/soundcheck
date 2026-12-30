@@ -1,4 +1,4 @@
-import { ALL_SONGS, BAND_SLUG, getContent, keepOnTop, keyOf, patchContent, patchSong, sketchSong } from '@/content'
+import { ALL_SONGS, BAND_SLUG, getContent, keepOnTop, keyOf, nowAt, patchContent, patchSong, sketchSong } from '@/content'
 import type { Dataset, Song } from '@/content/types'
 import { engine } from '@/features/audio/engine'
 import { songFromDoc, type SongDoc } from '@/features/song/doc'
@@ -103,7 +103,7 @@ function show(dataset: Dataset, job: Job): Dataset {
 keepOnTop((dataset) =>
   Object.values(jobs.get())
     // What is in the book already comes from there, with everything that others did to it.
-    .filter((job) => job.band === dataset.band.slug && job.state !== 'done' && !job.base)
+    .filter((job) => nowAt(job.band) === dataset.band.slug && job.state !== 'done' && !job.base)
     .reduce((all, job) => {
       const next = show(all, job)
       // The database only gets it when it is finished. This device knows more.

@@ -16,7 +16,7 @@ test('the front door shows nobody, and only lets people in', async ({ page }) =>
   await expect(page).toHaveURL(/\/account$/)
 
   // Neither do the pages behind it.
-  for (const path of ['/discover', '/people/doga-simsek', '/bands']) {
+  for (const path of ['/discover', '/bands']) {
     await page.goto(path)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('For members.')
   }

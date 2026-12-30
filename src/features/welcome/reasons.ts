@@ -1,3 +1,4 @@
+import { bandPath, personPath } from '@/lib/paths'
 import { BookOpen, FileMusic, Handshake, Metronome, Music, Ticket, type LucideIcon } from 'lucide-react'
 
 /** What somebody came for. The database keeps the short names. */
@@ -26,8 +27,8 @@ export function reasonsFor(classical: boolean): readonly Reason[] {
 /** The welcome ends where somebody wanted to go in the first place. */
 export function landingFor({ reasons, band, handle, next }: { reasons: readonly string[]; band: string | undefined; handle: string; next: string | null }): string {
   if (next) return next
-  if (band && (reasons.includes('band') || reasons.includes('gig') || !reasons.length)) return `/bands/${band}`
-  if (['chords', 'practise', 'scores'].some((r) => reasons.includes(r)) && !reasons.includes('people')) return `/people/${handle}?add`
+  if (band && (reasons.includes('band') || reasons.includes('gig') || !reasons.length)) return bandPath(band)
+  if (['chords', 'practise', 'scores'].some((r) => reasons.includes(r)) && !reasons.includes('people')) return `${personPath(handle)}?add`
   return '/discover'
 }
 
