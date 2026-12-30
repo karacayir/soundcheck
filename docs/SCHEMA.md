@@ -7,9 +7,12 @@ pieces work together, and how to change them, see [DATABASE.md](DATABASE.md).
 
 ```mermaid
 erDiagram
+  auth_users |o--o{ bands : "personal_of"
+  auth_users |o--o{ invites : "used_by"
   auth_users |o--o{ song_revisions : "replaced_by"
   auth_users ||--o{ band_users : "user_id"
   auth_users ||--o{ event_rsvps : "user_id"
+  auth_users ||--o| profiles : "user_id"
   band_members |o--o{ band_invites : "member_id"
   band_members |o--o{ band_users : "member_id"
   band_members ||--o{ member_roles : "member_id"
@@ -22,6 +25,11 @@ erDiagram
   bands ||--o{ setlists : "band_id"
   bands ||--o{ songs : "band_id"
   events ||--o{ event_rsvps : "event_id"
+  profiles |o--o{ invites : "created_by"
+  profiles ||--o{ band_follows : "follower"
+  profiles ||--o{ profile_follows : "followed"
+  profiles ||--o{ profile_follows : "follower"
+  profiles ||--o| profile_details : "user_id"
   setlist_items ||--o{ setlist_lineup : "item_id"
   setlists |o--o{ events : "setlist_id"
   setlists ||--o{ setlist_items : "setlist_id"
@@ -37,6 +45,31 @@ it, so a row of one band cannot refer to a row of another.
 
 A person can do something only if the table allows the action **and** a rule
 allows the row. No rule means no.
+
+### band_follows
+
+Who follows which band. Bands follow nobody.
+
+| Column | Type | | What it is |
+| --- | --- | --- | --- |
+| `follower` | uuid | key, starts as `auth.uid()` | Who follows. |
+| `band_id` | uuid | key | The band they follow. |
+| `created_at` | timestamp with time zone |  | Since when. |
+
+- `follower` → [profiles](#profiles), deleted with it
+- `band_id` → [bands](#bands), deleted with it
+
+| Who | Can | Columns |
+| --- | --- | --- |
+| Signed in | read | all |
+| Signed in | add | `band_id` |
+| Signed in | delete | all |
+
+and only rows where:
+
+- **read** (read): `((follower = ( SELECT auth.uid() AS uid)) OR (private.can_read_profile(follower) AND private.can_read_band(band_id)))`
+- **add** (follow): `((follower = ( SELECT auth.uid() AS uid)) AND private.can_follow_band(band_id))`
+- **delete** (unfollow, or be rid of a follower): `((follower = ( SELECT auth.uid() AS uid)) OR private.is_band_owner(band_id))`
 
 ### band_invites
 
@@ -168,12 +201,18 @@ A band. Everything else belongs to one.
 | `tagline` | text | optional | One line under the name. |
 | `visibility` | text | starts as `'private'` | Whether people outside the band can see it. New bands are private. One of `public`, `private`. |
 | `created_at` | timestamp with time zone |  | When it was added. |
+| `photo` | text | optional | Its picture, in the bucket photos. |
+| `genres` | text[] | starts as `'{}'` | What it plays. The names are in src/features/people/genres.ts. |
+| `followers` | integer | starts as `0` | How many follow it. Kept by a trigger. |
+| `personal_of` | uuid | optional | Set when this is not a band but one person's own songs. Whoever can see the person can see them. |
+
+- `personal_of` → `auth.users`, deleted with it
 
 | Who | Can | Columns |
 | --- | --- | --- |
 | Signed out | read | all |
 | Signed in | read | all |
-| Signed in | change | `name`, `tagline`, `visibility` |
+| Signed in | change | `name`, `tagline`, `visibility`, `photo`, `genres` |
 
 and only rows where:
 
@@ -231,6 +270,7 @@ A show: something people come to, with the setlist played there.
 | `starts_at` | time without time zone | optional | When it starts, in local time. |
 | `rsvp_open` | boolean | starts as `false` | Whether people can say they are coming. |
 | `setlist_id` | uuid | optional | What is played there. |
+| `photo` | text | optional | A picture or poster, in the bucket photos. |
 
 - `band_id` → [bands](#bands), deleted with it
 - `setlist_id`, `band_id` → [setlists](#setlists), emptied when it is deleted
@@ -239,14 +279,37 @@ A show: something people come to, with the setlist played there.
 | --- | --- | --- |
 | Signed out | read | all |
 | Signed in | read | all |
-| Signed in | add | `id`, `band_id`, `slug`, `title`, `held_on`, `venue`, `doors`, `notes`, `starts_at`, `rsvp_open`, `setlist_id` |
-| Signed in | change | `slug`, `title`, `held_on`, `venue`, `doors`, `notes`, `archived_at`, `starts_at`, `rsvp_open`, `setlist_id` |
+| Signed in | add | `id`, `band_id`, `slug`, `title`, `held_on`, `venue`, `doors`, `notes`, `starts_at`, `rsvp_open`, `setlist_id`, `photo` |
+| Signed in | change | `slug`, `title`, `held_on`, `venue`, `doors`, `notes`, `archived_at`, `starts_at`, `rsvp_open`, `setlist_id`, `photo` |
 
 and only rows where:
 
 - **read** (read): `(private.can_edit_band(band_id) OR ((archived_at IS NULL) AND private.can_read_band(band_id)))`
 - **add** (band adds): `private.can_edit_band(band_id)`
 - **change** (band updates): `private.can_edit_band(band_id)`
+
+### invites
+
+Links from one person to another. An invite to a band is in band_invites.
+
+| Column | Type | | What it is |
+| --- | --- | --- | --- |
+| `id` | uuid | key | Identifies the row. Never changes. |
+| `token_hash` | bytea |  | Hash of the secret in the link. The secret itself is never stored. |
+| `created_by` | uuid | optional | Who invites. |
+| `used_by` | uuid | optional | The account that came in with it. |
+| `used_at` | timestamp with time zone | optional | When it was used. It works once. |
+| `created_at` | timestamp with time zone |  | When it was made. |
+| `expires_at` | timestamp with time zone |  | When it stops working. 14 days after it was made. |
+
+- `created_by` → [profiles](#profiles), emptied when it is deleted
+- `used_by` → `auth.users`, emptied when it is deleted
+
+| Who | Can | Columns |
+| --- | --- | --- |
+
+and only rows where:
+
 
 ### member_profiles
 
@@ -303,6 +366,85 @@ and only rows where:
 - **add** (band adds): `private.can_edit_band(band_id)`
 - **change** (band updates): `private.can_edit_band(band_id)`
 - **delete** (band removes): `private.can_edit_band(band_id)`
+
+### profile_details
+
+What only the person themselves can read. Apart from profiles because rules work on rows, not columns.
+
+| Column | Type | | What it is |
+| --- | --- | --- | --- |
+| `user_id` | uuid | key | Whose it is. |
+| `born_on` | date | optional | Date of birth. At least 13 years ago. |
+| `reasons` | text[] | starts as `'{}'` | What they came for, as they said in the welcome. |
+
+- `user_id` → [profiles](#profiles), deleted with it
+
+| Who | Can | Columns |
+| --- | --- | --- |
+| Signed in | read | all |
+| Signed in | change | `born_on`, `reasons` |
+
+and only rows where:
+
+- **read** (own): `(user_id = ( SELECT auth.uid() AS uid))`
+- **change** (own changes): `(user_id = ( SELECT auth.uid() AS uid))`
+
+### profile_follows
+
+Who follows whom.
+
+| Column | Type | | What it is |
+| --- | --- | --- | --- |
+| `follower` | uuid | key, starts as `auth.uid()` | Who follows. |
+| `followed` | uuid | key | Whom they follow. |
+| `created_at` | timestamp with time zone |  | Since when. |
+
+- `follower` → [profiles](#profiles), deleted with it
+- `followed` → [profiles](#profiles), deleted with it
+
+| Who | Can | Columns |
+| --- | --- | --- |
+| Signed in | read | all |
+| Signed in | add | `followed` |
+| Signed in | delete | all |
+
+and only rows where:
+
+- **read** (read): `((follower = ( SELECT auth.uid() AS uid)) OR (private.can_read_profile(follower) AND private.can_read_profile(followed)))`
+- **add** (follow): `((follower = ( SELECT auth.uid() AS uid)) AND private.has_profile() AND private.can_read_profile(followed))`
+- **delete** (unfollow, or be rid of a follower): `((( SELECT auth.uid() AS uid) = follower) OR (( SELECT auth.uid() AS uid) = followed))`
+
+### profiles
+
+A person on Soundcheck. Only made by the welcome, and only for somebody who was invited.
+
+| Column | Type | | What it is |
+| --- | --- | --- | --- |
+| `user_id` | uuid | key | Their account. |
+| `slug` | text |  | Their web address: /people/<slug>. Made from the name, and numbered when two people share one. |
+| `first_name` | text |  | First name, and any middle names. The bands they are in show the same. |
+| `last_name` | text | optional | Last name. Empty for somebody without one. |
+| `name` | text | starts as `(first_name \|\| COALESCE((' '::text \|\| last_name), ''::text))` | First and last name together. Worked out from those two. |
+| `photo` | text | optional | Their picture, in the bucket photos. Without one, their first instrument is shown. |
+| `about` | text | optional | A line or two about themselves. |
+| `instruments` | text[] |  | What they play, the main one first. The names are in src/features/people/instruments.ts. |
+| `genres` | text[] | starts as `'{}'` | What they like to play. The names are in src/features/people/genres.ts. |
+| `visibility` | text | starts as `'public'` | public is for everybody with a profile, private only for the people they share a band with. One of `public`, `private`. |
+| `followers` | integer | starts as `0` | How many follow them. Kept by a trigger. |
+| `following` | integer | starts as `0` | How many people and bands they follow. Kept by a trigger. |
+| `created_at` | timestamp with time zone |  | When they joined. |
+
+- `user_id` → `auth.users`, deleted with it
+
+| Who | Can | Columns |
+| --- | --- | --- |
+| Signed in | read | all |
+| Signed in | change | `first_name`, `last_name`, `photo`, `about`, `instruments`, `genres`, `visibility` |
+
+and only rows where:
+
+- **read** (read): `private.can_read_profile(user_id)`
+- **change** (own): `(user_id = ( SELECT auth.uid() AS uid))`
 
 ### setlist_items
 
@@ -500,10 +642,19 @@ and only rows where:
 | Function | Takes | Returns | Who can call it | What it does |
 | --- | --- | --- | --- | --- |
 | `accept_invite` | `token text, member uuid, first_name text, last_name text` | text | signed in | Joins the band an invite link is for, as somebody on its roster, and corrects their name if one is given. Returns the band's slug. |
+| `accept_personal_invite` | `token text` | void | signed in | Lets the caller in. Does not use the invite up when they are in already. |
+| `am_i_invited` |  | boolean | signed in | Was the caller let in? If so, they can make a profile. |
+| `band_people` | `band uuid` | record | signed in | Which profiles belong to the names on a roster, leaving out those the caller may not see. |
 | `claim_invites` |  | integer | signed in | Run after every sign-in. Accepts invites addressed to this account's email or phone, and returns how many. |
+| `create_band` | `name text, parts jsonb, tagline text, genres text[], photo text, visibility text` | text | signed in | Makes a band with the caller as its owner, and returns its address. |
 | `create_invite` | `band uuid, member uuid, uses integer, email text, phone text` | text | signed in | Makes an invite. Returns the secret for the link, which cannot be looked up later. |
+| `create_profile` | `first_name text, instruments text[], last_name text, photo text, genres text[], born_on date, reasons text[], visibility text` | text | signed in | The end of the welcome. Makes the profile and the person's own songbook, and returns their address. |
 | `event_headcount` | `event uuid` | integer | everybody | How many people are coming, guests included, without saying who. |
+| `invite_somebody` |  | text | signed in | Makes an invite without a band. Returns the secret for the link, which cannot be looked up later. |
+| `is_address_invited` | `address text` | boolean | everybody | Is there an open invite to a band for this email address? |
 | `peek_invite` | `token text` | jsonb | everybody | What the invite page shows before signing in: the band, and which name or names it is for. |
+| `peek_personal_invite` | `token text` | jsonb | everybody | What the invite page shows before signing in: who sent it. |
+| `profile_bands` | `person uuid` | record | signed in | The bands a person plays in and what they play there, leaving out those the caller may not see. |
 | `save_song` | `song uuid, base_version integer, fields jsonb, lyrics text, base_lyrics_version integer` | void | signed in | Saves a song and its lyrics together. Refused when somebody else saved either one in the meantime. |
 
 ## Functions behind the rules
@@ -512,17 +663,28 @@ In the schema `private`, which cannot be reached from outside.
 
 | Function | What it does |
 | --- | --- |
+| `are_words` | Is this a list of short names, and not longer than allowed? |
 | `can_edit_band` | Is this account in the band? |
+| `can_follow_band` | May this account follow the band? Not somebody's own songbook. |
 | `can_name_member` | May this account change that person's full name? Their own, or anybody's for an owner. |
 | `can_read_band` | Is the band public, or is this account in it? |
+| `can_read_profile` | Is it their own, public, or somebody they share a band with? |
 | `can_read_setlist` | May this account see the setlist? |
 | `can_read_setlist_item` | May this account see this line of a setlist? |
 | `can_rsvp` | Is the event open for answers, and visible to this account? |
+| `check_age` | Refuses a date of birth less than 13 years ago. |
 | `check_lineup_slot` | Refuses more people in a role than it has slots. |
+| `count_follows` | Keeps the numbers of followers. |
 | `fill_song_slug` | Makes a song's slug from its title. |
+| `free_band_slug` | An address for a band that no other band has. |
+| `has_profile` | Does this account have a profile? |
 | `is_band_owner` | Does this account own the band? |
+| `is_photo` | Is this a file in the bucket photos, and not an address somewhere else? |
 | `join_band` | Adds the account to a band, for both kinds of invite. |
 | `keep_revision` | Stores the old version of a song or its lyrics, and raises the version. |
 | `pass_on_name` | Copies a name saved by an older version of the app to the roster. |
+| `pass_on_profile` | Gives a new person their songbook, and keeps names in their bands and the parts of their songbook in step with the profile. |
+| `slug_of` | Turns a name into the end of a web address. |
 | `sync_names` | Keeps full_name in step with first and last name. |
 | `touch` | Sets updated_at. |
+| `was_invited` | Was this account let in, by a band or by a person? |

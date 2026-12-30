@@ -114,8 +114,8 @@ test('the dust comes to rest, so a phone on a stand is not running its GPU', asy
   await page.addInitScript(() => {
     const counted = window as unknown as { draws: number }
     counted.draws = 0
-    const draw = WebGLRenderingContext.prototype.drawArrays
-    WebGLRenderingContext.prototype.drawArrays = function (...args) {
+    const draw = WebGLRenderingContext.prototype.drawElements
+    WebGLRenderingContext.prototype.drawElements = function (...args) {
       counted.draws += 1
       draw.apply(this, args)
     }

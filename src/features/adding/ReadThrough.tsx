@@ -133,7 +133,7 @@ function Act({ strong, icon, onClick, children }: { strong?: boolean; icon?: Rea
       onClick={onClick}
       className={cx(
         'sc-tight flex h-10 items-center gap-2 rounded-full px-4 text-[14px] font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.97]',
-        strong ? 'bg-accent text-on-accent hover:bg-accent-hover' : 'bg-sunk text-ink-2 hover:bg-ink hover:text-bg',
+        strong ? 'bg-accent text-on-accent hover:bg-accent-hover' : 'bg-sunk text-ink-2 hover:bg-lift hover:text-ink',
       )}
     >
       {icon}

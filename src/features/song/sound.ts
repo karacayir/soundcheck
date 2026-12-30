@@ -31,11 +31,12 @@ export function useSongSound(song: Song) {
       setTried((before) => ({ ...before, ...chosen }))
       if (!isMember) return setNote('Only on this phone, until you leave this song.')
       setNote('Saving…')
+      const { band, remote } = getContent()
       // One after the other, so that the last choice is also the last one saved.
       saving.current = saving.current.then(async () => {
         try {
-          await save(song.id, chosen)
-          patchSong(song.id, chosen)
+          await save(remote?.songs[song.id], chosen)
+          patchSong(song.id, chosen, band.slug)
           setNote('Saved for the whole band.')
         } catch (error) {
           setNote(`Not saved, so only you hear it. ${explain(error)}`)
@@ -54,8 +55,7 @@ export function useSongSound(song: Song) {
   }
 }
 
-async function save(songId: string, { style, countIn }: Partial<Sound>): Promise<void> {
-  const id = getContent().remote?.songs[songId]
+async function save(id: string | undefined, { style, countIn }: Partial<Sound>): Promise<void> {
   if (!id) throw { message: 'network' }
   const { data, error } = await (await supabase())
     .from('songs')

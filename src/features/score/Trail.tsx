@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { dustClock, reducedMotion } from '@/design/dust/clock'
-import { CELL } from '@/design/dust/gl'
 import { rgb } from '@/design/palette'
 import { engine } from '@/features/audio/engine'
 
+/** Coarser than the cloud on a page: this one is read from a music stand. */
+const CELL = 1.5
 /** Cells. The words below and the chord above are never touched. */
 const HEIGHT = 5
 /** How much dust lies in each row, from the ground up: where the beat stirs it, and where it has settled again. */

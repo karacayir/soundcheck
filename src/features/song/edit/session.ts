@@ -1,4 +1,4 @@
-import { getContent, patchSong } from '@/content'
+import { getContent, keyOf, patchSong } from '@/content'
 import type { SongRow } from '@/content/from-database'
 import type { Json } from '@/lib/database.types'
 import { explain, supabase } from '@/lib/backend'
@@ -51,7 +51,7 @@ function kept(): Record<string, Draft> {
   }
 }
 
-/** By song: changes that the band does not have yet. */
+/** By `keyOf` the song: changes that the band does not have yet. */
 export const drafts = createStore(kept(), (all) => safeStorage.write(KEPT, JSON.stringify(all)))
 
 const AGAIN_AFTER_MS = 20_000
@@ -77,7 +77,11 @@ export class EditSession {
   private saving: Promise<void> | null = null
   /** Left while something was still on its way. There is never a second one for the same song. */
   private static readonly left = new Map<string, EditSession>()
-  static readonly onItsWay = (song: string) => EditSession.left.has(song)
+  static readonly onItsWay = (song: string) => EditSession.left.has(keyOf(song))
+
+  /** It goes on when its page is gone, and by then another band can be open. */
+  private readonly band = getContent().band.slug
+  private readonly key: string
 
   private constructor(
     readonly song: string,
@@ -85,6 +89,7 @@ export class EditSession {
     private versions: { song: number; words: number | null },
     start: Pick<EditState, 'doc' | 'stored' | 'status' | 'theirs'>,
   ) {
+    this.key = keyOf(song, this.band)
     this.state = createStore<EditState>({ ...start, problem: '', saved: null, canUndo: false, canRedo: false })
     window.addEventListener('online', this.retry)
   }
@@ -94,15 +99,16 @@ export class EditSession {
    * start from the newest version. A draft goes on top.
    */
   static async open(song: string): Promise<EditSession> {
-    const left = EditSession.left.get(song)
+    const key = keyOf(song)
+    const left = EditSession.left.get(key)
     if (left) {
-      EditSession.left.delete(song)
+      EditSession.left.delete(key)
       return left
     }
     const id = getContent().remote?.songs[song]
     if (!id) throw { message: 'network' }
     const { row, doc: stored, wordsVersion } = await load(id)
-    const draft = drafts.get()[song]
+    const draft = drafts.get()[key]
     const merged = draft && mergeDocs(draft.before, draft.doc, stored)
     const session = new EditSession(song, id, { song: row.version, words: wordsVersion }, {
       stored,
@@ -159,10 +165,10 @@ export class EditSession {
   }
 
   private keep(): void {
-    const { [this.song]: old, ...others } = drafts.get()
+    const { [this.key]: old, ...others } = drafts.get()
     const { doc, stored, status } = this.state.get()
     const wanted = status === 'waiting' || status === 'saving'
-    if (!same(doc, stored)) drafts.set({ ...others, [this.song]: { before: stored, doc, wanted } })
+    if (!same(doc, stored)) drafts.set({ ...others, [this.key]: { before: stored, doc, wanted } })
     else if (old) drafts.set(others)
   }
 
@@ -175,7 +181,7 @@ export class EditSession {
     clearTimeout(this.timer)
     this.saving ??= this.send().finally(() => {
       this.saving = null
-      if (EditSession.left.get(this.song) === this) this.close()
+      if (EditSession.left.get(this.key) === this) this.close()
     })
     return this.saving
   }
@@ -244,17 +250,17 @@ export class EditSession {
 
   /** The rest of the app shows it too, without asking the database. */
   private share(doc: SongDoc): void {
-    const song = getContent().songs[this.song]
-    if (song) patchSong(this.song, songFromDoc(doc, song))
+    const song = getContent(this.band).songs[this.song]
+    if (song) patchSong(this.song, songFromDoc(doc, song), this.band)
   }
 
   /** What was not saved stays on the device. What is on its way still goes. */
   close(): void {
     this.keep()
     if (this.state.get().status === 'waiting' || this.saving) {
-      EditSession.left.set(this.song, this)
+      EditSession.left.set(this.key, this)
     } else {
-      EditSession.left.delete(this.song)
+      EditSession.left.delete(this.key)
       window.removeEventListener('online', this.retry)
     }
   }

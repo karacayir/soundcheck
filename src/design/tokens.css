@@ -8,6 +8,10 @@
    dust/). Nothing has a hard edge: panels are a shift in tone, rules fade out
    at both ends, and dust thins to nothing before it stops.
 
+   Dust always says something: how fast the music is, where the beat is, what
+   somebody plays. It is thin enough to read through, and it drifts. Things
+   that open and close do so quickly and without it.
+
    Dark only. This is a stage tool, and a bright screen on a dark stage is
    the one thing nobody wants.
    ========================================================================== */
@@ -24,6 +28,7 @@
   --color-card: var(--sc-card);
   --color-raised: var(--sc-raised);
   --color-sunk: var(--sc-sunk);
+  --color-lift: var(--sc-lift);
   --color-ink: var(--sc-ink);
   --color-ink-2: var(--sc-ink-2);
   --color-ink-3: var(--sc-ink-3);
@@ -61,6 +66,8 @@
     --sc-card: #10121c;
     --sc-raised: #10121c;
     --sc-sunk: #1b1d29;
+    /* Whatever the pointer is on. */
+    --sc-lift: #272a39;
     --sc-ink: #fff0dc;
     --sc-ink-2: #c9bdad;
     --sc-ink-3: #988f84;
@@ -166,14 +173,6 @@
     border-radius: var(--radius-lg);
   }
 
-  .sc-card-hover {
-    transition: background-color 0.35s var(--ease-smooth);
-  }
-
-  .sc-card-hover:hover {
-    background: color-mix(in srgb, var(--sc-card), var(--sc-sunk) 60%);
-  }
-
   /* Every dust canvas: never in the way, never smoothed into a blur. */
   .sc-dust {
     display: block;
@@ -195,20 +194,109 @@
     background-size: 1px 100%;
   }
 
-  /* Comes together out of dust, from the bottom up. Reading the layers: solid
-     below the line, then three thinning bands of grain. Pair it with
-     `onAnimationEnd={arrived}`, which takes the mask off again. */
-  .sc-condense {
-    animation: sc-condense 420ms ease-out;
-    mask-image:
-      linear-gradient(to top, #000 var(--sc-line-at), transparent 0),
-      var(--sc-dust-75),
-      linear-gradient(to top, #000 calc(var(--sc-line-at) + 15%), transparent 0),
-      var(--sc-dust-50),
-      linear-gradient(to top, #000 calc(var(--sc-line-at) + 30%), transparent 0),
-      var(--sc-dust-25),
-      linear-gradient(to top, #000 calc(var(--sc-line-at) + 45%), transparent 0);
-    mask-composite: add, intersect, add, intersect, add, intersect, add;
+  /* Something new on the page: there at once, and settled a moment later. */
+  .sc-arrive {
+    animation: sc-arrive 220ms var(--ease-smooth);
+  }
+
+  /* A page, or the part of one that a tab shows. Only light, no movement: what
+     sticks to the screen inside it must not jump. */
+  .sc-appear {
+    animation: sc-fade 200ms ease-out;
+  }
+
+  /* A list that comes in, one thing barely after the other. `--i` is its place. */
+  .sc-cascade > * {
+    animation: sc-arrive 320ms var(--ease-smooth) backwards;
+    animation-delay: calc(min(var(--i, 0), 12) * 22ms);
+  }
+
+  /* The next question of the welcome comes from where it is going. */
+  .sc-step {
+    animation: sc-step 300ms var(--ease-smooth);
+  }
+
+  /* What is still loading. */
+  .sc-ghost-of {
+    animation:
+      sc-fade 400ms 180ms ease-out backwards,
+      sc-wait 1.8s 600ms ease-in-out infinite alternate;
+  }
+
+  /* Panels are real dialogs, so the browser keeps the focus in them and closes
+     them with Escape. They leave the way they came. */
+  .sc-sheet {
+    margin: auto auto 0;
+    width: 100%;
+    max-width: 32rem;
+    max-height: 88dvh;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    color: inherit;
+    background: var(--sc-card);
+    border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
+    box-shadow: var(--sc-sh-lg);
+    transform: translateY(100%);
+    transition:
+      transform 260ms var(--ease-smooth),
+      opacity 160ms ease-out,
+      overlay 260ms allow-discrete,
+      display 260ms allow-discrete;
+  }
+
+  .sc-sheet[open] {
+    transform: translateY(var(--sc-pull, 0px));
+  }
+
+  .sc-sheet[data-pulled] {
+    transition: none;
+  }
+
+  .sc-sheet::backdrop {
+    background: rgb(7 8 15 / 0);
+    transition:
+      background-color 220ms ease-out,
+      overlay 260ms allow-discrete,
+      display 260ms allow-discrete;
+  }
+
+  .sc-sheet[open]::backdrop {
+    background: rgb(7 8 15 / 0.62);
+  }
+
+  @starting-style {
+    .sc-sheet[open] {
+      transform: translateY(100%);
+    }
+    .sc-sheet[open]::backdrop {
+      background: rgb(7 8 15 / 0);
+    }
+  }
+
+  @media (min-width: 640px) {
+    .sc-sheet {
+      margin: auto;
+      border-radius: var(--radius-2xl);
+      opacity: 0;
+      transform: translateY(10px) scale(0.985);
+    }
+    .sc-sheet[open] {
+      opacity: 1;
+      transform: none;
+    }
+    @starting-style {
+      .sc-sheet[open] {
+        opacity: 0;
+        transform: translateY(10px) scale(0.985);
+      }
+    }
+  }
+
+  /* A menu grows out of the button it belongs to. */
+  .sc-menu {
+    transform-origin: top right;
+    animation: sc-menu 140ms var(--ease-smooth);
   }
 
   /* Changed, and not saved yet: a stroke of a highlighter that runs dry
@@ -413,12 +501,30 @@
   initial-value: 100%;
 }
 
-@keyframes sc-condense {
+@keyframes sc-step {
   from {
-    --sc-line-at: -45%;
+    opacity: 0;
+    transform: translateX(calc(var(--sc-way, 1) * 28px));
   }
+}
+
+@keyframes sc-wait {
   to {
-    --sc-line-at: 100%;
+    opacity: 0.55;
+  }
+}
+
+@keyframes sc-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes sc-menu {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
   }
 }
 

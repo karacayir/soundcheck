@@ -1,7 +1,7 @@
 import { ArrowUp, ExternalLink, Maximize2, MessageCircle, Minimize2, Square, Undo2, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { Song } from '@/content/types'
-import { arrived, Button, cx, IconButton } from '@/design/primitives'
+import { Button, cx, IconButton } from '@/design/primitives'
 import { useFilling, Progress } from '@/features/adding/Filling'
 import type { Change } from '@/features/song/changes'
 import { count } from '@/features/song/edit/Review'
@@ -27,8 +27,7 @@ export function TalkButton({ onOpen, busy }: { onOpen: () => void; busy: boolean
       onClick={onOpen}
       aria-label="Ask or change something"
       title="Ask or change something (/)"
-      className="sc-sh-lg sc-condense pointer-events-auto flex size-12 items-center justify-center rounded-full bg-card text-accent transition-[background-color,color,transform] duration-200 ease-[var(--ease-smooth)] hover:bg-accent hover:text-on-accent active:scale-95"
-      onAnimationEnd={arrived}
+      className="sc-sh-lg sc-arrive pointer-events-auto flex size-12 items-center justify-center rounded-full bg-card text-accent transition-[background-color,color,transform] duration-200 ease-[var(--ease-smooth)] hover:bg-accent hover:text-on-accent active:scale-95"
     >
       <MessageCircle size={20} strokeWidth={2.1} className={cx(busy && 'animate-pulse')} />
     </button>
@@ -146,7 +145,7 @@ export function TalkPanel({
                 key={idea}
                 type="button"
                 onClick={() => send(idea)}
-                className="sc-tight min-h-9 rounded-full bg-sunk px-3.5 py-1.5 text-left text-[13.5px] font-medium text-ink-2 transition-colors hover:bg-ink hover:text-bg"
+                className="sc-tight min-h-9 rounded-full bg-sunk px-3.5 py-1.5 text-left text-[13.5px] font-medium text-ink-2 transition-colors hover:bg-lift hover:text-ink"
               >
                 {idea}
               </button>
@@ -202,7 +201,7 @@ function Small({ onClick, className, children }: { onClick: () => void; classNam
     <button
       type="button"
       onClick={onClick}
-      className={cx('sc-tight flex h-8 w-fit items-center gap-1.5 rounded-full bg-sunk px-3 text-[13px] font-medium text-ink-2 transition-colors [animation:sc-fade_240ms] hover:bg-ink hover:text-bg', className)}
+      className={cx('sc-tight flex h-8 w-fit items-center gap-1.5 rounded-full bg-sunk px-3 text-[13px] font-medium text-ink-2 transition-colors [animation:sc-fade_240ms] hover:bg-lift hover:text-ink', className)}
     >
       {children}
     </button>

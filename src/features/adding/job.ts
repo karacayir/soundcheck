@@ -1,7 +1,8 @@
-import { getContent, keepOnTop, patchContent, patchSong, sketchSong } from '@/content'
+import { ALL_SONGS, BAND_SLUG, getContent, keepOnTop, keyOf, patchContent, patchSong, sketchSong } from '@/content'
 import type { Dataset, Song } from '@/content/types'
 import { engine } from '@/features/audio/engine'
 import { songFromDoc, type SongDoc } from '@/features/song/doc'
+import { refreshContent } from '@/content/sync'
 import { drafts } from '@/features/song/edit/session'
 import { same } from '@/features/song/merge'
 import { explain } from '@/lib/backend'
@@ -24,6 +25,9 @@ export interface Job {
   id: string
   itemId: string
   slug: string
+  /** Whose book it goes into. Somebody can open another band while it fills in. */
+  band: string
+  /** `ALL_SONGS`: into the book, and onto no setlist. */
   concert: string
   /** Made for this setlist, or in the band's book before. */
   made: boolean
@@ -48,17 +52,20 @@ function kept(): Record<string, Job> {
   try {
     const jobs = (JSON.parse(safeStorage.read(KEPT) ?? '{}') as Record<string, Job> | null) ?? {}
     // What is finished is in the band's book.
-    return Object.fromEntries(Object.entries(jobs).filter(([, job]) => job.state !== 'done'))
+    const open = Object.entries(jobs).filter(([, job]) => job.state !== 'done')
+    return Object.fromEntries(open.map(([key, job]) => [key, { ...job, band: job.band ?? BAND_SLUG }]))
   } catch {
     return {}
   }
 }
+/** By `keyOf` the song. */
 const jobs = createStore(kept(), (all) => safeStorage.write(KEPT, JSON.stringify(all)))
 
-export const useJob = (slug: string): Job | undefined => useStore(jobs, (all) => all[slug])
+/** Of the band that is open. */
+export const useJob = (slug: string): Job | undefined => useStore(jobs, (all) => all[keyOf(slug)])
 
-const change = (slug: string, patch: Partial<Job>) => jobs.set((all) => (all[slug] ? { ...all, [slug]: { ...all[slug], ...patch } } : all))
-const drop = (slug: string) => jobs.set(({ [slug]: _gone, ...others }) => others)
+const change = (key: string, patch: Partial<Job>) => jobs.set((all) => (all[key] ? { ...all, [key]: { ...all[key], ...patch } } : all))
+const drop = (key: string) => jobs.set(({ [key]: _gone, ...others }) => others)
 
 /* -------------------------------------------------------- on this device -- */
 
@@ -96,11 +103,11 @@ function show(dataset: Dataset, job: Job): Dataset {
 keepOnTop((dataset) =>
   Object.values(jobs.get())
     // What is in the book already comes from there, with everything that others did to it.
-    .filter((job) => job.state !== 'done' && !job.base)
+    .filter((job) => job.band === dataset.band.slug && job.state !== 'done' && !job.base)
     .reduce((all, job) => {
       const next = show(all, job)
       // The database only gets it when it is finished. This device knows more.
-      const here = getContent().songs[job.slug]
+      const here = getContent(job.band).songs[job.slug]
       return here && job.made ? { ...next, songs: { ...next.songs, [job.slug]: here } } : next
     }, dataset),
 )
@@ -122,24 +129,25 @@ const quiet = () =>
 export function addKnown(slug: string, concert: string): void {
   const id = getContent().remote!.songs[slug]!
   const { title, artist = '' } = getContent().songs[slug]!
-  begin({ id, slug, concert, made: false, wish: { song: { title, artist, seconds: 0 }, video: null } })
+  begin({ id, slug, band: getContent().band.slug, concert, made: false, wish: { song: { title, artist, seconds: 0 }, video: null } })
 }
 
 /** A song that the band does not have. Gives the address that it has from now on. */
 export function addNew(wish: Wish, concert: string): string {
-  const { songs } = getContent()
+  const { songs, band } = getContent()
   const base = slugOf(wish.song.title)
   let slug = base
-  for (let n = 2; songs[slug] ?? jobs.get()[slug]; n++) slug = `${base}-${n}`
-  begin({ id: crypto.randomUUID(), slug, concert, made: true, wish })
+  for (let n = 2; songs[slug] ?? jobs.get()[keyOf(slug)]; n++) slug = `${base}-${n}`
+  begin({ id: crypto.randomUUID(), slug, band: band.slug, concert, made: true, wish })
   return slug
 }
 
-function begin(job: Pick<Job, 'id' | 'slug' | 'concert' | 'made' | 'wish'>): void {
+function begin(job: Pick<Job, 'id' | 'slug' | 'band' | 'concert' | 'made' | 'wish'>): void {
   const whole: Job = { ...job, itemId: crypto.randomUUID(), stored: false, state: 'working', problem: '', got: null }
-  jobs.set((all) => ({ ...all, [job.slug]: whole }))
-  patchContent((dataset) => show(dataset, whole))
-  void run(job.slug)
+  const key = keyOf(job.slug, job.band)
+  jobs.set((all) => ({ ...all, [key]: whole }))
+  patchContent((dataset) => show(dataset, whole), job.band)
+  void run(key)
 }
 
 export const helpers: Helpers = {
@@ -187,21 +195,22 @@ const MOST_TRIES = 4
 /** Not oftener than this is a song on screen drawn again while it fills in. */
 const REDRAW_MS = 180
 
-async function run(slug: string): Promise<void> {
-  if (running.has(slug)) return
-  running.add(slug)
-  const alive = () => jobs.get()[slug] !== undefined
-  const job = jobs.get()[slug]!
+async function run(key: string): Promise<void> {
+  if (running.has(key)) return
+  running.add(key)
+  const alive = () => jobs.get()[key] !== undefined
+  const job = jobs.get()[key]!
+  const { slug, band } = job
   /** What was missing the last time. Then the song on screen is a good one already, and stays until there is a better one. */
   const missing = job.base ? (job.got?.failed ?? []) : null
-  if (!missing) change(slug, { state: 'working', problem: '' })
+  if (!missing) change(key, { state: 'working', problem: '' })
   try {
     const storing = store(job)
     storing.catch(() => {})
     // Without an artist or a video it is a song of their own, and nobody else can know anything about it.
     if (job.made && (job.wish.song.artist || job.wish.video)) {
       const found = job.wish.song.seconds && !job.wish.video ? job : await identify(job)
-      if (found !== job) change(slug, { wish: found.wish })
+      if (found !== job) change(key, { wish: found.wish })
       let base: Base = job.base ?? { doc: emptyDoc(job), song: 1, words: null }
       let drawn = 0
       const draw = (now: Gathered) => {
@@ -209,37 +218,37 @@ async function run(slug: string): Promise<void> {
         const late = performance.now() - drawn > REDRAW_MS
         if (!alive() || (!late && now.heard < 1 && now.heard > 0)) return
         drawn = performance.now()
-        if (missing) return change(slug, { got: { ...got, failed: missing } })
-        change(slug, { got })
-        const song = getContent().songs[slug]
-        if (now.song && song && !engine.playing) sketchSong(slug, songFromDoc(docOf(found, now), song))
+        if (missing) return change(key, { got: { ...got, failed: missing } })
+        change(key, { got })
+        const song = getContent(band).songs[slug]
+        if (now.song && song && !engine.playing) sketchSong(slug, songFromDoc(docOf(found, now), song), band)
       }
       const all = await gather(found.wish, helpers, draw)
       await storing
       if (!alive()) return
       // Nothing better came of it, or somebody is changing the song this very moment.
-      if (missing && (all.failed.length >= missing.length || drafts.get()[slug])) return change(slug, { state: 'partly', got: job.got })
+      if (missing && (all.failed.length >= missing.length || drafts.get()[key])) return change(key, { state: 'partly', got: job.got })
       await quiet()
       const wanted = docOf(found, all)
       base = await updateSong(job.id, wanted, base)
       const { song: _song, ...got } = all
-      const song = getContent().songs[slug]
+      const song = getContent(band).songs[slug]
       // Where its parts begin is only true for these parts. Somebody may have made others of them by now.
       const links = same(base.doc.sections, wanted.sections) ? linksOf(all, found.wish) : (song?.links ?? {})
       if (Object.keys(links).length) await updateAbout(job.id, { links })
-      if (song) patchSong(slug, { ...songFromDoc(base.doc, song), links })
-      if (!all.failed.length) return change(slug, { got, state: 'done', base: undefined })
-      change(slug, { got, state: 'partly', base })
-      if (!missing) setTimeout(() => goOnWith(slug), ONCE_MORE_MS)
+      if (song) patchSong(slug, { ...songFromDoc(base.doc, song), links }, band)
+      if (!all.failed.length) return change(key, { got, state: 'done', base: undefined })
+      change(key, { got, state: 'partly', base })
+      if (!missing) setTimeout(() => goOnWith(key), ONCE_MORE_MS)
     } else {
       await storing
-      change(slug, { state: 'done' })
+      change(key, { state: 'done' })
     }
   } catch (error) {
-    if (missing) change(slug, { state: 'partly', got: job.got })
-    else change(slug, { state: 'stuck', problem: error instanceof ApiError ? error.message : explain(error) })
+    if (missing) change(key, { state: 'partly', got: job.got })
+    else change(key, { state: 'stuck', problem: error instanceof ApiError ? error.message : explain(error) })
   } finally {
-    running.delete(slug)
+    running.delete(key)
   }
 }
 
@@ -253,11 +262,15 @@ function linksOf({ video, song, parts }: Gathered, { version }: Wish): Song['lin
 
 async function store(job: Job): Promise<void> {
   if (job.stored) return
-  if (job.made) await insertSong({ id: job.id, slug: job.slug, doc: emptyDoc(job) })
-  await insertOnSetlist(job.itemId, job.id, job.concert)
+  // It cannot be stored in a band that this device knows nothing of yet.
+  if (!getContent(job.band).remote) await refreshContent(job.band)
+  if (!getContent(job.band).remote) throw { code: '42501' }
+  if (job.made) await insertSong({ id: job.id, slug: job.slug, doc: emptyDoc(job) }, job.band)
+  if (job.concert !== ALL_SONGS) await insertOnSetlist(job.itemId, job.id, job.concert, job.band)
   // Taken back while it was on its way.
-  if (!jobs.get()[job.slug]) return takeBack(job.itemId, job.made ? job : null)
-  change(job.slug, { stored: true })
+  const key = keyOf(job.slug, job.band)
+  if (!jobs.get()[key]) return takeBack(job.itemId, job.made ? job : null)
+  change(key, { stored: true })
 }
 
 /** What a video says about itself. */
@@ -287,8 +300,8 @@ async function identify(job: Job): Promise<Job> {
 /* ----------------------------------------------------------------- after -- */
 
 /** Resolves when nothing is being written into this song any more. `waiting` is called when that takes a while. */
-export function whenFilled(slug: string, waiting: () => void): Promise<void> {
-  const busy = () => jobs.get()[slug]?.state === 'working'
+export function whenFilled(key: string, waiting: () => void): Promise<void> {
+  const busy = () => jobs.get()[key]?.state === 'working'
   if (!busy()) return Promise.resolve()
   waiting()
   return new Promise((resolve) => {
@@ -302,14 +315,16 @@ export function whenFilled(slug: string, waiting: () => void): Promise<void> {
 
 /** Somebody wants it now, and sees that it is being done. */
 export function tryAgain(slug: string): void {
-  if (jobs.get()[slug]?.state === 'partly') change(slug, { state: 'working' })
-  void run(slug)
+  const key = keyOf(slug)
+  if (jobs.get()[key]?.state === 'partly') change(key, { state: 'working' })
+  void run(key)
 }
 
 export async function undo(slug: string): Promise<void> {
-  const job = jobs.get()[slug]
+  const key = keyOf(slug)
+  const job = jobs.get()[key]
   if (!job) return
-  drop(slug)
+  drop(key)
   patchContent((dataset) => {
     const { [slug]: gone, ...songs } = dataset.songs
     return {
@@ -328,7 +343,7 @@ export async function markChecked(slug: string): Promise<void> {
   if (!song || !id) return
   const tags = song.tags.filter((tag) => tag !== UNCHECKED)
   patchSong(slug, { tags })
-  drop(slug)
+  drop(keyOf(slug))
   try {
     await updateAbout(id, { tags })
   } catch (error) {
@@ -339,18 +354,18 @@ export async function markChecked(slug: string): Promise<void> {
 
 /** What was on its way when the app was closed, or when the connection went. */
 export function goOn(): void {
-  for (const { slug } of Object.values(jobs.get())) goOnWith(slug)
+  for (const key of Object.keys(jobs.get())) goOnWith(key)
 }
-function goOnWith(slug: string): void {
-  const job = jobs.get()[slug]
+function goOnWith(key: string): void {
+  const job = jobs.get()[key]
   if (!job || job.state === 'done') return
   // It is stored, so the band has it. Somebody may have looked through it since, or taken it off again.
   if (job.base) {
-    const song = getContent().songs[slug]
-    if (!song || !isUnchecked(song)) return drop(slug)
+    const song = getContent(job.band).songs[job.slug]
+    if (!song || !isUnchecked(song)) return drop(key)
     // What nobody answers for days is not going to come.
-    if ((job.tries ?? 0) >= MOST_TRIES) return change(slug, { state: 'done', base: undefined })
-    change(slug, { tries: (job.tries ?? 0) + 1 })
+    if ((job.tries ?? 0) >= MOST_TRIES) return change(key, { state: 'done', base: undefined })
+    change(key, { tries: (job.tries ?? 0) + 1 })
   }
-  void run(slug)
+  void run(key)
 }

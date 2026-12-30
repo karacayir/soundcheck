@@ -30,6 +30,7 @@ export function Rsvp({ concert }: { concert: Concert }) {
 
   const eventId = remote?.events[concert.slug]
   const { userId } = account
+  const name = account.profile?.name
 
   const load = useCallback(async () => {
     if (!eventId) return
@@ -48,8 +49,8 @@ export function Rsvp({ concert }: { concert: Concert }) {
     if (mine) {
       setDraft({ name: mine.name, status: mine.status, guests: mine.guests })
       setSaved(true)
-    }
-  }, [eventId, userId])
+    } else if (name) setDraft((d) => (d.name ? d : { ...d, name }))
+  }, [eventId, userId, name])
 
   useEffect(() => void load(), [load])
 
@@ -73,19 +74,19 @@ export function Rsvp({ concert }: { concert: Concert }) {
 
   return (
     <section className="mb-12">
-      <SectionHead title="Are you coming?">
+      <SectionHead title={account.membership ? 'Who is coming' : 'Are you coming?'}>
         {headcount ? (
           <>
             <Num className="font-semibold text-ink">{headcount}</Num> coming so far.
           </>
         ) : (
-          'Let the band know.'
+          account.membership ? 'Nobody has answered yet.' : 'Let the band know.'
         )}
       </SectionHead>
 
       {account.status !== 'in' &&
         (signingIn ? (
-          <SignIn />
+          <SignIn mayJoin />
         ) : (
           <Button variant="solid" onClick={() => setSigningIn(true)}>
             RSVP

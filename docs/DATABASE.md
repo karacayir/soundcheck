@@ -21,12 +21,23 @@ database answers. Nothing is replaced while a song is playing.
 
 ## Who can do what
 
+Of a band:
+
 | | Signed out | Signed in | Band editor | Band owner |
 | --- | --- | --- | --- | --- |
 | Songs, lyrics, setlists, events, roster of a public band | read | read | read, edit | read, edit |
+| The same of a private band | no | no | read, edit | read, edit |
 | Edit history | no | no | yes | yes |
 | RSVP to an event that is open for it | no | own answer | sees all answers | sees all answers |
-| Invite or remove people, band name, visibility | no | no | no | yes |
+| Invite or remove people, band name, photo, visibility | no | no | no | yes |
+
+Of a person:
+
+| | Signed out, or no profile | Has a profile | Plays in a band with them | Themselves |
+| --- | --- | --- | --- | --- |
+| Public profile, their own songs | no | read, follow | read, follow | read, edit |
+| Private profile, their own songs | no | no | read, follow | read, edit |
+| Date of birth, why they came | no | no | no | read, edit |
 
 New bands are private. Songs, setlists and events are archived, never deleted.
 Saving a song that somebody else changed meanwhile is refused.
@@ -34,17 +45,43 @@ Saving a song that somebody else changed meanwhile is refused.
 Songs are identified by a uuid. The slug is only the readable end of the web
 address, and is numbered when two songs in a band share a name.
 
+## Invite only
+
+Anybody can have an account: guests need one to answer to a gig. An account is let
+in by joining a band, or by a link from somebody who has a profile (*Invite somebody*
+in the menu). Only then does `create_profile` make a profile, and Discover, profiles,
+following, new bands and photos all need one. Everybody can have ten links open at a
+time. Each works once, for 14 days.
+
+`invites` says who let whom in. To take a link back, delete its row.
+
+## Somebody's own songs
+
+A profile comes with a band of one, `bands.personal_of`, that holds the person's own
+songs. A trigger makes it, and keeps its name and parts in step with the profile.
+Whoever can see the person can see it. It is on no list of bands and cannot be
+followed.
+
+## Photos
+
+Photos of people, bands and events are files in the bucket `photos`, in a folder per
+account. The app cuts them and makes them small before they leave the phone, which
+also removes where they were taken. Anybody with the address of a photo can open it.
+The addresses cannot be guessed, and are only in rows that somebody may read.
+
 ## Joining the band
 
 The roster exists without accounts; an account takes over a name on it.
 
-- **Link:** the owner opens the band page, *Invite*, and copies a link for one
-  person, or one for everybody where people pick their own name.
+- **Link:** the owner opens the band page, *Members*, *Invites*, and copies a link
+  for one person, or one for everybody where people pick their own name. Tapping
+  somebody on the stage who has not joined yet opens the same.
 - **Email:** the owner saves an address next to a name, and whoever signs in
   with that address gets it. Phone numbers work the same way in the database.
 
-Joining shows the first and last name on the roster, to correct if it is wrong.
-Everybody can see both. Setlist rows and the printed sheet, where several people
+Whoever is new makes a profile next, with the name from the roster filled in, to
+correct if it is wrong. From then on their name comes from the profile, and is the
+same in every band. Setlist rows and the printed sheet, where several people
 share a line, show first names only, with the last name if two share the first.
 
 Links hold a secret of which only the hash is stored, and last 14 days. The very
@@ -133,7 +170,8 @@ restored into an empty database and compared before the run counts as passed.
 GitHub emails you when one fails.
 
 A backup holds everything people entered, and the accounts with their email
-addresses. It does not hold the tables, which come from `supabase/migrations/`,
+addresses. **It does not hold photos**: those are files and not rows, and after losing
+a whole project everybody falls back to their instrument. It also does not hold the tables, which come from `supabase/migrations/`,
 or the sign-in settings. The repository is public, so anybody signed in to GitHub
 can download these files. Only `BACKUP_PASSWORD` opens them.
 

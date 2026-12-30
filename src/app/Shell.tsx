@@ -1,9 +1,10 @@
-import { ChevronLeft, UserRound } from 'lucide-react'
+import { ChevronLeft, Compass } from 'lucide-react'
 import { useSyncExternalStore, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
-import { Aura } from '@/design/dust/Aura'
+import { Link, useLocation } from 'react-router-dom'
+import { useAir, type Air } from '@/design/dust/Atmosphere'
 import { cx } from '@/design/primitives'
 import { useAccount } from '@/features/account/account'
+import { AccountMenu } from './AccountMenu'
 
 function onScroll(listener: () => void): () => void {
   window.addEventListener('scroll', listener, { passive: true })
@@ -11,28 +12,30 @@ function onScroll(listener: () => void): () => void {
 }
 
 /**
- * Top bar: a back affordance on the left, and on the right a title that appears
- * as you scroll past the page heading. Content fades out underneath it
- * instead of sliding behind an edge; at rest there is no bar at all, so the
- * dust runs clean off the top of the screen.
+ * Top bar: where you came from on the left, and on the right everything else
+ * there is, behind your own picture. Content fades out underneath it instead of
+ * sliding behind an edge; at rest there is no bar at all.
  */
 export function TopBar({
   back,
   backLabel,
   title,
   shared = false,
+  wide = false,
 }: {
   back?: string
   backLabel?: string
   title?: string
   /** Something else sticks to the middle of it: on a phone the label makes room. */
   shared?: boolean
+  wide?: boolean
 }) {
-  const account = useAccount()
+  const { status, profile } = useAccount()
+  const { pathname } = useLocation()
   const scrolled = useSyncExternalStore(onScroll, () => window.scrollY > 24)
 
   return (
-    <div className="pointer-events-none sticky top-0 z-30">
+    <div className="safe-t pointer-events-none sticky top-0 z-30">
       {/* Reaches below the bar, so the fade has room to finish. */}
       <div
         aria-hidden
@@ -42,48 +45,53 @@ export function TopBar({
           !scrolled && 'opacity-0',
         )}
       />
-      <div className="pointer-events-auto relative mx-auto flex h-14 max-w-[900px] items-center gap-2 px-5">
+      <div className={cx('pointer-events-auto relative mx-auto flex h-14 items-center gap-1 px-5', wide ? 'max-w-[1080px]' : 'max-w-[900px]')}>
         {back ? (
           <Link
             to={back}
-            className="group -ml-2 flex items-center gap-1 rounded-full bg-bg/75 py-1.5 pr-3 pl-2 font-mono text-[13px] font-medium tracking-[-0.02em] text-ink-2 transition-colors hover:bg-sunk hover:text-ink"
+            className="sc-tight group -ml-2 flex min-w-0 items-center gap-1 rounded-full py-1.5 pr-3 pl-2 text-[14.5px] font-medium text-ink-2 transition-colors duration-150 hover:bg-sunk hover:text-ink"
           >
-            <ChevronLeft
-              size={16}
-              strokeWidth={2.25}
-              className="transition-transform duration-200 ease-[var(--ease-smooth)] group-hover:-translate-x-0.5"
-            />
-            <span className={cx(shared && scrolled && 'max-sm:sr-only')}>{backLabel ?? 'Back'}</span>
+            <ChevronLeft size={17} strokeWidth={2.25} className="shrink-0 transition-transform duration-200 ease-[var(--ease-smooth)] group-hover:-translate-x-0.5" />
+            <span className={cx('truncate', shared && scrolled && 'max-sm:sr-only')}>{backLabel ?? 'Back'}</span>
           </Link>
         ) : (
-          <Link to="/" className="-ml-1 flex items-center gap-2.5 rounded-full px-2 py-1.5">
+          <Link to="/" aria-label="Soundcheck" className="-ml-1 flex items-center gap-2.5 rounded-full px-2 py-1.5">
             <Logo />
             <span className="sc-tight text-[16px] font-medium">Soundcheck</span>
           </Link>
         )}
 
         {title && !shared && (
-          <span
-            className={cx(
-              'sc-label ml-auto hidden truncate transition-opacity duration-300 sm:block',
-              !scrolled && 'opacity-0',
-            )}
-          >
-            {title}
-          </span>
+          <span className={cx('sc-tight ml-auto hidden truncate pr-2 text-[14.5px] text-ink-2 transition-opacity duration-300 sm:block', !scrolled && 'opacity-0')}>{title}</span>
         )}
-        <Link
-          to="/account"
-          aria-label={account.status === 'in' ? 'Account' : 'Sign in'}
-          title={account.status === 'in' ? 'Account' : 'Sign in'}
-          className={cx(
-            'ml-auto flex size-9 shrink-0 items-center justify-center rounded-full bg-bg/75 transition-colors hover:bg-sunk',
-            title && !shared && 'sm:ml-3',
-            account.status === 'in' ? 'text-accent' : 'text-ink-3 hover:text-ink',
+
+        <div className={cx('ml-auto flex shrink-0 items-center gap-1', title && !shared && 'sm:ml-0')}>
+          {status === 'in' ? (
+            <>
+              {profile && (
+                <Link
+                  to="/discover"
+                  aria-label="Discover"
+                  title="Discover"
+                  aria-current={pathname === '/discover' ? 'page' : undefined}
+                  className={cx(
+                    'flex size-10 items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 hover:bg-sunk active:scale-90',
+                    pathname === '/discover' ? 'text-accent' : 'text-ink-2 hover:text-ink',
+                  )}
+                >
+                  <Compass size={19} strokeWidth={1.9} />
+                </Link>
+              )}
+              <AccountMenu />
+            </>
+          ) : (
+            status === 'out' && (
+              <Link to="/account" className="sc-tight -mr-2 rounded-full px-3.5 py-2 text-[14.5px] font-medium text-ink-2 transition-colors duration-150 hover:bg-sunk hover:text-ink">
+                Sign in
+              </Link>
+            )
           )}
-        >
-          <UserRound size={17} strokeWidth={2.25} />
-        </Link>
+        </div>
       </div>
     </div>
   )
@@ -109,24 +117,15 @@ export function Logo({ className }: { className?: string }) {
   )
 }
 
-export function Page({ children, className }: { children: ReactNode; className?: string }) {
-  return <main className={cx('mx-auto max-w-[900px] px-5 pb-24', className)}>{children}</main>
+/** `wide` is for pages that are looked over, and not read. */
+export function Page({ children, className, wide }: { children: ReactNode; className?: string; wide?: boolean }) {
+  return <main className={cx('sc-appear mx-auto px-5 pb-24', wide ? 'max-w-[1080px]' : 'max-w-[900px]', className)}>{children}</main>
 }
 
-/**
- * The cloud a page opens under. It hangs off the top right corner, clear of
- * the title, and thins out to nothing before the content starts.
- */
-export function PageAura({ heat, spread }: { heat?: number; spread?: number }) {
-  return (
-    <Aura
-      heat={heat}
-      spread={spread}
-      blob={[0.8, 0.08, 0.85, 0.5]}
-      wideBlob={[0.8, 0.1, 0.55, 0.85]}
-      className="absolute inset-x-0 top-0 -z-[1] h-[300px] w-full sm:h-[420px]"
-    />
-  )
+/** The light a page opens under: at the top right, clear of the title. See `Atmosphere`. */
+export function PageAir(air: Partial<Air>) {
+  useAir(air)
+  return null
 }
 
 /** Big page heading with an optional kicker above and lead paragraph below. */
@@ -142,7 +141,7 @@ export function PageHead({
   children?: ReactNode
 }) {
   return (
-    <header className="pt-24 pb-7 sm:pt-32">
+    <header className="pt-14 pb-7 sm:pt-20">
       {kicker && (
         <div className="mb-2.5 flex flex-wrap items-center gap-2 font-mono text-[13px] font-medium tracking-[-0.02em] text-ink-3">
           {kicker}

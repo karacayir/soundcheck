@@ -6,7 +6,7 @@ test('shows what is in the database without signing in, and keeps it when the co
   await backend(context, { joined: false })
   await page.goto('/bands/funky-monkey/gig')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('The Gig')
-  await expect(page.getByText('2027-02-14, 20:30')).toBeVisible()
+  await expect(page.getByText('Sun 14 February, 20:30')).toBeVisible()
   const words = async () => {
     await page.goto('/bands/funky-monkey/gig/first')
     await page.getByRole('tab', { name: 'Lyrics' }).click()
@@ -31,9 +31,9 @@ test('a copy kept by an earlier version keeps its lyrics and gets its names', as
     names: { misra: { first: 'Mısra', last: 'Kept' } },
   }
   await page.addInitScript((copy) => localStorage.setItem('soundcheck:content:v1', copy), JSON.stringify(old))
-  await page.goto('/bands/funky-monkey')
-  await expect(page.getByText('Mısra Kept')).toBeVisible()
-  await expect(page.getByText('Doğa', { exact: true })).toBeVisible()
+  await page.goto('/bands/funky-monkey?tab=members')
+  await expect(page.getByTitle('Mısra Kept')).toBeVisible()
+  await expect(page.getByTitle('Doğa', { exact: true })).toBeVisible()
   await page.goto('/bands/funky-monkey/february/bad-romance')
   await page.getByRole('tab', { name: 'Lyrics' }).click()
   await expect(page.getByRole('button', { name: 'Kept words' })).toBeVisible()
@@ -52,7 +52,8 @@ test('a wrong code is explained, the right one signs in', async ({ page, context
   // Cleared for another go, and a pasted code may have a space in it.
   await expect(code).toHaveValue('')
   await code.fill('123 456')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Signed in')
+  // Signed in, and still a guest.
+  await expect(page.getByRole('link', { name: 'Make your profile' }).first()).toBeVisible()
   // An outsider gets no way in to editing.
   await page.goto('/bands/funky-monkey/gig/first')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('First Song')
@@ -64,19 +65,16 @@ test('an invited member picks their name, and can sign out', async ({ page, cont
   await page.goto('/join?band=funky-monkey#secret')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Join Funky Monkey')
   await signIn(page)
-  // The name the band has for them is filled in, ready to be corrected.
-  await page.getByRole('button', { name: 'Mısra Taşçı' }).click()
-  await expect(page.getByLabel('Last name')).toHaveValue('Taşçı')
-  await page.getByRole('button', { name: 'Not me' }).click()
   await page.getByRole('button', { name: 'Selçuk' }).click()
+  // The name the band has for them is filled in, ready to be corrected.
   await expect(page.getByLabel('First name')).toHaveValue('Selçuk')
-  await page.getByLabel('Last name').fill('Example')
-  await page.getByRole('button', { name: 'Join', exact: true }).click()
-  await expect(page).toHaveURL(/\/bands\/funky-monkey$/)
-  await expect(page.getByText('Selçuk Example')).toBeVisible()
 
+  // Whoever has to play now does that first.
+  await page.getByRole('link', { name: 'Later' }).click()
+  await expect(page).toHaveURL(/\/bands\/funky-monkey$/)
+  await expect(page.getByRole('link', { name: /Make yours in a minute/ })).toBeVisible()
   await page.goto('/bands/funky-monkey/gig/first')
-  await expect(page.getByRole('listitem').filter({ hasText: 'Selçuk Example' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit song' })).toBeVisible()
 
   await page.goto('/account')
   await page.getByRole('button', { name: 'Sign out' }).click()
@@ -87,7 +85,8 @@ test('a groove picked by the band is saved for everybody', async ({ page, contex
   const state = await backend(context, { joined: true })
   await page.goto('/account')
   await signIn(page)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Selçuk')
+  // Somebody who belongs to a band starts there.
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Funky Monkey')
   await page.goto('/bands/funky-monkey/gig/first')
   await expect(page.getByRole('button', { name: 'Edit song' })).toBeVisible()
   await expect(page.getByLabel('Groove')).toHaveValue('pop')

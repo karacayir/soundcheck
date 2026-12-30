@@ -104,6 +104,10 @@ export function datasetFromRows(rows: Rows, bandSlug: string): Dataset | null {
       slug: band.slug,
       name: band.name,
       tagline: band.tagline,
+      photo: band.photo,
+      genres: band.genres?.length ? band.genres : null,
+      isPrivate: (band.visibility === 'private' && !band.personal_of) || null,
+      personal: band.personal_of,
       roles: roles.map((r) => ({ id: r.slug, label: r.label, slots: r.slots, view: r.view })),
       members: members.map((m) => ({
         id: m.slug,
@@ -126,6 +130,7 @@ export function datasetFromRows(rows: Rows, bandSlug: string): Dataset | null {
         doors: e.doors,
         notes: e.notes,
         rsvpOpen: e.rsvp_open || null,
+        photo: e.photo,
         setlist: items
           .filter((i) => i.setlist_id === e.setlist_id)
           .map(entry)

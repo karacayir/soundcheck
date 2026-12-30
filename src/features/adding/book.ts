@@ -18,11 +18,11 @@ interface NewSong {
 }
 
 /** Safe to do twice: a phone that lost its connection does not know whether it arrived. */
-export async function insertSong({ id, slug, doc }: NewSong): Promise<void> {
+export async function insertSong({ id, slug, doc }: NewSong, band: string): Promise<void> {
   const db = await supabase()
   const { error } = await db.from('songs').insert({
     id,
-    band_id: getContent().remote!.bandId,
+    band_id: getContent(band).remote!.bandId,
     slug,
     ...rowFromDoc(doc),
     chart: rowFromDoc(doc).chart as unknown as NonNullable<Json>,
@@ -35,9 +35,9 @@ export async function insertSong({ id, slug, doc }: NewSong): Promise<void> {
 }
 
 /** At the end of the setlist of an event. Whoever plays the same thing in all of its songs is put down for this one too. */
-export async function insertOnSetlist(itemId: string, songId: string, event: string): Promise<void> {
+export async function insertOnSetlist(itemId: string, songId: string, event: string, ofBand: string): Promise<void> {
   const db = await supabase()
-  const { remote, band, getConcert } = getContent()
+  const { remote, band, getConcert } = getContent(ofBand)
   const eventId = remote!.events[event]!
   const { data: found, error } = await db.from('events').select('setlist_id, title, slug').eq('id', eventId).single()
   if (error) throw error

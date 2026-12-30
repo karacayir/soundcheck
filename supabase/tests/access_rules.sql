@@ -12,6 +12,7 @@ declare
   sing uuid; play uuid; person uuid;
   song_new uuid; gig_new uuid; list_new uuid;
   n integer; v integer;
+  newcomer uuid := gen_random_uuid(); outsider uuid := gen_random_uuid(); address text; book uuid;
 begin
   insert into auth.users (id, email) values
     (owner_a, owner_a || '@example.test'), (editor_a, editor_a || '@example.test'),
@@ -327,6 +328,189 @@ begin
   update public.bands set name = 'Renamed' where id = a;
   get diagnostics n = row_count;
   assert n = 1, 'owner should change band settings';
+
+  -- profiles: invite only --------------------------------------------------
+  reset role;
+  insert into auth.users (id, email) values (newcomer, newcomer || '@example.test'), (outsider, outsider || '@example.test');
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', outsider, 'role', 'authenticated')::text, true);
+  assert not public.am_i_invited(), 'an account by itself is not an invite';
+  begin
+    perform public.create_profile('Sneaky', '{guitar}');
+    assert false, 'nobody gets a profile without an invite';
+  exception when raise_exception then null; end;
+  begin
+    insert into public.profiles (user_id, slug, first_name, instruments) values (outsider, 'sneaky', 'Sneaky', '{guitar}');
+    assert false, 'a profile must not be made past the check';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.invite_somebody();
+    assert false, 'only somebody with a profile may invite';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.create_band('Sneaky', '[{"slug":"keys","label":"Keys"}]');
+    assert false, 'only somebody with a profile may make a band';
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into storage.objects (bucket_id, name) values ('photos', outsider || '/' || gen_random_uuid() || '.webp');
+    assert false, 'nobody stores pictures without an invite';
+  exception when insufficient_privilege then null; end;
+
+  -- somebody who is in a band already is let in by that
+  perform set_config('request.jwt.claims', json_build_object('sub', owner_a, 'role', 'authenticated')::text, true);
+  assert public.am_i_invited(), 'being in a band is being invited';
+  begin
+    perform public.create_profile('Kid', '{drums}', born_on => (current_date - interval '12 years')::date);
+    assert false, 'nobody under 13';
+  exception when raise_exception then null; end;
+  address := public.create_profile('Öykü', '{drums,vocals}', 'Çelik', genres => '{rock}', born_on => '1990-05-17', reasons => '{band}');
+  assert address like 'oyku-celik%', 'the address should be made from the name';
+  assert public.create_profile('Again', '{bass}') = address, 'sending the welcome twice must change nothing';
+  select count(*) into n from public.profile_details where born_on = '1990-05-17';
+  assert n = 1, 'a person should read their own date of birth';
+
+  -- one person invites another, and it works once
+  token := public.invite_somebody();
+  begin
+    perform 1 from public.invites;
+    assert false, 'the stored invites must not be readable';
+  exception when insufficient_privilege then null; end;
+  set local role anon;
+  assert public.peek_personal_invite(token) ->> 'from' = 'Öykü Çelik', 'the invite should say who sent it';
+  assert public.peek_personal_invite('wrong') is null, 'a wrong secret must show nothing';
+  begin
+    perform 1 from public.profiles;
+    assert false, 'signed-out visitor must not see people';
+  exception when insufficient_privilege then null; end;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', newcomer, 'role', 'authenticated')::text, true);
+  select count(*) into n from public.profiles;
+  assert n = 0, 'an account without a profile must not see people';
+  perform public.accept_personal_invite(token);
+  perform public.create_profile('Öykü', '{violin}', 'Çelik');
+  select count(*) into n from public.profiles where user_id in (owner_a, newcomer);
+  assert n = 2, 'people with a profile should see each other, also with the same name';
+  select count(*) into n from public.profile_details;
+  assert n = 1, 'nobody reads the date of birth of somebody else';
+  perform set_config('request.jwt.claims', json_build_object('sub', outsider, 'role', 'authenticated')::text, true);
+  begin
+    perform public.accept_personal_invite(token);
+    assert false, 'a personal invite must not work twice';
+  exception when raise_exception then null; end;
+
+  -- only one's own
+  perform set_config('request.jwt.claims', json_build_object('sub', newcomer, 'role', 'authenticated')::text, true);
+  update public.profiles set about = 'hacked' where user_id = owner_a;
+  get diagnostics n = row_count;
+  assert n = 0, 'nobody changes the profile of somebody else';
+  begin
+    update public.profiles set followers = 1000 where user_id = newcomer;
+    assert false, 'nobody counts their own followers';
+  exception when insufficient_privilege then null; end;
+  begin
+    update public.profiles set photo = 'https://example.test/who-is-looking.gif' where user_id = newcomer;
+    assert false, 'a picture must not be somewhere else';
+  exception when check_violation then null; end;
+  begin
+    insert into storage.objects (bucket_id, name) values ('photos', owner_a || '/' || gen_random_uuid() || '.webp');
+    assert false, 'nobody puts pictures in the folder of somebody else';
+  exception when insufficient_privilege then null; end;
+  insert into storage.objects (bucket_id, name) values ('photos', newcomer || '/' || gen_random_uuid() || '.webp');
+
+  -- one name per person, also in the band
+  perform set_config('request.jwt.claims', json_build_object('sub', editor_a, 'role', 'authenticated')::text, true);
+  perform public.create_profile('Ada', '{bass}', 'Example');
+  update public.profiles set first_name = 'Adile' where user_id = editor_a;
+  select count(*) into n from public.band_members where id = other and name = 'Adile Example';
+  assert n = 1, 'a new name should reach the roster';
+  select count(*) into n from public.band_people(a) where member_id = other and instruments = '{bass}';
+  assert n = 1, 'a roster should know whose profile belongs to a name';
+
+  -- following
+  perform set_config('request.jwt.claims', json_build_object('sub', newcomer, 'role', 'authenticated')::text, true);
+  insert into public.profile_follows (followed) values (owner_a);
+  insert into public.band_follows (band_id) values (a);
+  select followers into n from public.profiles where user_id = owner_a;
+  assert n = 1, 'followers should be counted';
+  select followers into n from public.bands where id = a;
+  assert n = 1, 'followers of a band should be counted';
+  select following into n from public.profiles where user_id = newcomer;
+  assert n = 2, 'people and bands should both count as followed';
+  begin
+    insert into public.band_follows (band_id) values (z);
+    assert false, 'nobody follows a band that they cannot see';
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into public.profile_follows (follower, followed) values (editor_a, owner_a);
+    assert false, 'nobody follows for somebody else';
+  exception when insufficient_privilege then null; end;
+  delete from public.band_follows where band_id = a;
+  select followers into n from public.bands where id = a;
+  assert n = 0, 'unfollowing should be counted too';
+
+  -- somebody's own songs are there for whoever sees the person
+  reset role;
+  select id into book from public.bands where personal_of = owner_a;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', owner_a, 'role', 'authenticated')::text, true);
+  insert into public.songs (band_id, title) values (book, 'Mine');
+  begin
+    update public.bands set visibility = 'public' where id = book;
+    assert false, 'a songbook goes by the person, and not by itself';
+  exception when check_violation then null; end;
+  perform set_config('request.jwt.claims', json_build_object('sub', newcomer, 'role', 'authenticated')::text, true);
+  select count(*) into n from public.songs where band_id = book;
+  assert n = 1, 'the songs of a public person should be seen';
+  begin
+    insert into public.band_follows (band_id) values (book);
+    assert false, 'a songbook is not a band to follow';
+  exception when insufficient_privilege then null; end;
+  select count(*) into n from public.profile_bands(owner_a) p where p.id = book;
+  assert n = 0, 'a songbook is not one of the bands of a person';
+  select count(*) into n from public.profile_bands(owner_a) p where p.id = a;
+  assert n = 1, 'a person should show the bands they play in';
+  set local role anon;
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  select count(*) into n from public.songs where band_id = book;
+  assert n = 0, 'signed-out visitor must not see the songs of a person';
+
+  -- private: only for the people in the same band
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', owner_a, 'role', 'authenticated')::text, true);
+  update public.profiles set visibility = 'private' where user_id = owner_a;
+  perform set_config('request.jwt.claims', json_build_object('sub', newcomer, 'role', 'authenticated')::text, true);
+  select count(*) into n from public.profiles where user_id = owner_a;
+  assert n = 0, 'a private profile must be hidden';
+  select count(*) into n from public.songs where band_id = book;
+  assert n = 0, 'and so must their songs';
+  select count(*) into n from public.band_people(a) where user_id = owner_a;
+  assert n = 0, 'and the link from the roster';
+  select count(*) into n from public.profile_bands(owner_a);
+  assert n = 0, 'and the bands they play in';
+  perform set_config('request.jwt.claims', json_build_object('sub', editor_a, 'role', 'authenticated')::text, true);
+  select count(*) into n from public.profiles where user_id = owner_a;
+  assert n = 1, 'the people in the band still see a private profile';
+
+  -- a new band
+  perform set_config('request.jwt.claims', json_build_object('sub', newcomer, 'role', 'authenticated')::text, true);
+  address := public.create_band('String Things', '[{"slug":"violin","label":"Violin","slots":2,"mine":true},{"slug":"cello","label":"Cello"}]');
+  select count(*) into n from public.bands b join public.band_users u on u.band_id = b.id join public.member_roles r on r.member_id = u.member_id
+    where b.slug = address and b.visibility = 'private' and u.user_id = newcomer and u.access = 'owner';
+  assert n = 1, 'whoever makes a band should own it, and play what they said';
+  assert public.create_band('String Things', '[{"slug":"violin","label":"Violin"}]') <> address, 'two bands may have one name';
+  insert into public.events (band_id, slug, title) select id, 'first', 'First' from public.bands where slug = address;
+  perform set_config('request.jwt.claims', json_build_object('sub', editor_a, 'role', 'authenticated')::text, true);
+  select count(*) into n from public.bands where slug = address;
+  assert n = 0, 'a new band is private';
+
+  -- an address that a band has invited may sign in, any other may not
+  set local role anon;
+  assert not public.is_address_invited('nobody@example.test'), 'an address nobody has invited';
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', owner_a, 'role', 'authenticated')::text, true);
+  perform public.create_invite(a, null, 1, 'Soon@Example.test');
+  set local role anon;
+  assert public.is_address_invited(' soon@example.test'), 'an address that a band has invited';
 
   raise exception 'ALL ACCESS RULES HOLD';
 end

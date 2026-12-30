@@ -30,9 +30,16 @@ export const SITE: Preview = {
   card: 'site',
 }
 
+/** From one person to another. Who sent it is part of the secret, and stays in the app. */
+const INVITE: Preview = {
+  title: 'You’re invited to Soundcheck',
+  description: 'Setlists, lyrics and charts for the songs you play, alone or with your band. Invite only, and this is your invite.',
+  card: 'invite',
+}
+
 export async function previewFor(url: URL, ask: Ask): Promise<Preview> {
   const [section, band, show, song] = url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
-  if (section === 'join') return invitePreview(url.searchParams.get('band'), ask)
+  if (section === 'join') return url.searchParams.has('band') ? invitePreview(url.searchParams.get('band'), ask) : INVITE
   if (section !== 'bands' || !band) return SITE
   if (!show) return bandPreview(band, ask)
   if (!song || song === 'print') return showPreview(band, show, ask)
@@ -53,7 +60,7 @@ async function invitePreview(slug: string | null, ask: Ask): Promise<Preview> {
 async function bandPreview(slug: string, ask: Ask): Promise<Preview> {
   const name = await bandName(slug, ask)
   if (!name) return SITE
-  return { title: name, description: 'Every show, with its setlist, lyrics and charts.', card: 'site' }
+  return { title: name, description: 'Songs, members, setlists and events.', card: 'site' }
 }
 
 async function bandName(slug: string, ask: Ask): Promise<string | undefined> {

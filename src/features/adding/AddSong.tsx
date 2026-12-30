@@ -1,9 +1,10 @@
 import { ArrowLeft, Check, Link2, ListVideo, Plus, Search, X } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useContent } from '@/content'
 import { clock } from '@/content/from-database'
 import type { Concert, Song } from '@/content/types'
-import { arrived, cx, IconButton, Num } from '@/design/primitives'
+import { cx, IconButton, Num } from '@/design/primitives'
+import { useSeenHeight } from '@/lib/useSeenHeight'
 import { plain } from '../music/stanzas'
 import { api, ApiError } from './api'
 import { addKnown, addNew } from './job'
@@ -113,8 +114,7 @@ export function AddSong({ concert, onClose, onAdded, onOpen }: { concert: Concer
     <div role="dialog" aria-modal="true" aria-label="Add a song" className="fixed inset-0 z-50" onKeyDown={onKey}>
       <button type="button" aria-label="Close" tabIndex={-1} onClick={onClose} className="absolute inset-0 bg-night/60 backdrop-blur-[3px]" style={{ animation: 'sc-fade 160ms var(--ease-smooth)' }} />
       <div
-        onAnimationEnd={arrived}
-        className="sc-sh-lg sc-condense safe-t absolute inset-x-0 top-0 mx-auto flex max-h-[var(--sc-seen,100dvh)] max-w-[620px] flex-col overflow-hidden rounded-b-2xl bg-card [animation-duration:240ms] sm:top-[11vh] sm:max-h-[72vh] sm:rounded-2xl"
+        className="sc-sh-lg sc-arrive safe-t absolute inset-x-0 top-0 mx-auto flex max-h-[var(--sc-seen,100dvh)] max-w-[620px] flex-col overflow-hidden rounded-b-2xl bg-card sm:top-[11vh] sm:max-h-[72vh] sm:rounded-2xl"
       >
         <div className="flex items-center gap-1 px-3 pt-3 pb-2">
           <span className="flex size-10 shrink-0 items-center justify-center text-ink-3">
@@ -211,20 +211,6 @@ export function AddSong({ concert, onClose, onAdded, onOpen }: { concert: Concer
   )
 }
 
-/** The part of the screen that the keyboard leaves. */
-function useSeenHeight(): void {
-  useLayoutEffect(() => {
-    const seen = window.visualViewport
-    if (!seen) return
-    const set = () => document.documentElement.style.setProperty('--sc-seen', `${Math.round(seen.height)}px`)
-    set()
-    seen.addEventListener('resize', set)
-    return () => {
-      seen.removeEventListener('resize', set)
-      document.documentElement.style.removeProperty('--sc-seen')
-    }
-  }, [])
-}
 
 /** What the band has itself, which needs no network at all. */
 function useOwnSongs(typed: string, concert: Concert): Array<{ slug: string; song: Song; listed: boolean }> {
@@ -379,7 +365,7 @@ function Hints({ onTry }: { onTry: (text: string) => void }) {
             key={text}
             type="button"
             onClick={() => onTry(text)}
-            className="sc-tight h-8 rounded-full bg-sunk px-3 text-[13.5px] font-medium text-ink-2 transition-colors hover:bg-ink hover:text-bg"
+            className="sc-tight h-8 rounded-full bg-sunk px-3 text-[13.5px] font-medium text-ink-2 transition-colors hover:bg-lift hover:text-ink"
           >
             {text}
           </button>
@@ -394,7 +380,7 @@ function Nothing({ typed, quiet, onAnyway }: { typed: string; quiet: boolean; on
     <div className="px-3 py-3">
       {!quiet && <p className="m-0 mb-2.5 text-[14px] text-ink-3">{onAnyway ? 'No shop knows this one.' : 'No other performance was found.'}</p>}
       {onAnyway && (
-        <button type="button" onClick={onAnyway} className="sc-tight h-9 rounded-full bg-sunk px-3.5 text-[14px] font-medium transition-colors hover:bg-ink hover:text-bg">
+        <button type="button" onClick={onAnyway} className="sc-tight h-9 rounded-full bg-sunk px-3.5 text-[14px] font-medium transition-colors hover:bg-lift hover:text-ink">
           Add “{typed}” empty
         </button>
       )}

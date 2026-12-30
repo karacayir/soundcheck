@@ -22,7 +22,7 @@ export function IdentityButton({ onClick }: { onClick: () => void }) {
         'group flex items-center h-10 gap-2 rounded-full pr-3 pl-3.5 transition-all',
         'duration-200 ease-[var(--ease-smooth)] active:scale-[0.97]',
         member
-          ? 'bg-sunk hover:bg-ink hover:text-bg'
+          ? 'bg-sunk hover:bg-lift hover:text-ink'
           : 'bg-accent text-on-accent hover:bg-accent-hover',
       )}
     >

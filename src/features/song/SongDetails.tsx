@@ -54,7 +54,7 @@ export function SongDetails({
               <button
                 type="button"
                 onClick={() => change((doc) => setNote(doc, {}, 'New note'))}
-                className="flex items-center gap-2 self-start rounded-full bg-sunk px-4 py-2 text-[14px] text-ink-2 transition-colors hover:bg-ink hover:text-bg"
+                className="flex items-center gap-2 self-start rounded-full bg-sunk px-4 py-2 text-[14px] text-ink-2 transition-colors hover:bg-lift hover:text-ink"
               >
                 <Plus size={14} strokeWidth={2.25} /> Note for the whole song
               </button>
@@ -90,10 +90,13 @@ export function SongDetails({
         </section>
       )}
 
-      <section>
-        <SectionHead title="Who's on this">The lineup for this song at this show.</SectionHead>
-        <Lineup item={item} memberId={memberId} />
-      </section>
+      {/* A song by itself, or one that nobody was put down for, has nothing to say here. */}
+      {(item.notes || Object.values(item.lineup).some((people) => people.length > 0)) && (
+        <section>
+          <SectionHead title="Who's on this">The lineup for this song at this show.</SectionHead>
+          <Lineup item={item} memberId={memberId} />
+        </section>
+      )}
     </div>
   )
 }

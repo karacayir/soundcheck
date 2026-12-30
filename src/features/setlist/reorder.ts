@@ -1,28 +1,29 @@
 import { getContent, keepOnTop, patchContent } from '@/content'
-import type { SetlistEntry } from '@/content/types'
+import type { RemoteIds, SetlistEntry } from '@/content/types'
 import { supabase } from '@/lib/backend'
 import { apartFrom, inOrder, keysOf, stepsTo } from './order'
 
 /** Every change that the database does not have yet, oldest first. */
-const pending: Array<{ concert: string; setlist: SetlistEntry[] }> = []
+const pending: Array<{ band: string; concert: string; setlist: SetlistEntry[] }> = []
 
-keepOnTop((dataset) => pending.reduce((all, { concert, setlist }) => inOrder(all, concert, setlist), dataset))
+keepOnTop((dataset) => pending.reduce((all, { band, concert, setlist }) => (band === dataset.band.slug ? inOrder(all, concert, setlist) : all), dataset))
 
 let queue: Promise<unknown> = Promise.resolve()
 
 /** On this device now, and in the database a moment later. When that fails it is put back, and the promise says why. */
 export function reorder(concert: string, setlist: SetlistEntry[]): Promise<void> {
-  const before = getContent().getConcert(concert)!.setlist
-  const change = { concert, setlist }
+  const { band: { slug: band }, remote, getConcert } = getContent()
+  const before = getConcert(concert)!.setlist
+  const change = { band, concert, setlist }
   pending.push(change)
   patchContent((dataset) => inOrder(dataset, concert, setlist))
-  const stored = queue.then(() => store(concert, before, setlist))
+  const stored = queue.then(() => store(remote!, concert, before, setlist))
   queue = stored.catch(() => {})
   return stored.then(
     () => void pending.splice(pending.indexOf(change), 1),
     (error: unknown) => {
       pending.splice(pending.indexOf(change), 1)
-      patchContent((dataset) => inOrder(dataset, concert, before))
+      patchContent((dataset) => inOrder(dataset, concert, before), band)
       throw error
     },
   )
@@ -30,12 +31,11 @@ export function reorder(concert: string, setlist: SetlistEntry[]): Promise<void>
 
 const TAKEN = '23505'
 
-async function store(concert: string, before: readonly SetlistEntry[], after: SetlistEntry[]): Promise<void> {
+async function store(remote: RemoteIds, concert: string, before: readonly SetlistEntry[], after: SetlistEntry[]): Promise<void> {
   const db = await supabase()
-  const { remote } = getContent()
-  const event = await db.from('events').select('setlist_id').eq('id', remote!.events[concert]!).single()
+  const event = await db.from('events').select('setlist_id').eq('id', remote.events[concert]!).single()
   if (event.error) throw event.error
-  const slugs = new Map(Object.entries(remote!.songs).map(([slug, id]) => [id, slug]))
+  const slugs = new Map(Object.entries(remote.songs).map(([slug, id]) => [id, slug]))
   const write = async (id: string, change: { position?: number; segue?: boolean }) => {
     const { data, error } = await db.from('setlist_items').update(change).eq('id', id).select('id')
     if (error) throw error
