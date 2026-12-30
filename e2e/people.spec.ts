@@ -106,6 +106,15 @@ test.describe('the welcome', () => {
     expect(db.calls.find((c) => c.name === 'create_profile')?.args['photo']).toMatch(/^user-1\/[0-9a-f-]{36}\.(webp|jpg)$/)
   })
 
+  test('signing in again on the way still leads to where they were going', async ({ page, context }) => {
+    await backend(context, { joined: true })
+    await page.goto('/welcome?next=/bands/funky-monkey')
+    await expect(heading(page)).toHaveText('Sign in')
+    await signIn(page)
+    await expect(heading(page)).toHaveText('What do people call you?')
+    expect(new URL(page.url()).searchParams.get('next')).toBe('/bands/funky-monkey')
+  })
+
   test('nobody comes in without an invite', async ({ page, context }) => {
     await backend(context, { joined: false, invited: false })
     await page.goto('/account')

@@ -45,7 +45,7 @@ export function WelcomeScreen() {
     })()
   }, [userId, profile, memberships.length])
 
-  if (status === 'out') return <Navigate to={`/account?next=${encodeURIComponent('/welcome')}`} replace />
+  if (status === 'out') return <Navigate to={`/account?next=${encodeURIComponent(`/welcome?${params}`)}`} replace />
   if (profile && !leaving) return <Navigate to={safeNext(params.get('next')) ?? `/people/${profile.slug}`} replace />
   if (!invited) {
     return (
