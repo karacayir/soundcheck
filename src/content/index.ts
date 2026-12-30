@@ -106,10 +106,32 @@ export function setDataset(dataset: Dataset): void {
   store.set(build(dataset))
 }
 
+/** Something that is on its way to the database, and must not disappear until it is there. */
+const onTop: Array<(dataset: Dataset) => Dataset> = []
+export function keepOnTop(add: (dataset: Dataset) => Dataset): void {
+  onTop.push(add)
+}
+
+/** What came from the database, with what has not got there yet. */
+export const withUnsaved = (dataset: Dataset): Dataset => onTop.reduce((all, add) => add(all), dataset)
+
+/** Changes what is on this device, now. */
+export function patchContent(how: (dataset: Dataset) => Dataset): void {
+  setDataset(how(current))
+}
+
 /** Something about a song that was just saved from here: no need to fetch it, and it may change while playing. */
 export function patchSong(id: string, patch: Partial<Song>): void {
   const song = current.songs[id]
   if (song) setDataset({ ...current, songs: { ...current.songs, [id]: { ...song, ...patch } } })
+}
+
+/** The same, only on screen: for something that changes several times a second and is not finished. */
+export function sketchSong(id: string, patch: Partial<Song>): void {
+  const song = current.songs[id]
+  if (!song) return
+  current = { ...current, songs: { ...current.songs, [id]: { ...song, ...patch } } }
+  store.set(build(current))
 }
 
 /** Which roles a member covers in a given song, if any. */

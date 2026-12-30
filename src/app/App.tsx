@@ -1,4 +1,5 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { useLayoutEffect } from 'react'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom'
 import { BAND_SLUG } from '@/content'
 import { AccountScreen } from '@/features/account/AccountScreen'
 import { JoinScreen } from '@/features/account/JoinScreen'
@@ -15,6 +16,7 @@ import { UpdatePrompt } from './UpdatePrompt'
 export function App() {
   return (
     <BrowserRouter>
+      <FromTheTop />
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/account" element={<AccountScreen />} />
@@ -40,6 +42,16 @@ export function App() {
       <Veil />
     </BrowserRouter>
   )
+}
+
+/** A page that somebody opens begins at its top. On the way back, the browser finds the place they left. */
+function FromTheTop() {
+  const { pathname } = useLocation()
+  const way = useNavigationType()
+  useLayoutEffect(() => {
+    if (way !== 'POP') window.scrollTo(0, 0)
+  }, [pathname, way])
+  return null
 }
 
 /** `/funky-monkey/february/...` → `/bands/funky-monkey/february/...` */

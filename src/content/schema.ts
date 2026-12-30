@@ -139,6 +139,12 @@ export const SongSchema = z.strictObject({
     .strictObject({
       spotify: z.string().url().optional(),
       youtube: z.string().url().optional(),
+      /** Seconds into that video at which each section begins, by section id. */
+      starts: z.record(z.string(), z.number()).optional(),
+      /** Which performance the band goes by, in words. */
+      version: z.string().optional(),
+      /** The sections whose chords nobody heard, and what they come from instead. */
+      unheard: z.record(z.string(), z.enum(['known', 'guess'])).optional(),
       ireal: z.string().optional(),
     })
     .default({}),

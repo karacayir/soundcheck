@@ -123,13 +123,13 @@ export class EditSession {
     this.state.set((state) => ({ ...state, ...patch, canUndo: this.past.length > 0, canRedo: this.future.length > 0 }))
   }
 
-  /** Changes with the same tag, made in one go, are undone in one go. */
-  change(how: (doc: SongDoc) => SongDoc, tag = ''): void {
+  /** Changes with the same tag, made in one go, are undone in one go. `always`: however long that takes. */
+  change(how: (doc: SongDoc) => SongDoc, tag = '', always = false): void {
     const before = this.doc
     const doc = how(before)
     if (doc === before) return
     const now = Date.now()
-    if (!tag || tag !== this.step.tag || now - this.step.at > ONE_STEP_MS) this.past = [...this.past.slice(-199), before]
+    if (!tag || tag !== this.step.tag || (!always && now - this.step.at > ONE_STEP_MS)) this.past = [...this.past.slice(-199), before]
     this.step = { tag, at: now }
     this.future = []
     this.show(doc)

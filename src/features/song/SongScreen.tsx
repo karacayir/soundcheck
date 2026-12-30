@@ -43,13 +43,16 @@ import { useHeldPlace, WordsSection } from '@/features/score/WordsSection'
 import { resolveView, setPrefs, setSongPrefs, usePrefs, useSongPrefs, type ViewMode } from '@/features/session/prefs'
 import { ConcertDock } from '@/features/stage/ConcertDock'
 import { useWakeLock } from '@/features/stage/useWakeLock'
+import { ReadThrough } from '@/features/adding/ReadThrough'
 import { NotFound } from '@/routes/NotFound'
-import { insertBars, moveChord, placeLine, setMeter, setWords, songFromDoc, transposeDoc, wordsOfSection, type SongDoc } from './doc'
+import { stopTalking, useTalk, type Hands } from '@/features/talk/conversation'
+import { TalkButton, TalkPanel } from '@/features/talk/TalkPanel'
+import { docFromSong, insertBars, moveChord, placeLine, setMeter, setWords, songFromDoc, transposeDoc, wordsOfSection, type SongDoc } from './doc'
 import { respell } from './changes'
 import { startDrag } from './edit/drag'
 import { EditDock } from './edit/EditDock'
 import { useDockHeight, useEditKeys, useHold, useInView } from './edit/hands'
-import { count } from './edit/Review'
+import { count, show } from './edit/Review'
 import { useSongEditing } from './edit/useSongEditing'
 import { SongDetails } from './SongDetails'
 import { COUNT_INS, useSongSound } from './sound'
@@ -118,6 +121,7 @@ function SongScreenBody({
   const songPrefs = useSongPrefs(saved.id)
   const [soundOpen, setSoundOpen] = useState(false)
   const [picked, setPicked] = useState<Picked | null>(null)
+  const [talking, setTalking] = useState(false)
 
   /**
    * One rule for the whole page. As it is, what somebody changes is theirs:
@@ -128,6 +132,7 @@ function SongScreenBody({
   const doc = state?.doc
   const song = useMemo(() => (doc ? songFromDoc(doc, saved) : saved), [doc, saved])
   const triedSound = useSongSound(saved)
+  const talk = useTalk(saved.id)
   const keyOffset = doc ? 0 : songPrefs.keyOffset
   const tempo = (doc ? doc.tempo : (songPrefs.tempo ?? song.tempo)) ?? 120
   const sound = doc ? { style: song.style, countIn: song.countIn } : triedSound
@@ -165,6 +170,28 @@ function SongScreenBody({
   const stopEditing = () => {
     setPicked(null)
     editing.stop()
+  }
+
+  // The chat outlives many drawings of this page, so it asks for what is there now.
+  const seen = useRef({ saved, editing })
+  seen.current = { saved, editing }
+  const hands = useMemo<Hands>(
+    () => ({
+      song: () => seen.current.saved,
+      doc: () => seen.current.editing.now() ?? docFromSong(seen.current.saved),
+      session: () => seen.current.editing.start(),
+      show,
+    }),
+    [],
+  )
+  useEffect(() => () => stopTalking(saved.id), [saved.id])
+  const saveFromChat = async () => {
+    const session = await editing.start()
+    await session?.save()
+    // Nobody opened the tools, so nobody has to put them away.
+    const left = session?.state.get()
+    if (left?.saved && left.status === 'open') stopEditing()
+    else if (left?.status === 'clash') setTalking(false)
   }
 
   // Always the newest state, in functions that stay the same: a bar only has to
@@ -288,9 +315,10 @@ function SongScreenBody({
     onToggleAudio: () => (onStage ? live.toggle() : void engine.toggle()),
     onStep: onStage ? live.step : undefined,
     onToggleConcert: () => {
-      if (!isEditing) setOnStage((s) => !s)
+      if (!isEditing) setOnStage(!onStage)
     },
     onEdit: isMember && !isEditing && !onStage ? () => void startEditing() : undefined,
+    onTalk: isMember && !onStage && !isEditing ? () => setTalking(true) : undefined,
     pageScroll: view === 'singer',
   })
   useEditKeys(session, picked, setPicked, score)
@@ -314,11 +342,11 @@ function SongScreenBody({
   const problem = editing.problem || triedSound.note
 
   return (
-    <>
+    <div className="pr-[var(--sc-side)]">
       {!onStage && <TopBar back={base} backLabel={concertTitle} title={song.title} shared />}
       {!onStage && <PageAura heat={tempoHeat(tempo)} spread={0.35} />}
 
-      <Page className={cx('!pb-[calc(var(--sc-dock,8rem)+5rem)]', onStage && 'pt-6')}>
+      <Page className={cx('!pb-[calc(var(--sc-dock,8rem)+5rem+var(--sc-sheet,0px))]', onStage && 'pt-6')}>
         <header className={cx(onStage ? 'pb-8' : 'pt-20 pb-5 sm:pt-24')}>
           {!onStage && (
             <div className="mb-2.5 flex flex-wrap items-center gap-2 font-mono text-[13px] font-medium tracking-[-0.02em] text-ink-3">
@@ -341,16 +369,15 @@ function SongScreenBody({
               ) : (
                 <>
                   {song.artist && (
-                    <>
-                      <Dot />
-                      <span>{song.artist}</span>
-                    </>
+                    // With several artists this takes a line of its own, and its dot goes along.
+                    <span>
+                      <Dot /> {song.artist}
+                    </span>
                   )}
                   {song.duration && (
-                    <>
-                      <Dot />
-                      <Num>{song.duration}</Num>
-                    </>
+                    <span>
+                      <Dot /> <Num>{song.duration}</Num>
+                    </span>
                   )}
                 </>
               )}
@@ -509,8 +536,9 @@ function SongScreenBody({
 
         {!onStage && (
           <>
+            {!doc && <ReadThrough song={saved} isMember={isMember} talking={talking} onTalk={() => setTalking(true)} onDraft={() => void startEditing({ kind: 'review' })} />}
             {/* Comes along to the top of the screen, between the way back and the account. */}
-            <div className="pointer-events-none sticky top-2.5 z-31 mb-3 flex justify-center">
+            <div className="pointer-events-none sticky top-2.5 z-30 mb-3 flex justify-center">
               <Segmented
                 className="pointer-events-auto w-[13rem] max-sm:w-[11.5rem]"
                 value={view}
@@ -574,103 +602,113 @@ function SongScreenBody({
           className="absolute inset-x-0 -top-16 bottom-0 bg-linear-to-t from-bg from-[calc(100%-4.25rem)] to-transparent"
         />
         <BeatGlow tempo={tempo} beatsPerBar={bpb} totalBars={score.bars} />
-        <div className="pointer-events-auto relative mx-auto max-w-[900px] px-3 pb-3 sm:px-4">
-          {sounding.playing && !following && (
-            <div className="absolute inset-x-0 -top-11 flex justify-center">
-              <button
-                type="button"
-                onClick={resume}
-                className="sc-sh-lg sc-tight flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[13.5px] font-medium text-bg"
-              >
-                <LocateFixed size={14} strokeWidth={2.25} /> Follow
-              </button>
-            </div>
-          )}
-          {session && state ? (
-            <EditDock
-              editing={editing}
-              session={session}
-              state={state}
-              score={score}
-              now={now}
-              picked={picked}
-              actions={actions}
-              hear={hear}
-              onLeave={stopEditing}
-            />
-          ) : (
-            <>
-              {next && item.segue && (
-                <div className="mb-2 flex justify-center">
-                  <span className="flex items-center gap-1.5 rounded-full bg-ink px-3 py-1 font-mono text-[12px] font-medium text-bg">
-                    <CornerDownRight size={11} strokeWidth={2.25} />
-                    straight into {next.song_.title}
-                  </span>
-                </div>
-              )}
-              <SongMap score={score} now={now} picked={null} actions={actions} />
-              {onStage ? (
-                <ConcertDock
-                  concert={live}
-                  written={tempo}
-                  ready={score.bars > 0}
-                  prev={prev && { title: prev.song_.title, go: () => goto(prev) }}
-                  next={next && { title: next.song_.title, go: () => goto(next) }}
-                  onLeave={() => setOnStage(false)}
-                />
-              ) : (
-                <div className="sc-sh-lg flex items-center gap-1.5 rounded-full bg-card p-2.5 sm:gap-2">
-                  <IconButton className={SMALL} onClick={() => goto(prev)} disabled={!prev} aria-label="Previous song" title={prev?.song_.title}>
-                    <ChevronLeft size={17} strokeWidth={2.25} />
-                  </IconButton>
-
-                  <PlayButton disabled={!song.tempo && !songPrefs.tempo} />
-
-                  <div className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
-                    <BeatIndicator beatsPerBar={bpb} />
-                    <BarCounter totalBars={score.bars} from={!now.playing && now.section ? Math.floor(engine.cue / bpb) + 1 : null} />
+        <div className="pr-[var(--sc-side)]">
+          <div className="pointer-events-auto relative mx-auto max-w-[900px] px-3 pb-3 sm:px-4">
+            {sounding.playing && !onStage && !following && (
+              <div className="absolute inset-x-0 -top-11 flex justify-center">
+                <button
+                  type="button"
+                  onClick={resume}
+                  className="sc-sh-lg sc-tight flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[13.5px] font-medium text-bg"
+                >
+                  <LocateFixed size={14} strokeWidth={2.25} /> Follow
+                </button>
+              </div>
+            )}
+            {isMember && !onStage && !talking && (
+              <div className="absolute -top-13 right-4 sm:right-5">
+                <TalkButton onOpen={() => setTalking(true)} busy={talk.doing !== null} />
+              </div>
+            )}
+            {session && state ? (
+              <EditDock
+                editing={editing}
+                session={session}
+                state={state}
+                score={score}
+                now={now}
+                picked={picked}
+                actions={actions}
+                hear={hear}
+                onLeave={stopEditing}
+              />
+            ) : (
+              <>
+                {next && item.segue && (
+                  <div className="mb-2 flex justify-center">
+                    <span className="flex items-center gap-1.5 rounded-full bg-ink px-3 py-1 font-mono text-[12px] font-medium text-bg">
+                      <CornerDownRight size={11} strokeWidth={2.25} />
+                      straight into {next.song_.title}
+                    </span>
                   </div>
-
-                  <IconButton className={SMALL} onClick={() => setSoundOpen(true)} aria-label="Sound" title="Sound">
-                    <SlidersHorizontal size={16} strokeWidth={2} />
-                  </IconButton>
-
-                  {isMember && (
-                    <IconButton
-                      className={cx(SMALL, 'relative', editing.opening && 'animate-pulse')}
-                      onClick={() => void startEditing()}
-                      disabled={editing.opening}
-                      aria-label="Edit song"
-                      title="Edit song (E)"
-                    >
-                      <Pencil size={15} strokeWidth={2.25} />
-                      {editing.changes.length > 0 && <span aria-hidden className="absolute top-0.5 right-0.5 size-2 rounded-full bg-accent" />}
+                )}
+                <SongMap score={score} now={now} picked={null} actions={actions} />
+                {onStage ? (
+                  <ConcertDock
+                    concert={live}
+                    written={tempo}
+                    ready={score.bars > 0}
+                    prev={prev && { title: prev.song_.title, go: () => goto(prev) }}
+                    next={next && { title: next.song_.title, go: () => goto(next) }}
+                    onLeave={() => setOnStage(false)}
+                  />
+                ) : (
+                  <div className="sc-sh-lg flex items-center gap-1.5 rounded-full bg-card p-2.5 sm:gap-2">
+                    <IconButton className={SMALL} onClick={() => goto(prev)} disabled={!prev} aria-label="Previous song" title={prev?.song_.title}>
+                      <ChevronLeft size={17} strokeWidth={2.25} />
                     </IconButton>
-                  )}
 
-                  <button
-                    type="button"
-                    onClick={() => setOnStage(true)}
-                    aria-label="Concert mode"
-                    title="Concert mode: play along with the band (F)"
-                    className="sc-tight inline-flex size-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-sunk text-[14px] font-medium text-ink-2 transition-all duration-200 ease-[var(--ease-smooth)] hover:bg-ink hover:text-bg active:scale-95 sm:h-10 sm:w-auto sm:px-4"
-                  >
-                    <Spotlight size={17} strokeWidth={2} /> <span className="max-sm:hidden">Concert</span>
-                  </button>
+                    <PlayButton disabled={!song.tempo && !songPrefs.tempo} />
 
-                  <IconButton className={SMALL} onClick={() => goto(next)} disabled={!next} aria-label="Next song" title={next?.song_.title}>
-                    <ChevronRight size={17} strokeWidth={2.25} />
-                  </IconButton>
-                </div>
-              )}
-            </>
-          )}
+                    <div className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
+                      <BeatIndicator beatsPerBar={bpb} />
+                      <BarCounter totalBars={score.bars} from={!now.playing && now.section ? Math.floor(engine.cue / bpb) + 1 : null} />
+                    </div>
+
+                    <IconButton className={SMALL} onClick={() => setSoundOpen(true)} aria-label="Sound" title="Sound">
+                      <SlidersHorizontal size={16} strokeWidth={2} />
+                    </IconButton>
+
+                    {isMember && (
+                      <IconButton
+                        className={cx(SMALL, 'relative', editing.opening && 'animate-pulse')}
+                        onClick={() => void startEditing()}
+                        disabled={editing.opening}
+                        aria-label="Edit song"
+                        title="Edit song (E)"
+                      >
+                        <Pencil size={15} strokeWidth={2.25} />
+                        {editing.changes.length > 0 && <span aria-hidden className="absolute top-0.5 right-0.5 size-2 rounded-full bg-accent" />}
+                      </IconButton>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setOnStage(true)}
+                      aria-label="Concert mode"
+                      title="Concert mode: play along with the band (F)"
+                      className="sc-tight inline-flex size-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-sunk text-[14px] font-medium text-ink-2 transition-all duration-200 ease-[var(--ease-smooth)] hover:bg-ink hover:text-bg active:scale-95 sm:h-10 sm:w-auto sm:px-4"
+                    >
+                      <Spotlight size={17} strokeWidth={2} /> <span className="max-sm:hidden">Concert</span>
+                    </button>
+
+                    <IconButton className={SMALL} onClick={() => goto(next)} disabled={!next} aria-label="Next song" title={next?.song_.title}>
+                      <ChevronRight size={17} strokeWidth={2.25} />
+                    </IconButton>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
         </div>
       </nav>
 
+      {talking && isMember && !onStage && (
+        <TalkPanel song={saved} hands={hands} state={state} changes={editing.changes} onSave={() => void saveFromChat()} onClose={() => setTalking(false)} />
+      )}
       <SoundSheet open={soundOpen} onClose={() => setSoundOpen(false)} />
       <AudioWarning />
-    </>
+    </div>
   )
 }
 
@@ -743,7 +781,17 @@ function LengthInput({ seconds, changed, onChange }: { seconds: number | null; c
 }
 
 /** What each way of reading shows besides itself, and how large. */
-function ScoreOptions({ view, hasWords, hasChart, editing }: { view: ViewMode; hasWords: boolean; hasChart: boolean; editing: boolean }) {
+function ScoreOptions({
+  view,
+  hasWords,
+  hasChart,
+  editing,
+}: {
+  view: ViewMode
+  hasWords: boolean
+  hasChart: boolean
+  editing: boolean
+}) {
   const prefs = usePrefs()
   const size = (by: number) => setPrefs({ lyricSize: Math.min(MAX_SIZE, Math.max(MIN_SIZE, prefs.lyricSize + by)) })
   const other = view === 'singer' ? 'chordsInLyrics' : 'lyricsInChords'
@@ -851,6 +899,7 @@ function useKeyboardNav({
   onToggleConcert,
   onStep,
   onEdit,
+  onTalk,
   pageScroll,
 }: {
   onPrev: () => void
@@ -860,6 +909,7 @@ function useKeyboardNav({
   /** Next to a live band, a pedal says that the next section begins. */
   onStep: ((by: 1 | -1) => void) | undefined
   onEdit: (() => void) | undefined
+  onTalk: (() => void) | undefined
   pageScroll: boolean
 }) {
   useEffect(() => {
@@ -906,9 +956,13 @@ function useKeyboardNav({
         case 'E':
           onEdit?.()
           break
+        case '/':
+          event.preventDefault()
+          onTalk?.()
+          break
       }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [onPrev, onNext, onToggleAudio, onToggleConcert, onStep, onEdit, pageScroll])
+  }, [onPrev, onNext, onToggleAudio, onToggleConcert, onStep, onEdit, onTalk, pageScroll])
 }

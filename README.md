@@ -59,6 +59,20 @@ changed the same thing, the second one is asked. With the pencil off, a
 different key or tempo is only yours. What they save lives in Supabase; see
 [`docs/DATABASE.md`](docs/DATABASE.md).
 
+**Songs are added in the app too.** "Add song" on the setlist takes a title, a wish
+like "Get Lucky from the Grammys", or a YouTube link. The song is there at once, and
+its words, parts and chords fill in while you watch. It is marked until somebody has
+looked through it. How that works, what it costs and how to set it up:
+[`docs/ADDING.md`](docs/ADDING.md).
+
+**A song can be talked to.** The chat next to it knows where its chords come from,
+listens to a place again when you ask, and changes the song when you say so: "take out
+the solo", "a drum break before the last chorus", "last chorus up a half step". What it
+changes is marked like any other edit and waits for Save.
+
+**The running order is dragged.** Hold a song on the setlist, or drag it with a mouse;
+with a keyboard it is Alt and an arrow.
+
 **Concert mode** is for playing along with the band and not with the app. The
 page moves by itself in silence: it knows how long every part is, and waits
 where a chorus is played four times. Nobody plays exactly at the written tempo,
@@ -82,9 +96,10 @@ Everything is validated by Zod at build time, so a mistyped name fails the
 build with a file and field name instead of showing a blank cell during the
 second set. CI runs the same check on every pull request.
 
-### Adding a song, or checking one
+### Checking a song against the record
 
-In Claude Code, `/add-song` does all but the last step, which needs a code from
+This is slower and more thorough than adding one in the app, and nothing in it costs
+money. In Claude Code, `/add-song` does all but the last step, which needs a code from
 your email. By hand:
 
 ```bash
@@ -97,7 +112,8 @@ npm run song:save -- --live senden-daha-guzel          # without --live: the dev
 `song:check` reads the song from the live database, finds the record and its
 words in public catalogues, and listens to the 30 seconds that shops give away.
 It says what the record agrees with (✓), what it contradicts (✗) and what it
-could not hear (? and ·). It never guesses a chart.
+could not hear (? and ·). It never guesses a chart. The same chords in another key
+are a match: the band plays where the singer sings.
 
 A draft is a file, `songs.local/<song>/song.yaml`, to write in and check again. It
 is there only until `song:save` has put it on the live site, together with the
@@ -157,6 +173,9 @@ The app plays shortened versions of both, evened out in loudness.
 | The score | [`src/features/music/score.ts`](src/features/music/score.ts) | Chart and words on one line of beats. Both ways of reading, and the follower, draw from it. |
 | Reading and following | [`src/features/score/`](src/features/score/) | The song as words with chords, or as chords with words. A tap on either goes there. `walk.ts` and `useConcert.ts`: going along with a live band. |
 | Editing | [`src/features/song/`](src/features/song/) | `doc.ts`: every change as a pure function. `changes.ts`: what is different, and the way back. `merge.ts`: two people at once. `edit/session.ts`: drafts, undo, saving, working offline. |
+| Adding songs | [`src/features/adding/`](src/features/adding/) | `gather.ts` asks everybody at once, `compose.ts` makes a chart of what they say, `job.ts` keeps it going. See [`docs/ADDING.md`](docs/ADDING.md). |
+| The chat | [`src/features/talk/`](src/features/talk/) | `tools.ts`: everything it can do. `do.ts`: how that changes a song. `conversation.ts`: carries it out while the answer is still coming in. |
+| Running order | [`src/features/setlist/order.ts`](src/features/setlist/order.ts) | What moving a song changes, and the fewest numbers to store. `useReorder.ts`: the finger and the mouse. |
 | Transposition | [`src/features/music/transpose.ts`](src/features/music/transpose.ts) | Spells chords to the destination key's accidental. |
 | Transport | [`src/features/audio/engine.ts`](src/features/audio/engine.ts) | One AudioContext, one lookahead scheduler. |
 | Grooves | [`src/features/audio/grooves.ts`](src/features/audio/grooves.ts) | Per genre: its instruments, and a pattern for quiet and one for loud parts. |
@@ -168,6 +187,7 @@ The app plays shortened versions of both, evened out in loudness.
 | Type | [`src/design/fonts.css`](src/design/fonts.css) | Geist for words, Geist Mono for data. |
 | Shell | [`src/app/Shell.tsx`](src/app/Shell.tsx) | Top bar, page heading, logo. |
 | Link previews | [`worker/`](worker/) | What WhatsApp and others show under a link. Runs on Cloudflare. |
+| Server | [`worker/api/`](worker/api/) | The questions that need a key, for members of the band only. Remembers nothing. |
 
 ### Some decisions worth knowing about
 
@@ -251,8 +271,8 @@ Setup and the shape of the pipeline: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 Anything that serves files works too — `vercel.json` and `public/_redirects`
 route all paths to `index.html` for Vercel and Cloudflare/Netlify respectively.
-Only the link previews need Cloudflare: elsewhere every link shows the one for
-the whole site, which is written in `index.html`.
+Only the link previews and adding songs need Cloudflare: elsewhere every link shows
+the one for the whole site, which is written in `index.html`.
 
 ```bash
 npm run build   # → dist/

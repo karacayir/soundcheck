@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alike, labelStanzas, plain, splitStanzas, writeStanzas } from '../scripts/song/sections.ts'
+import { alike, labelStanzas, plain, splitStanzas, writeStanzas } from '../src/features/music/stanzas.ts'
 
 // Made-up words: real lyrics never go into this repository.
 const VERSE_1 = 'grey boats wait\nunder the bridge'

@@ -19,6 +19,8 @@ export function backendFor(hostname: string): typeof PRODUCTION {
   const development =
     hostname === 'localhost' ||
     hostname === '127.0.0.1' ||
+    // `npm run dev` in a codespace, opened in the browser
+    hostname.endsWith('.app.github.dev') ||
     // dev.soundcheck-live.pages.dev and every preview; the live site has no prefix
     hostname.endsWith('.soundcheck-live.pages.dev')
   return development ? DEVELOPMENT : PRODUCTION

@@ -70,10 +70,13 @@ the build, so it needs no deployment of its own.
 [`public/_routes.json`](../public/_routes.json) lists the addresses it runs for;
 everything else is served as plain files, without limits.
 
+The same script answers `/api/`, for adding songs. That needs three keys, which are
+secrets of the Pages project: see [ADDING.md](ADDING.md#setting-it-up-on-the-live-site).
+
 The free plan runs it 100,000 times a day, and a phone needs it only until it has
 its own copy of the app. If that ever runs out, **Settings → Runtime → Fail
 open / closed** on the Pages project should say *Fail open*: the app then keeps
-opening, and only the previews are gone.
+opening, and only the previews and adding songs are gone.
 
 To see a preview before merging, send yourself a link to the dev site. Chat apps
 remember what they saw for a link, so add something like `?2` to look again.

@@ -4,8 +4,7 @@
  */
 import type { Section, Song } from '../../src/content/types.ts'
 import { beatsPerBar, isCompound, parseChords } from '../../src/features/music/chart.ts'
-import { transposeKey } from '../../src/features/music/transpose.ts'
-import { plain, type Stanza } from './sections.ts'
+import { plain, type Stanza } from '../../src/features/music/stanzas.ts'
 
 export type Verdict = 'right' | 'wrong' | 'unsure' | 'unchecked'
 
@@ -105,6 +104,7 @@ export function divisionVerdict(song: Pick<Song, 'meter' | 'feel'>, measured: Pi
 
 /* ------------------------------------------------------------------- key -- */
 
+/** A band plays a song in the key that suits its singer. The same chords in another key are the same song. */
 export function keyVerdict(measured: Measured[]): { verdict: Verdict; shift: number } {
   const keys = measured.filter((m) => m.keys)
   if (!keys.length) return { verdict: 'unchecked', shift: 0 }
@@ -115,12 +115,7 @@ export function keyVerdict(measured: Measured[]): { verdict: Verdict; shift: num
   // A fifth or a fourth out still shares most notes, and a preview may hold only the part after a
   // key change. So as long as the chart also fits where it is written, that proves nothing.
   if (lead < 0.05 || (shift !== 0 && mean[0]! > 0.8 * mean[best]!)) return { verdict: 'unsure', shift }
-  return { verdict: shift === 0 ? 'right' : 'wrong', shift }
-}
-
-/** The key the notes give for the record, for a song the band plays in another one on purpose. */
-export function keyInNotes(notes: string | undefined): string | null {
-  return transposeKey(notes?.match(/\b[Rr]ecord is in ([A-G][#b]?m?)(?![\w#])/)?.[1], 0)
+  return { verdict: 'right', shift }
 }
 
 /** How many bars the record plays before the chart begins, when the notes say that the band leaves them out. */

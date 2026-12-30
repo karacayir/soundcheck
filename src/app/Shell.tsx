@@ -37,7 +37,7 @@ export function TopBar({
       <div
         aria-hidden
         className={cx(
-          'absolute inset-x-0 top-0 h-20 bg-linear-to-b from-bg from-60% to-transparent',
+          'absolute top-0 right-[calc(-1*var(--sc-side))] left-0 h-20 bg-linear-to-b from-bg from-60% to-transparent',
           'transition-opacity duration-300',
           !scrolled && 'opacity-0',
         )}
