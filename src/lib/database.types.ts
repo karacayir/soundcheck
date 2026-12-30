@@ -251,6 +251,8 @@ export type Database = {
       };
       bands: {
         Row: {
+          city: string | null;
+          country: string | null;
           created_at: string;
           followers: number;
           genres: string[];
@@ -265,6 +267,8 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          city?: string | null;
+          country?: string | null;
           created_at?: string;
           followers?: number;
           genres?: string[];
@@ -278,6 +282,8 @@ export type Database = {
           visibility?: string;
         };
         Update: {
+          city?: string | null;
+          country?: string | null;
           created_at?: string;
           followers?: number;
           genres?: string[];
@@ -343,6 +349,7 @@ export type Database = {
           held_on: string | null;
           id: string;
           notes: string | null;
+          number: number;
           photo: string | null;
           rsvp_open: boolean;
           setlist_id: string | null;
@@ -360,6 +367,7 @@ export type Database = {
           held_on?: string | null;
           id?: string;
           notes?: string | null;
+          number?: number;
           photo?: string | null;
           rsvp_open?: boolean;
           setlist_id?: string | null;
@@ -376,6 +384,7 @@ export type Database = {
           held_on?: string | null;
           id?: string;
           notes?: string | null;
+          number?: number;
           photo?: string | null;
           rsvp_open?: boolean;
           setlist_id?: string | null;
@@ -740,6 +749,7 @@ export type Database = {
           band_id: string;
           created_at: string;
           id: string;
+          number: number;
           slug: string;
           title: string;
         };
@@ -749,6 +759,7 @@ export type Database = {
           band_id: string;
           created_at?: string;
           id?: string;
+          number?: number;
           slug: string;
           title: string;
         };
@@ -757,6 +768,7 @@ export type Database = {
           band_id?: string;
           created_at?: string;
           id?: string;
+          number?: number;
           slug?: string;
           title?: string;
         };
@@ -860,6 +872,7 @@ export type Database = {
           links: NonNullable<Json>;
           meter: string;
           notes: string | null;
+          number: number;
           slug: string;
           style: string;
           tags: string[];
@@ -885,6 +898,7 @@ export type Database = {
           links?: NonNullable<Json>;
           meter?: string;
           notes?: string | null;
+          number?: number;
           slug: string;
           style?: string;
           tags?: string[];
@@ -909,6 +923,7 @@ export type Database = {
           links?: NonNullable<Json>;
           meter?: string;
           notes?: string | null;
+          number?: number;
           slug?: string;
           style?: string;
           tags?: string[];
@@ -962,6 +977,8 @@ export type Database = {
       create_band: {
         Args: {
           address?: string;
+          city?: string;
+          country?: string;
           genres?: string[];
           name: string;
           parts: Json;
@@ -997,6 +1014,13 @@ export type Database = {
         Returns: {
           kind: string;
           slug: string;
+        }[];
+      };
+      find_number: {
+        Args: { number: number };
+        Returns: {
+          band: string;
+          kind: string;
         }[];
       };
       invite_somebody: { Args: Record<PropertyKey, never>; Returns: string };

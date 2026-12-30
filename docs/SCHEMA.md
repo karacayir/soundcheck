@@ -226,7 +226,9 @@ A band. Everything else belongs to one.
 | `genres` | text[] | starts as `'{}'` | What it plays. The names are in src/features/people/genres.ts. |
 | `followers` | integer | starts as `0` | How many follow it. Kept by a trigger. |
 | `personal_of` | uuid | optional | Set when this is not a band but one person's own songs. Whoever can see the person can see them. |
-| `search` | text | starts as `((private.slug_of(name, ''::text) \|\| ' '::text) \|\| slug)` | What Discover looks through: name and address, without accents. Worked out from those. |
+| `city` | text | optional | The city it is from, as the app's list has it (src/features/people/places.txt). Never anything closer. |
+| `country` | text | optional | Its country, in two letters. The app shows GB as UK. |
+| `search` | text | starts as `(((private.slug_of(name, ''::text) \|\| ' '::text) \|\| slug) \|\| COALESCE((((' '::text \|\| private.slug_of(city, ''::text)) \|\| '-'::text) \|\| CASE country WHEN 'GB'::text THEN 'uk'::text ELSE lower(country) END), ''::text))` | What Discover looks through: name, address and place, without accents. Worked out from those. |
 
 - `personal_of` → `auth.users`, deleted with it
 
@@ -234,7 +236,7 @@ A band. Everything else belongs to one.
 | --- | --- | --- |
 | Signed out | read | all |
 | Signed in | read | all |
-| Signed in | change | `name`, `tagline`, `visibility`, `photo`, `genres` |
+| Signed in | change | `name`, `tagline`, `visibility`, `photo`, `genres`, `city`, `country` |
 
 and only rows where:
 
@@ -281,7 +283,7 @@ A show: something people come to, with the setlist played there.
 | --- | --- | --- | --- |
 | `id` | uuid | key | Identifies the row. Never changes. |
 | `band_id` | uuid |  | The band it belongs to. |
-| `slug` | text |  | The end of its web address: /<band>/<slug>. |
+| `slug` | text |  | Short name used by the app, and the end of its address in links from before there were numbers. |
 | `title` | text |  | The title. |
 | `held_on` | date | optional | The date. |
 | `venue` | text | optional | Where it is. |
@@ -293,6 +295,7 @@ A show: something people come to, with the setlist played there.
 | `rsvp_open` | boolean | starts as `false` | Whether people can say they are coming. |
 | `setlist_id` | uuid | optional | What is played there. |
 | `photo` | text | optional | A picture or poster, in the bucket photos. |
+| `number` | integer | starts as `private.next_number()` | What it is shared by: /<band>/<number>. No other event, setlist or song has it. |
 
 - `band_id` → [bands](#bands), deleted with it
 - `setlist_id`, `band_id` → [setlists](#setlists), emptied when it is deleted
@@ -549,6 +552,7 @@ A running order. Can exist without a date, and be used for several events.
 | `title` | text |  | The title. |
 | `archived_at` | timestamp with time zone | optional | When it was put away. Only the band still sees it. |
 | `created_at` | timestamp with time zone |  | When it was added. |
+| `number` | integer | starts as `private.next_number()` | What it is shared by: /<band>/<number>. No other event, setlist or song has it. |
 
 - `band_id` → [bands](#bands), deleted with it
 
@@ -626,7 +630,7 @@ A song as this band plays it.
 | --- | --- | --- | --- |
 | `id` | uuid | key | Identifies the row. Never changes. |
 | `band_id` | uuid |  | The band it belongs to. |
-| `slug` | text |  | The readable end of its web address. Made from the title, and numbered when two songs share one. |
+| `slug` | text |  | Short name used by the app, made from the title and numbered when two songs share one. Also the end of its address in links from before there were numbers. |
 | `title` | text |  | The title. |
 | `artist` | text | optional | Who made it known. |
 | `key` | text | optional | The key the band plays it in, such as F#m. |
@@ -646,6 +650,7 @@ A song as this band plays it.
 | `created_at` | timestamp with time zone |  | When it was added. |
 | `updated_at` | timestamp with time zone |  | When it last changed. |
 | `count_in` | smallint | starts as `1` | Bars of click before the first bar. |
+| `number` | integer | starts as `private.next_number()` | What it is shared by: /<band>/<number>. No other event, setlist or song has it. |
 
 - `band_id` → [bands](#bands), deleted with it
 
@@ -673,11 +678,12 @@ and only rows where:
 | `check_addresses` | `wanted text[], band uuid` | record | signed in | Which of these are free, taken, or the caller's own? With band: the band's own. |
 | `choose_address` | `wanted text, band uuid` | text | signed in | Moves the caller, or a band of theirs, to another address. The old one leads to it. |
 | `claim_invites` |  | integer | signed in | Run after every sign-in. Accepts invites addressed to this account's email or phone, and returns how many. |
-| `create_band` | `name text, parts jsonb, tagline text, genres text[], photo text, visibility text, address text` | text | signed in | Makes a band with the caller as its owner, and returns its address. Without an address, makes one from the name. |
+| `create_band` | `name text, parts jsonb, tagline text, genres text[], photo text, visibility text, address text, city text, country text` | text | signed in | Makes a band with the caller as its owner, and returns its address. Without an address, makes one from the name. |
 | `create_invite` | `band uuid, member uuid, uses integer, email text, phone text` | text | signed in | Makes an invite. Returns the secret for the link, which cannot be looked up later. |
 | `create_profile` | `first_name text, instruments text[], last_name text, photo text, genres text[], born_on date, reasons text[], visibility text, address text, city text, country text` | text | signed in | The end of the welcome. Makes the profile and the person's own songbook, and returns their address. Without an address, makes one from the name. |
 | `event_headcount` | `event uuid` | integer | everybody | How many people are coming, guests included, without saying who. |
 | `find_address` | `address text` | record | everybody | Is there a person or a band at this address, and what is their address now? Empty when the caller may not see them. |
+| `find_number` | `number integer` | record | everybody | What has this number, and in which band? Empty when the caller may not see it. |
 | `invite_somebody` |  | text | signed in | Makes an invite without a band. Returns the secret for the link, which cannot be looked up later. |
 | `is_address_invited` | `address text` | boolean | everybody | Is there an open invite to a band for this email address? |
 | `peek_invite` | `token text` | jsonb | everybody | What the invite page shows before signing in: the band, and which name or names it is for. |
@@ -712,6 +718,7 @@ In the schema `private`, which cannot be reached from outside.
 | `is_reserved` | Does the app need this address itself? |
 | `join_band` | Adds the account to a band, for both kinds of invite. |
 | `keep_revision` | Stores the old version of a song or its lyrics, and raises the version. |
+| `next_number` | A number that no event, setlist or song has had. |
 | `pass_on_name` | Copies a name saved by an older version of the app to the roster. |
 | `pass_on_profile` | Gives a new person their songbook, and keeps names in their bands and the parts of their songbook in step with the profile. |
 | `refuse_address` | Refuses an address that nobody can have. |

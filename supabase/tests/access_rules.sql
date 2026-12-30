@@ -572,6 +572,54 @@ begin
     assert false, 'no city without its country';
   exception when check_violation then null; end;
 
+  -- and so is a band, once its owner has said where it is from
+  perform set_config('request.jwt.claims', json_build_object('sub', owner_a, 'role', 'authenticated')::text, true);
+  address := public.create_band('Fogbound', '[{"slug":"keys","label":"Keys"}]', genres => '{funk}', city => 'London', country => 'GB');
+  select count(*) into n from public.bands where slug = address and search like '%london-uk%' and genres @> '{funk}';
+  assert n = 1, 'a band is found by its city';
+  update public.bands set city = 'İzmir', country = 'TR' where slug = address;
+  select count(*) into n from public.bands where slug = address and search like '%izmir-tr%';
+  assert n = 1, 'and by another one after it has moved';
+
+  -- numbers: everything has one, nobody chooses it, and it leads only to what somebody may see
+  select count(*) - count(distinct x.number) into n from (
+    select number from public.events union all select number from public.setlists union all select number from public.songs) x;
+  assert n = 0, 'two things must not have the same number';
+  select count(*) into n from public.songs where number not between 1000000 and 9999999;
+  assert n = 0, 'a number has seven digits';
+  begin
+    insert into public.songs (band_id, title, number) values (a, 'Mine', 1234567);
+    assert false, 'nobody chooses a number';
+  exception when insufficient_privilege then null; end;
+  begin
+    update public.songs set number = 1234567 where id = song_a;
+    assert false, 'nor changes one';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform nextval('public.numbers');
+    assert false, 'or uses them up';
+  exception when insufficient_privilege then null; end;
+  update public.bands set visibility = 'public' where id = a;
+  select number into n from public.songs where id = song_a;
+  assert (select f.kind from public.find_number(n) f) = 'song', 'a number says what it is';
+  assert (select f.band from public.find_number(n) f) = 'the-a-band-7', 'and whose, wherever they have moved';
+  set local role anon;
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  assert not exists (select 1 from public.find_number(n)), 'a song that was put away leads nowhere';
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', owner_a, 'role', 'authenticated')::text, true);
+  update public.songs set archived_at = null where id = song_a;
+  set local role anon;
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  assert exists (select 1 from public.find_number(n)), 'a song of a public band can be sent to anybody';
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', owner_a, 'role', 'authenticated')::text, true);
+  update public.bands set visibility = 'private' where id = a;
+  set local role anon;
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  assert not exists (select 1 from public.find_number(n)), 'and one of a private band cannot';
+  set local role authenticated;
+
   -- an address that a band has invited may sign in, any other may not
   set local role anon;
   assert not public.is_address_invited('nobody@example.test'), 'an address nobody has invited';
