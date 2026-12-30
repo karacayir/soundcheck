@@ -36,7 +36,9 @@ export function EventSheet({
     if (!open) return
     setDraft(concert ?? EMPTY)
     setProblem('')
-  }, [open, concert])
+    // Only when it opens: anything that changes in the band makes a new `concert`, and what is typed must not go with the old one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
 
   const save = async (event: FormEvent) => {
     event.preventDefault()

@@ -51,7 +51,9 @@ export function NewBand({ open, onClose }: { open: boolean; onClose: () => void 
     setPlace(null)
     setChoosing(false)
     setProblem('')
-  }, [open, instruments])
+    // Only when it opens: the account is read again when the wifi comes back, and after the band is made.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
 
   const create = async (event: FormEvent) => {
     event.preventDefault()

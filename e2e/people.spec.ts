@@ -272,6 +272,47 @@ test.describe('people and bands', () => {
     expect(db.tables['member_roles']!.at(-1)).toMatchObject({ band_id: 'band-3', position: 0 })
   })
 
+  test('what somebody is typing stays when their account is read again', async ({ page, context }) => {
+    const db = await backend(context, { joined: true, profile: true })
+    const me = db.tables['profiles']!.find((p) => p['user_id'] === 'user-1')!
+    Object.assign(me, { city: 'Izmir', country: 'TR' })
+    await signedIn(context)
+    await page.goto('/selcuk-demir')
+    await page.getByRole('button', { name: 'New band' }).click()
+    const sheet = page.getByRole('dialog', { name: 'New band' })
+    await sheet.getByLabel('What are you called?').fill('Fogbound')
+    await sheet.getByRole('button', { name: 'Drums' }).click()
+    await expect(sheet.getByRole('button', { name: 'Izmir, TR' })).toBeVisible()
+
+    // The wifi comes back. That it was read again shows in the city that is offered.
+    me['city'] = 'Ankara'
+    await page.evaluate(() => dispatchEvent(new Event('online')))
+    await expect(sheet.getByRole('button', { name: 'Ankara, TR' })).toBeVisible()
+    await expect(sheet.getByLabel('What are you called?')).toHaveValue('Fogbound')
+    await expect(sheet.getByRole('button', { name: 'Drums' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('what somebody is typing stays when the band changes meanwhile', async ({ page, context }) => {
+    const db = await backend(context, { joined: true, profile: true })
+    await signedIn(context)
+    await page.goto('/funky-monkey/gig')
+    await page.getByRole('button', { name: 'Edit event' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Edit event' })
+    await sheet.getByLabel('Venue').fill('The Harbour')
+
+    // Somebody else changes a song, and this phone hears of it more than a minute later.
+    db.tables['songs']![1]!['title'] = 'Another Song'
+    await page.evaluate(() => {
+      const now = Date.now
+      Date.now = () => now() + 61_000
+      dispatchEvent(new Event('online'))
+    })
+    await expect(page.locator('[data-song] h3').nth(1)).toHaveText('Another Song')
+    await expect(sheet.getByLabel('Venue')).toHaveValue('The Harbour')
+    await sheet.getByRole('button', { name: 'Save' }).click()
+    await expect.poll(() => db.tables['events']![0]!['venue']).toBe('The Harbour')
+  })
+
   test('a photo of the band is there to see before anybody zooms', async ({ page, context }) => {
     const db = await backend(context, { joined: true, profile: true, owner: true })
     await signedIn(context)
