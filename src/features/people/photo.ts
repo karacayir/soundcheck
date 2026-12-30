@@ -41,6 +41,20 @@ export function kept(picture: Shape, shape: Shape, cut: Cut): Cut {
   return { x: (piece.left + piece.width / 2) / picture.width, y: (piece.top + piece.height / 2) / picture.height, zoom: Math.max(1, cut.zoom) }
 }
 
+/**
+ * Fills a canvas with that piece. The whole picture is drawn, with the rest of
+ * it beside the canvas: a piece can come out a trillionth of a pixel larger than
+ * the picture, and Safari draws nothing at all when it is asked for more than
+ * there is.
+ */
+export function paint(context: CanvasRenderingContext2D, picture: ImageBitmap, shape: Shape, cut: Cut): void {
+  const { left, top, width, height } = pieceOf(picture, shape, cut)
+  const across = context.canvas.width / width
+  const down = context.canvas.height / height
+  context.imageSmoothingQuality = 'high'
+  context.drawImage(picture, -left * across, -top * down, picture.width * across, picture.height * down)
+}
+
 export class NoPicture extends Error {}
 
 export async function openPicture(file: Blob): Promise<ImageBitmap> {
@@ -56,10 +70,7 @@ async function draw(picture: ImageBitmap, shape: Shape, cut: Cut, size: number):
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(shape.width * size)
   canvas.height = Math.round(shape.height * size)
-  const context = canvas.getContext('2d')!
-  context.imageSmoothingQuality = 'high'
-  const { left, top, width, height } = pieceOf(picture, shape, cut)
-  context.drawImage(picture, left, top, width, height, 0, 0, canvas.width, canvas.height)
+  paint(canvas.getContext('2d')!, picture, shape, cut)
   const as = (type: string) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.84))
   // Safari writes a PNG when it is asked for WebP.
   const webp = await as('image/webp')
@@ -71,8 +82,7 @@ export function previewOf(picture: ImageBitmap, shape: Shape, cut: Cut): string 
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(shape.width / 2)
   canvas.height = Math.round(shape.height / 2)
-  const { left, top, width, height } = pieceOf(picture, shape, cut)
-  canvas.getContext('2d')!.drawImage(picture, left, top, width, height, 0, 0, canvas.width, canvas.height)
+  paint(canvas.getContext('2d')!, picture, shape, cut)
   return canvas.toDataURL('image/jpeg', 0.85)
 }
 

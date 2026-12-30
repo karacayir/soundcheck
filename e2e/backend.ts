@@ -18,7 +18,7 @@ export const PROFILE = {
 }
 
 /** A tiny stand-in for the database: one band, two songs, one event, and two other people. */
-export async function backend(context: BrowserContext, options: { joined: boolean; /** They have been through the welcome. */ profile?: boolean; invited?: boolean }) {
+export async function backend(context: BrowserContext, options: { joined: boolean; /** They have been through the welcome. */ profile?: boolean; invited?: boolean; /** The band is theirs to change. */ owner?: boolean }) {
   const { songs } = loadContent()
   const band_id = 'band-1'
   const song = (id: string, slug: string, title: string, own: object = {}) => ({
@@ -191,10 +191,10 @@ export async function backend(context: BrowserContext, options: { joined: boolea
     }
     if (path === 'band_users') {
       if (!signedIn) return json([])
-      if (!url.searchParams.get('select')?.includes('bands')) return json([{ member_id: 'm1', user_id: user.id, access: 'editor' }])
+      if (!url.searchParams.get('select')?.includes('bands')) return json([{ member_id: 'm1', user_id: user.id, access: options.owner ? 'owner' : 'editor' }])
       const mine = tables['bands']!.filter((band) => band['personal_of'] === user.id || band['owner'] || (state.joined && band['id'] === band_id))
       return json(mine.map((bands) => ({
-        access: bands['id'] === band_id ? 'editor' : 'owner',
+        access: bands['id'] === band_id && !options.owner ? 'editor' : 'owner',
         bands,
         band_members: bands['id'] === band_id ? { id: 'm1', slug: 'selcuk' } : tables['band_members']!.find((m) => m['band_id'] === bands['id']),
       })))

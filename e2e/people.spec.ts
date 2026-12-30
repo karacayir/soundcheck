@@ -245,6 +245,22 @@ test.describe('people and bands', () => {
     expect(db.tables['member_roles']!.at(-1)).toMatchObject({ band_id: 'band-3', position: 0 })
   })
 
+  test('a photo of the band is there to see before anybody zooms', async ({ page, context }) => {
+    const db = await backend(context, { joined: true, profile: true, owner: true })
+    await signedIn(context)
+    await page.goto('/bands/funky-monkey')
+    await page.getByRole('button', { name: 'Edit band' }).click()
+    await page.getByLabel('Photo of the band').setInputFiles('public/icon-512.png')
+    const drawn = () =>
+      page.getByRole('img', { name: /Your photo/ }).evaluate((canvas: HTMLCanvasElement) =>
+        canvas.width ? canvas.getContext('2d')!.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data[3] : 0,
+      )
+    await expect.poll(drawn).toBe(255)
+    await page.getByRole('button', { name: 'Use this photo' }).click()
+    await expect(page.getByRole('dialog', { name: 'Move and zoom' })).toBeHidden()
+    expect(db.photos).toHaveLength(2)
+  })
+
   test('an event gets a page and an empty setlist', async ({ page, context }) => {
     const db = await backend(context, { joined: true, profile: true })
     await signedIn(context)

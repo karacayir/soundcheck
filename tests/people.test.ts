@@ -8,7 +8,7 @@ import { pattern } from '../src/features/people/api'
 import { ageOn, dateOf, problemWith, shownFor, typeDate, YOUNGEST, type Order } from '../src/features/people/birthday'
 import { genresFor } from '../src/features/people/genres'
 import { aPlayerOf, INSTRUMENTS, instrumentOf, isClassical, meantInstrument } from '../src/features/people/instruments'
-import { kept, pieceOf, POSTER, SQUARE, WHOLE } from '../src/features/people/photo'
+import { kept, paint, pieceOf, POSTER, SQUARE, WHOLE } from '../src/features/people/photo'
 import { initials } from '../src/features/people/Portrait'
 import { EMPTY, stepAt, stepsFor } from '../src/features/welcome/draft'
 import { landingFor, reasonsFor, safeNext } from '../src/features/welcome/reasons'
@@ -134,6 +134,24 @@ describe('pictures', () => {
     // Dragging back starts from where the picture is, and not from where the finger went.
     expect(kept({ width: 4000, height: 3000 }, SQUARE, far)).toEqual({ x: 0.8125, y: 0.25, zoom: 2 })
     expect(kept({ width: 4000, height: 3000 }, SQUARE, { x: 0.5, y: 0.5, zoom: 0.2 }).zoom).toBe(1)
+  })
+
+  // Safari leaves the canvas empty when it is asked for more of a picture than there is.
+  it('fills the whole canvas and never asks for a piece, whatever the size of the photo', () => {
+    for (const shape of [SQUARE, POSTER]) {
+      for (const [width, height] of [[894, 894], [859, 644], [908, 1211], [663, 497], [796, 1724], [4032, 3024]] as const) {
+        const drawn: number[][] = []
+        const context = { canvas: shape, drawImage: (_: unknown, ...at: number[]) => drawn.push(at) } as unknown as CanvasRenderingContext2D
+        paint(context, { width, height } as ImageBitmap, shape, WHOLE)
+        expect(drawn[0]).toHaveLength(4)
+        const [x, y, w, h] = drawn[0] as [number, number, number, number]
+        expect(x).toBeLessThan(0.001)
+        expect(y).toBeLessThan(0.001)
+        expect(x + w).toBeGreaterThan(shape.width - 0.001)
+        expect(y + h).toBeGreaterThan(shape.height - 0.001)
+        expect(w / h).toBeCloseTo(width / height)
+      }
+    }
   })
 
   it('has letters for a band without one', () => {

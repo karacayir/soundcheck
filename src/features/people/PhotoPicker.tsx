@@ -1,9 +1,9 @@
 import { ImagePlus } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { Problem } from '@/design/form'
 import { Button, cx, Sheet } from '@/design/primitives'
 import { explain } from '@/lib/backend'
-import { kept, NoPicture, openPicture, pieceOf, uploadPhoto, WHOLE, type Cut, type Shape } from './photo'
+import { kept, NoPicture, openPicture, paint, pieceOf, uploadPhoto, WHOLE, type Cut, type Shape } from './photo'
 
 const CLOSEST = 4
 
@@ -14,16 +14,20 @@ export function Cropper({ picture, shape, cut, onCut, className }: { picture: Im
   latest.current = { cut, onCut }
   const fingers = useRef(new Map<number, { x: number; y: number }>())
 
-  useEffect(() => {
+  const draw = useCallback(() => {
     const target = canvas.current!
     const ratio = Math.min(3, devicePixelRatio || 1)
     target.width = Math.round(target.clientWidth * ratio)
     target.height = Math.round(target.clientHeight * ratio)
-    const context = target.getContext('2d')!
-    context.imageSmoothingQuality = 'high'
-    const { left, top, width, height } = pieceOf(picture, shape, cut)
-    context.drawImage(picture, left, top, width, height, 0, 0, target.width, target.height)
-  }, [picture, shape, cut])
+    if (target.width && target.height) paint(target.getContext('2d')!, picture, shape, latest.current.cut)
+  }, [picture, shape])
+  useLayoutEffect(draw, [draw, cut])
+  // In a sheet it is there before the sheet opens, and has no size until then.
+  useEffect(() => {
+    const sized = new ResizeObserver(draw)
+    sized.observe(canvas.current!)
+    return () => sized.disconnect()
+  }, [draw])
 
   const change = useCallback((next: Cut) => latest.current.onCut(kept(picture, shape, { ...next, zoom: Math.min(CLOSEST, next.zoom) })), [picture, shape])
 
