@@ -52,7 +52,7 @@ Gulls are counting all the windows
     const verse = ['Paper kites above the harbour\nSeven boats and none of them mine', 'Gulls are counting all the windows\nMondays taste of salt and tin']
     const chorus = 'Turn the lamp around\nTurn it back again'
     expect(read([verse[0], chorus, verse[1], chorus].join('\n\n')).map((part) => part.split(':')[0])).toEqual(['Verse 1', 'Chorus', 'Verse 2', 'Chorus'])
-    expect(read(`Am F\n\nC\n${verse[0]!.replace('\n', '\nG\n')}\n\nF G\n${chorus}\nAm\n\nDm\n\n${verse[1]}\n\n${chorus}\n\nE7`)).toEqual([
+    expect(read(`Am F\n\nC\n${verse[0]!.replaceAll('\n', '\nG\n')}\n\nF G\n${chorus}\nAm\n\nDm\n\n${verse[1]}\n\n${chorus}\n\nE7`)).toEqual([
       'Intro: Am | F / ',
       'Verse 1: C | G / Paper kites above the harbour, Seven boats and none of them mine',
       'Chorus: F | G | Am / Turn the lamp around, Turn it back again',
