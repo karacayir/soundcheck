@@ -42,7 +42,7 @@ export async function backend(context: BrowserContext, options: { joined: boolea
     ],
     profile_follows: [],
     band_follows: [],
-    setlists: [{ id: 'l1', band_id, slug: 'gig', title: 'The Gig', number: NUMBERS.setlist, archived_at: null }],
+    setlists: [{ id: 'l1', band_id, slug: 'gig', title: 'The Gig', number: NUMBERS.setlist, visibility: 'public', archived_at: null }],
     band_roles: [{ id: 'r1', band_id, slug: 'keys', label: 'Keys', slots: 1, view: 'musician', position: 0 }],
     band_members: [
       { id: 'm1', band_id, slug: 'selcuk', first_name: 'Selçuk', last_name: null, position: 0 },
@@ -97,6 +97,15 @@ export async function backend(context: BrowserContext, options: { joined: boolea
     sound: [] as unknown[],
     rsvp: null as unknown,
   }
+  /** Row level security: what somebody who is not in the band does not get to see. */
+  const forMembers = (path: string, row: Record<string, unknown>, member: boolean): boolean => {
+    if (member || row['band_id'] !== band_id) return true
+    const isOpen = (setlist: unknown) => tables['setlists']!.some((l) => l['id'] === setlist && l['visibility'] !== 'private')
+    if (path === 'setlists') return isOpen(row['id'])
+    if (path === 'setlist_items') return isOpen(row['setlist_id'])
+    if (path === 'setlist_lineup') return isOpen(tables['setlist_items']!.find((item) => item['id'] === row['item_id'])?.['setlist_id'])
+    return path !== 'songs' || !row['archived_at']
+  }
   /** What the database adds to a new row. */
   let last = 7770000
   const numbered = (table: string) => (['events', 'setlists', 'songs'].includes(table) ? { number: ++last } : {})
@@ -121,6 +130,7 @@ export async function backend(context: BrowserContext, options: { joined: boolea
     // Looking something up is a read, whichever way it is asked.
     if (state.offline && (request.method() === 'GET' || path.startsWith('rpc/find_'))) return route.abort()
     const signedIn = (request.headers()['authorization'] ?? '').includes('token-1')
+    const member = signedIn && state.joined
 
     if (url.pathname.startsWith('/storage/v1/object/')) {
       if (request.method() === 'GET') return route.fulfill({ contentType: 'image/png', body: PIXEL })
@@ -168,7 +178,7 @@ export async function backend(context: BrowserContext, options: { joined: boolea
       const { number } = request.postDataJSON() as { number: number }
       const kinds = { event: 'events', setlist: 'setlists', song: 'songs' }
       return json(Object.entries(kinds).flatMap(([kind, table]) =>
-        tables[table]!.filter((row) => row['number'] === number && !row['archived_at']).map((row) => ({ kind, band: tables['bands']!.find((b) => b['id'] === row['band_id'])!['slug'] })),
+        tables[table]!.filter((row) => row['number'] === number && !row['archived_at'] && forMembers(table, row, member)).map((row) => ({ kind, band: tables['bands']!.find((b) => b['id'] === row['band_id'])!['slug'] })),
       ))
     }
     if (path === 'rpc/check_addresses') {
@@ -252,6 +262,12 @@ export async function backend(context: BrowserContext, options: { joined: boolea
       const book = tables['bands']!.filter((band) => url.searchParams.get('personal_of') === `eq.${String(band['personal_of'])}`)
       return json(book.map((band) => ({ ...band, songs: tables['songs']!.filter((s) => s['band_id'] === band['id']) })))
     }
+    if (path === 'setlists' && request.method() === 'PATCH') {
+      if (state.offline) return route.abort()
+      const found = member ? matching(tables[path]!, url) : []
+      for (const row of found) Object.assign(row, request.postDataJSON())
+      return json(found)
+    }
     if (['profiles', 'profile_details', 'bands', 'events'].includes(path) && request.method() === 'PATCH') {
       const found = matching(tables[path === 'profile_details' ? 'profiles' : path]!, url)
       for (const row of found) Object.assign(row, path === 'profile_details' ? { profile_details: { ...(row['profile_details'] as object), ...request.postDataJSON() } } : request.postDataJSON())
@@ -264,15 +280,18 @@ export async function backend(context: BrowserContext, options: { joined: boolea
     }
     if (request.method() === 'POST' && ['events', 'setlists', 'band_members', 'band_roles', 'member_roles', 'song_lyrics'].includes(path)) {
       const rows = [request.postDataJSON()].flat() as Record<string, unknown>[]
-      tables[path]!.push(...rows.map((row) => ({ id: `new-${tables[path]!.length}`, archived_at: null, version: 1, ...numbered(path), ...row })))
+      tables[path]!.push(...rows.map((row) => ({ id: `new-${tables[path]!.length}`, archived_at: null, version: 1, ...(path === 'setlists' && { visibility: 'public' }), ...numbered(path), ...row })))
       return route.fulfill({ status: 201, headers: { 'access-control-allow-origin': '*' } })
     }
     if (path === 'songs' && request.method() === 'PATCH') {
+      if (state.offline) return route.abort()
       // Row level security: nobody else finds a row to change.
       if (!state.joined || !signedIn) return json([])
-      state.sound.push(request.postDataJSON())
+      const change = request.postDataJSON() as { slug?: string; archived_at?: string | null }
+      if (change.archived_at === undefined) state.sound.push(change)
       const song = tables['songs']!.find((row) => `eq.${String(row['id'])}` === url.searchParams.get('id'))
       if (!song) return json([])
+      if (change.slug && tables['songs']!.some((row) => row !== song && row['band_id'] === song['band_id'] && row['slug'] === change.slug)) return json({ code: '23505', message: 'duplicate key value' }, 409)
       Object.assign(song, request.postDataJSON(), { version: Number(song['version']) + 1 })
       return json([song])
     }
@@ -281,6 +300,8 @@ export async function backend(context: BrowserContext, options: { joined: boolea
       if (!state.joined || !signedIn) return json({ code: '42501', message: 'new row violates row-level security policy' }, 403)
       const rows = [request.postDataJSON()].flat() as Record<string, unknown>[]
       const made = rows.map((row) => (path === 'songs' ? { ...song('', '', ''), chart: null, version: 1, ...numbered(path), ...row } : { notes: null, segue: false, ...row }))
+      const taken = (row: Record<string, unknown>) => tables[path]!.some((old) => old['id'] === row['id'] || (old['setlist_id'] === row['setlist_id'] && old['position'] === row['position']))
+      if (path === 'setlist_items' && made.some(taken)) return json({ code: '23505', message: 'duplicate key value' }, 409)
       tables[path]!.push(...made)
       if (url.searchParams.has('select')) return json(made[0], 201)
       return route.fulfill({ status: 201, headers: { 'access-control-allow-origin': '*' } })
@@ -295,14 +316,18 @@ export async function backend(context: BrowserContext, options: { joined: boolea
       return json(item ? [Object.assign(item, change)] : [])
     }
     if (path === 'setlist_items' && request.method() === 'DELETE') {
-      tables[path] = tables[path]!.filter((row) => `eq.${String(row['id'])}` !== url.searchParams.get('id'))
-      return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } })
+      if (state.offline) return route.abort()
+      const gone = member ? matching(tables[path]!, url) : []
+      tables[path] = tables[path]!.filter((row) => !gone.includes(row))
+      // Who plays it goes with it.
+      tables['setlist_lineup'] = tables['setlist_lineup']!.filter((row) => !gone.some((item) => item['id'] === row['item_id']))
+      return json(gone)
     }
     if (path === 'event_rsvps' && request.method() === 'POST') {
       state.rsvp = request.postDataJSON()
       return route.fulfill({ status: 201, headers: { 'access-control-allow-origin': '*' } })
     }
-    const found = matching(tables[path] ?? [], url).toSorted((a, b) => {
+    const found = matching((tables[path] ?? []).filter((row) => forMembers(path, row, member)), url).toSorted((a, b) => {
       const [by, way] = url.searchParams.get('order')?.split('.') ?? []
       return by === 'position' && path === 'setlist_items' ? (way === 'desc' ? -1 : 1) * (Number(a['position']) - Number(b['position'])) : 0
     })

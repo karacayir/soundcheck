@@ -1,7 +1,7 @@
 import { engine } from '@/features/audio/engine'
 import { supabase } from '@/lib/backend'
 import type { Kind } from '@/lib/paths'
-import { getContent, isKnown, moveBand, nowAt, setDataset, withUnsaved } from '.'
+import { doneAsking, getContent, isKnown, isUnasked, moveBand, nowAt, setDataset, withUnsaved } from '.'
 import { datasetFromRows, TABLES, type Rows } from './from-database'
 
 const EVERY_MS = 60_000
@@ -31,7 +31,8 @@ export async function findNumber(number: string): Promise<string | null> {
 /** False when there is no such band, or none that this account may see. */
 async function load(slug: string): Promise<boolean> {
   const db = await supabase()
-  const { data: bands, error } = await db.from('bands').select('*').eq('slug', slug)
+  // Where there is something to show, one try is enough before it is shown.
+  const { data: bands, error } = await db.from('bands').select('*').eq('slug', slug).retry(!isUnasked(slug))
   if (error) throw error
   const band = bands[0]
   if (!band) {
@@ -52,6 +53,7 @@ async function load(slug: string): Promise<boolean> {
   const dataset = datasetFromRows(rows as Rows, slug)
   // Nothing may change under someone who is playing; the next refresh gets it.
   if (dataset && (!isKnown(slug) || !engine.playing)) setDataset(withUnsaved(dataset))
+  if (isUnasked(slug)) doneAsking()
   return true
 }
 
@@ -70,6 +72,9 @@ export function refreshContent(of = getContent().band.slug): Promise<boolean> {
   running.set(slug, now)
   return now
 }
+
+/** Once whatever is being fetched is here: that can be from before something was changed. */
+export const caughtUp = (of: string): Promise<unknown> => running.get(nowAt(of))?.catch(() => {}) ?? Promise.resolve()
 
 export const isStale = (slug: string) => Date.now() - (last.get(slug) ?? 0) >= EVERY_MS
 

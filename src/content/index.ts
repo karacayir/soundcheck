@@ -137,6 +137,17 @@ function kept(band: string): Dataset | null {
 /** The bundled band, at the address it has now. */
 const first = (): Dataset => ({ ...bundled, band: { ...bundled.band, slug: nowAt(BUNDLED) } })
 
+/**
+ * The bundled copy is as old as the app. The band may have put a setlist away
+ * since, or itself, and only the database knows. So it is not shown before that
+ * had its say, or cannot be reached.
+ */
+const unasked = createStore(!kept(nowAt(BUNDLED)))
+export const useUnasked = (band: string | undefined): boolean => useStore(unasked, (is) => is && band === nowAt(BUNDLED))
+export const isUnasked = (band: string): boolean => unasked.get() && nowAt(band) === nowAt(BUNDLED)
+/** There is an answer. Or there is none, and an old copy is better than nothing. */
+export const doneAsking = (): void => unasked.set(false)
+
 const datasets = new Map<string, Dataset>([[nowAt(BUNDLED), kept(nowAt(BUNDLED)) ?? first()]])
 let open = nowAt(BUNDLED)
 const store = createStore<Content>(build(datasets.get(open)!))
@@ -222,13 +233,16 @@ export function setDataset(dataset: Dataset): void {
   if (band === open) store.set(build(dataset))
 }
 
-/** It is gone, or not for this account any more. The bundled band goes back to its bundled copy. */
+/** It is gone, or not for this account any more. */
 export function forgetBand(of: string): void {
   const band = nowAt(of)
   const home = nowAt(BUNDLED)
   datasets.delete(band)
   safeStorage.remove(keyFor(band))
-  if (band === home) datasets.set(home, first())
+  if (band === home) {
+    datasets.set(home, first())
+    unasked.set(true)
+  }
   if (band !== open) return
   open = home
   store.set(build(datasets.get(home) ?? first()))
@@ -238,7 +252,22 @@ export function forgetBand(of: string): void {
 export function forgetOtherBands(): void {
   for (const band of [...datasets.keys(), open]) if (band !== nowAt(BUNDLED)) forgetBand(band)
   for (const key of safeStorage.keys()) if (key.startsWith(`${KEY}:`)) safeStorage.remove(key)
+  const home = nowAt(BUNDLED)
+  const dataset = known(home)
+  if (dataset?.band.isPrivate) forgetBand(home)
+  else if (dataset) setDataset(forGuests(dataset))
 }
+
+/** Without the setlists that only the band sees. */
+export const forGuests = (dataset: Dataset): Dataset =>
+  dataset.concerts.some((concert) => concert.setlistPrivate)
+    ? {
+        ...dataset,
+        concerts: dataset.concerts.map(({ setlistPrivate, setlistNumber, ...concert }) =>
+          setlistPrivate ? { ...concert, setlist: [], setlistHidden: true } : { ...concert, ...(setlistNumber && { setlistNumber }) },
+        ),
+      }
+    : dataset
 
 /** Something that is on its way to the database, and must not disappear until it is there. */
 const onTop: Array<(dataset: Dataset) => Dataset> = []

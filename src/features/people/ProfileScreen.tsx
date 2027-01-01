@@ -236,7 +236,7 @@ function MySongs() {
         </Button>
       }
     >
-      <SongList of={book} songs={mine} empty={<Empty>Any song, with its chords and words. Yours to change, whether or not a band plays it.</Empty>} />
+      <SongList of={book} canDelete songs={mine} empty={<Empty>Any song, with its chords and words. Yours to change, whether or not a band plays it.</Empty>} />
       {adding && <AddSong concert={getConcert(ALL_SONGS)!} onClose={() => setAdding(false)} onAdded={go} onOpen={go} />}
     </Part>
   )

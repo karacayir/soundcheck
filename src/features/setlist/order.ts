@@ -1,6 +1,6 @@
 import type { Dataset, SetlistEntry } from '../../content/types'
 
-/** The running order of an event, and what changes in it when somebody moves a song. */
+/** The running order of an event, and what changes in it when somebody moves a song or takes one off. */
 
 /** Names that nothing else in the list has. Two breaks that are called the same are counted, and it makes no difference which is which. */
 export function apartFrom(names: string[]): string[] {
@@ -27,6 +27,45 @@ export function moved(setlist: readonly SetlistEntry[], from: number, to: number
   const apart = setlist.filter((entry, i) => isSegue(entry) && setlist[i + 1] !== next[next.indexOf(entry) + 1])
   return { setlist: next.map((entry) => (apart.includes(entry) ? { ...entry, segue: false } : entry) as SetlistEntry), apart }
 }
+
+/** The setlist without one entry. A song that ran straight into it does not run into the one that comes now. */
+export function without(setlist: readonly SetlistEntry[], key: string): { setlist: SetlistEntry[]; apart: SetlistEntry | null } {
+  const at = keysOf(setlist).indexOf(key)
+  const before = at > 0 ? setlist[at - 1]! : undefined
+  const apart = before && isSegue(before) ? before : null
+  return { apart, setlist: setlist.flatMap((entry, i) => (i === at ? [] : entry === apart ? { ...entry, segue: false } : entry) as SetlistEntry) }
+}
+
+/** Without a song, however often it is played. */
+export function withoutSong(setlist: readonly SetlistEntry[], song: string): SetlistEntry[] {
+  const key = `song ${song}`
+  let left = [...setlist]
+  while (keysOf(left).includes(key)) left = without(left, key).setlist
+  return left
+}
+
+/**
+ * With it again: behind whatever it was behind, wherever that is by now. Two
+ * songs run into each other again as long as they are still next to each other.
+ */
+export function withAgain(setlist: readonly SetlistEntry[], key: string, before: readonly SetlistEntry[]): SetlistEntry[] {
+  const [have, was] = [keysOf(setlist), keysOf(before)]
+  const from = was.indexOf(key)
+  if (from < 0 || have.includes(key)) return [...setlist]
+  const behind = was.slice(0, from).findLast((other) => have.includes(other))
+  const to = behind === undefined ? 0 : have.indexOf(behind) + 1
+  const next = [...setlist]
+  const entry = before[from]!
+  next.splice(to, 0, entry.kind === 'song' && have[to] !== was[from + 1] ? { ...entry, segue: false } : entry)
+  const last = next[to - 1]
+  if (last?.kind === 'song' && behind === was[from - 1] && isSegue(before[from - 1])) next[to - 1] = { ...last, segue: true }
+  return next
+}
+
+/** Something done to the setlist of one event. */
+export const inSetlist =
+  (concert: string, how: (setlist: SetlistEntry[]) => SetlistEntry[]) =>
+  (dataset: Dataset): Dataset => ({ ...dataset, concerts: dataset.concerts.map((c) => (c.slug === concert ? { ...c, setlist: how(c.setlist) } : c)) })
 
 /** The same event in this order, as far as it still has the same songs. */
 export const inOrder = (dataset: Dataset, concert: string, wanted: SetlistEntry[]): Dataset => ({

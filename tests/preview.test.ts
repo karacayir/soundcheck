@@ -110,6 +110,13 @@ describe('what a link says', () => {
     expect((await at('/funky-monkey/gig', ask({ events }))).description).toBe('Running order, lyrics and charts.')
   })
 
+  it('promises no songs where the band keeps them to itself', async () => {
+    const secret = { ...rows['events'], setlist_id: 'l', setlists: null }
+    expect(await at('/funky-monkey/gig', ask({ events: secret }))).toEqual({ title: 'The Gig · Funky Monkey', description: 'Sun 14 February 2027, 20:30 · Club', card: 'site' })
+    expect((await at('/funky-monkey/gig', ask({ events: { ...secret, rsvp_open: true } }))).description).toBe('Sun 14 February 2027, 20:30 · Club. Are you coming?')
+    expect((await at('/funky-monkey/gig', ask({ events: { ...secret, held_on: null, starts_at: null, venue: null } }))).description).toBe('An event of Funky Monkey.')
+  })
+
   it('invites guests to a show that takes answers', async () => {
     const preview = await at('/funky-monkey/gig', ask({ events: { ...rows['events'], rsvp_open: true } }))
     expect(preview.card).toBe('invite')

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import { tick } from '@/lib/haptic'
+import { swallowClick } from '@/lib/swallow'
 
 /**
  * Taking a row out of a list and putting it in somewhere else. A finger rests
@@ -115,8 +116,7 @@ function pick(event: React.PointerEvent, list: HTMLElement, row: HTMLElement, on
     end()
     if (!held) return
     // The click that follows belongs to this, and does not open the song.
-    window.addEventListener('click', swallow, { capture: true, once: true })
-    setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 50)
+    swallowClick()
     drop()
   }
   const back = () => {
@@ -163,9 +163,4 @@ function pick(event: React.PointerEvent, list: HTMLElement, row: HTMLElement, on
     cancelAnimationFrame(raf)
     if (held && !settling) clear()
   }
-}
-
-function swallow(event: MouseEvent): void {
-  event.preventDefault()
-  event.stopPropagation()
 }

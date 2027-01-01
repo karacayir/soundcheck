@@ -34,6 +34,10 @@ export type Concert = z.infer<typeof ConcertSchema> & {
   number?: number
   /** The same for its setlist alone. */
   setlistNumber?: number
+  /** What is played there is only for the band. This is what the band itself sees. */
+  setlistPrivate?: boolean
+  /** And this is what anybody else sees: there is a setlist, and it is not for them. */
+  setlistHidden?: boolean
 }
 export type SetlistEntry = z.infer<typeof SetlistEntrySchema>
 export type SongEntry = Extract<SetlistEntry, { kind: 'song' }>

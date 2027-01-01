@@ -553,6 +553,7 @@ A running order. Can exist without a date, and be used for several events.
 | `archived_at` | timestamp with time zone | optional | When it was put away. Only the band still sees it. |
 | `created_at` | timestamp with time zone |  | When it was added. |
 | `number` | integer | starts as `private.next_number()` | What it is shared by: /<band>/<number>. No other event, setlist or song has it. |
+| `visibility` | text | starts as `'public'` | public: whoever can see the band can see what is played. private: only the people in the band, also when the event is public. One of `public`, `private`. |
 
 - `band_id` → [bands](#bands), deleted with it
 
@@ -560,12 +561,12 @@ A running order. Can exist without a date, and be used for several events.
 | --- | --- | --- |
 | Signed out | read | all |
 | Signed in | read | all |
-| Signed in | add | `id`, `band_id`, `slug`, `title` |
-| Signed in | change | `slug`, `title`, `archived_at` |
+| Signed in | add | `id`, `band_id`, `slug`, `title`, `visibility` |
+| Signed in | change | `slug`, `title`, `archived_at`, `visibility` |
 
 and only rows where:
 
-- **read** (read): `(private.can_edit_band(band_id) OR ((archived_at IS NULL) AND private.can_read_band(band_id)))`
+- **read** (read): `(private.can_edit_band(band_id) OR ((archived_at IS NULL) AND (visibility = 'public'::text) AND private.can_read_band(band_id)))`
 - **add** (band adds): `private.can_edit_band(band_id)`
 - **change** (band updates): `private.can_edit_band(band_id)`
 

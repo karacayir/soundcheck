@@ -425,6 +425,95 @@
     cursor: grabbing !important;
   }
 
+  /* A row that can be pushed to the left (see Swipe.tsx). Up and down stays the page's. */
+  .sc-swipe {
+    position: relative;
+    touch-action: pan-y pinch-zoom;
+  }
+
+  .sc-swipe[data-aside] {
+    overflow-x: clip;
+  }
+
+  .sc-swipe[data-aside] > * {
+    will-change: transform;
+  }
+
+  /* Waits just outside of the row, and comes along with it. */
+  .sc-away {
+    position: absolute;
+    inset-block: 0;
+    left: 100%;
+    display: none;
+    width: 100%;
+    align-items: center;
+    background: var(--color-red);
+    color: var(--color-night);
+  }
+
+  .sc-swipe[data-aside] > .sc-away {
+    display: flex;
+  }
+
+  .sc-away > span {
+    width: 104px;
+    text-align: center;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    transition: transform 200ms var(--ease-smooth);
+  }
+
+  /* Letting go is enough now. */
+  .sc-swipe[data-far] > .sc-away > span {
+    transform: scale(1.12);
+  }
+
+  .sc-cross {
+    position: absolute;
+    inset-block: 0;
+    right: 0;
+    display: flex;
+    width: 20px;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-xs);
+    color: var(--sc-ink-3);
+    opacity: 0;
+    transition:
+      opacity 150ms ease-out,
+      color 150ms ease-out;
+  }
+
+  .sc-cross:hover {
+    color: var(--sc-ink);
+  }
+
+  .sc-cross:focus-visible {
+    opacity: 1;
+  }
+
+  @media (hover: hover) {
+    .sc-swipe:hover .sc-cross {
+      opacity: 1;
+    }
+  }
+
+  [data-sorting] .sc-cross {
+    opacity: 0 !important;
+  }
+
+  /* Where nothing hovers, a finger would hit it without seeing it. It is still there for whoever has the page read out. */
+  @media (hover: none) {
+    .sc-cross:not(:focus-visible) {
+      inset: 0 0 auto auto;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+
   .sc-bar[data-over]::after {
     content: '';
     position: absolute;

@@ -12,6 +12,7 @@ import { NotFound } from '@/routes/NotFound'
 import { AtAddress } from './AtAddress'
 import { AtItem } from './AtItem'
 import type { STAYS } from './Onward'
+import { Note } from './Note'
 import { Panels } from './Panels'
 import { UpdatePrompt } from './UpdatePrompt'
 
@@ -21,6 +22,7 @@ export function App() {
       <Atmosphere />
       <FromTheTop />
       <Pages />
+      <Note />
       <Panels />
       <UpdatePrompt />
     </BrowserRouter>

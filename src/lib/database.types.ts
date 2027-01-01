@@ -752,6 +752,7 @@ export type Database = {
           number: number;
           slug: string;
           title: string;
+          visibility: string;
         };
         ComputedFields: never;
         Insert: {
@@ -762,6 +763,7 @@ export type Database = {
           number?: number;
           slug: string;
           title: string;
+          visibility?: string;
         };
         Update: {
           archived_at?: string | null;
@@ -771,6 +773,7 @@ export type Database = {
           number?: number;
           slug?: string;
           title?: string;
+          visibility?: string;
         };
         Relationships: [
           {

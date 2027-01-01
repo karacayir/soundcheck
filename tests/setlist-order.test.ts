@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SetlistEntry } from '../src/content/types'
-import { keysOf, moved, stepsTo, type Placed } from '../src/features/setlist/order'
+import { withTail } from '../src/features/adding/slug'
+import { keysOf, moved, stepsTo, withAgain, without, withoutSong, type Placed } from '../src/features/setlist/order'
 
 const song = (name: string, segue = false): SetlistEntry => ({ kind: 'song', song: name, lineup: {}, segue })
 const names = (setlist: SetlistEntry[]) => setlist.map((entry) => (entry.kind === 'song' ? `${entry.song}${entry.segue ? '>' : ''}` : '-')).join(' ')
@@ -19,6 +20,61 @@ describe('moving a song on the setlist', () => {
   it('tells breaks apart by what they are', () => {
     const pause = (title: string, minutes: number): SetlistEntry => ({ kind: 'break', title, minutes })
     expect(keysOf([pause('Break', 15), song('a'), pause('Dinner', 60), pause('Break', 15)])).toEqual(['break Break 15', 'song a', 'break Dinner 60', 'break Break 15 2'])
+  })
+})
+
+describe('taking a song off, and putting it back', () => {
+  const list = [song('a', true), song('b', true), song('c'), song('d', true), song('e')]
+  const off = (setlist: SetlistEntry[], ...songs: string[]) => songs.reduce((all, name) => without(all, `song ${name}`).setlist, setlist)
+  const back = (setlist: SetlistEntry[], name: string, before = list) => withAgain(setlist, `song ${name}`, before)
+
+  it('lets go of the song before it, and of nothing else', () => {
+    expect(names(off(list, 'a'))).toBe('b> c d> e')
+    expect(names(off(list, 'b'))).toBe('a c d> e')
+    expect(names(off(list, 'c'))).toBe('a> b d> e')
+    expect(names(off(list, 'e'))).toBe('a> b> c d')
+    expect(without(list, 'song b').apart).toBe(list[0])
+    expect(without(list, 'song d').apart).toBeNull()
+    expect(names(off(list, 'x'))).toBe(names(list))
+    expect(names(off(list, 'a', 'b', 'c', 'd', 'e'))).toBe('')
+  })
+  it('puts every one of them back exactly as it was', () => {
+    for (const { song: name } of list as Array<{ song: string }>) expect(back(off(list, name), name)).toEqual(list)
+  })
+  it('puts back several, the last one first', () => {
+    for (const gone of [['a', 'b', 'c'], ['c', 'b', 'a'], ['b', 'd'], ['e', 'a'], ['a', 'b', 'c', 'd', 'e']]) {
+      const steps = [list]
+      for (const name of gone) steps.push(off(steps.at(-1)!, name))
+      let now = steps.at(-1)!
+      for (let i = gone.length - 1; i >= 0; i--) now = back(now, gone[i]!, steps[i])
+      expect(now).toEqual(list)
+    }
+  })
+  it('finds its place when others have changed the list meanwhile', () => {
+    // What it was behind has moved to the end: it follows, and runs into nothing there.
+    expect(names(back([song('a'), song('c'), song('d', true), song('e'), song('b')], 'x', [song('b', true), song('x', true), song('c')]))).toBe('a c d> e b> x')
+    // What it was behind is gone as well.
+    expect(names(back([song('d', true), song('e')], 'c'))).toBe('c d> e')
+    // Something new came in between. Nothing runs into that.
+    expect(names(back([song('a'), song('new'), song('c'), song('d', true), song('e')], 'b'))).toBe('a> b new c d> e')
+    // Somebody has put it back already.
+    expect(names(back(list, 'b'))).toBe(names(list))
+  })
+  it('takes a deleted song off everywhere on the list', () => {
+    expect(names(withoutSong([song('a', true), song('b', true), song('a', true), song('c'), song('b')], 'a'))).toBe('b c b')
+    expect(names(withoutSong([song('a')], 'a'))).toBe('')
+  })
+  it('keeps the breaks where they are', () => {
+    const pause: SetlistEntry = { kind: 'break', title: 'Break', minutes: 15 }
+    const all = [song('a', true), pause, song('b')]
+    expect(names(off(all, 'b'))).toBe('a> -')
+    expect(back(off(all, 'a'), 'a', all)).toEqual(all)
+    expect(back(off(all, 'b'), 'b', all)).toEqual(all)
+  })
+  it('leaves an address free that is still an address', () => {
+    const address = /^[a-z0-9]+(-[a-z0-9]+)*$/
+    for (let length = 45; length < 60; length++) expect(withTail(`${'x'.repeat(length)}-and-more`, '12ab34cd')).toMatch(address)
+    expect(withTail('tas', '12ab34cd')).toBe('tas-12ab34cd')
   })
 })
 

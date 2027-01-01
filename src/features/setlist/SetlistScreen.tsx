@@ -1,15 +1,17 @@
-import { CornerDownRight, GripVertical, Pencil, Plus, Printer, Undo2 } from 'lucide-react'
+import { CornerDownRight, GripVertical, Lock, Pencil, Plus, Printer } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { getContent, rolesInSong, useContent } from '@/content'
 import { numbered, setlistPath, type Here } from '@/content/at'
 import type { SetlistEntry, SetlistItem } from '@/content/types'
+import { hush, say } from '@/app/note'
 import { ShareButton } from '@/app/ShareButton'
 import { Dot, Page, PageAir, PageHead, TopBar } from '@/app/Shell'
 import { River } from '@/design/dust/River'
 import { tempoHeat, type Stretch } from '@/design/dust/heat'
 import { Button, Chip, Empty, IconButton, Num, SectionHead, Stats, cx } from '@/design/primitives'
+import { Swipe } from '@/design/Swipe'
 import { useAccount } from '@/features/account/account'
 import { AddSong } from '@/features/adding/AddSong'
 import { Filling, useFilling } from '@/features/adding/Filling'
@@ -22,11 +24,15 @@ import { IdentityButton, IdentitySheet } from '@/features/session/IdentityPicker
 import { usePrefs } from '@/features/session/prefs'
 import { explain } from '@/lib/backend'
 import { bandPath, eventPath, songInShow } from '@/lib/paths'
-import { keysOf, moved } from './order'
 import { rememberSetlist } from './last'
+import { keysOf, moved, without } from './order'
+import { takeOff } from './remove'
+import { removing, type Words } from './removing'
 import { reorder } from './reorder'
 import { setHeat } from './ShowRiver'
 import { useReorder } from './useReorder'
+
+const TAKEN_OFF: Words = { gone: (what) => `Took ${what} off the setlist.`, stays: (what) => `Could not take ${what} off the setlist.` }
 
 /** An event with its running order, or the running order alone. */
 export function SetlistScreen({ here: { concert, setlistOnly, path: base } }: { here: Here }) {
@@ -40,6 +46,8 @@ export function SetlistScreen({ here: { concert, setlistOnly, path: base } }: { 
   const [fresh, setFresh] = useState<string | null>(null)
   const navigate = useNavigate()
   const mayAdd = Boolean(membership)
+  /** There is one, and it is not for whoever is looking. */
+  const hidden = Boolean(concert.setlistHidden) && !membership
 
   // In the same moment as the tap: a phone only opens the keyboard for something that is there by then.
   const openAdding = useCallback(() => flushSync(() => setAdding(true)), [])
@@ -70,7 +78,6 @@ export function SetlistScreen({ here: { concert, setlistOnly, path: base } }: { 
 
   const river = useRowStretches(items, prefs.memberId)
 
-  const { note, say, hush } = useNote()
   const put = (setlist: SetlistEntry[], after: () => void) => {
     // In one go with letting go of the row, so that nothing jumps.
     flushSync(() => {
@@ -78,14 +85,21 @@ export function SetlistScreen({ here: { concert, setlistOnly, path: base } }: { 
       after()
     })
   }
+  const titleOf = (entry: SetlistEntry) => (entry.kind === 'break' ? entry.title : (songs[entry.song]?.title ?? ''))
   const move = (from: number, to: number) => {
     const before = concert.setlist
     if (to < 0 || to >= before.length || to === from) return
     const { setlist, apart } = moved(before, from, to)
-    const titleOf = (entry: SetlistEntry) => (entry.kind === 'break' ? entry.title : (songs[entry.song]?.title ?? ''))
     // A song that ran straight into the next one does not any more, once that is another one.
     const broken = apart.map((entry) => ` ${keysOf([entry])[0] === keysOf([before[from]!])[0] ? 'It' : titleOf(entry)} no longer runs straight on.`).join('')
     put(setlist, () => say({ text: `Moved ${titleOf(before[from]!)}.${broken}`, undo: () => put(before, hush) }))
+  }
+  /** Only off this setlist. It stays one of the band's songs. */
+  const take = (key: string, title: string) => {
+    // Somebody else took it off while it was on its way out.
+    if (!keysOf(concert.setlist).includes(key)) return
+    const { apart } = without(concert.setlist, key)
+    removing(TAKEN_OFF, title, () => takeOff(concert.slug, key), { list: () => river.ref.current, also: apart ? ` ${titleOf(apart)} no longer runs straight on.` : '' })
   }
   const onPointerDown = useReorder(river.ref, mayAdd, move)
   /** The same without a finger or a mouse. */
@@ -132,44 +146,48 @@ export function SetlistScreen({ here: { concert, setlistOnly, path: base } }: { 
               ) : (
                 <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{facts}</span>
               )}
-              <ShareButton what={setlistOnly ? 'setlist' : 'event'} path={base} title={concert.title} className="-my-2.5" />
+              <ShareButton what={setlistOnly ? 'setlist' : 'event'} path={base} title={concert.title} forBand={setlistOnly && concert.setlistPrivate} className="-my-2.5" />
             </>
           }
         >
-          <div className="flex flex-wrap items-center gap-3">
-            <IdentityButton onClick={() => setIdentityOpen(true)} />
-            {prefs.memberId && (
-              <span className="text-[14.5px] text-ink-2">
-                You&rsquo;re on <Num className="font-semibold text-accent">{myCount}</Num> of{' '}
-                <Num className="font-semibold text-ink">{songCount}</Num>
-              </span>
-            )}
-            <div className="ml-auto flex gap-2">
-              {membership && !setlistOnly && (
-                <IconButton aria-label="Edit event" title="Edit event" onClick={() => setEditing(true)}>
-                  <Pencil size={16} strokeWidth={2} />
-                </IconButton>
+          {!hidden && (
+            <div className="flex flex-wrap items-center gap-3">
+              <IdentityButton onClick={() => setIdentityOpen(true)} />
+              {prefs.memberId && (
+                <span className="text-[14.5px] text-ink-2">
+                  You&rsquo;re on <Num className="font-semibold text-accent">{myCount}</Num> of{' '}
+                  <Num className="font-semibold text-ink">{songCount}</Num>
+                </span>
               )}
-              <Link to={`${base}/print`}>
-                <IconButton aria-label="Printable setlist" title="Printable setlist">
-                  <Printer size={16} strokeWidth={2} />
-                </IconButton>
-              </Link>
+              <div className="ml-auto flex gap-2">
+                {membership && (
+                  <IconButton aria-label="Edit event" title="Edit event" onClick={() => setEditing(true)}>
+                    <Pencil size={16} strokeWidth={2} />
+                  </IconButton>
+                )}
+                <Link to={`${base}/print`}>
+                  <IconButton aria-label="Printable setlist" title="Printable setlist">
+                    <Printer size={16} strokeWidth={2} />
+                  </IconButton>
+                </Link>
+              </div>
             </div>
-          </div>
+          )}
 
-          <div className="mt-4">
-            <Stats
-              items={[
-                { label: 'Songs', value: songCount },
-                { label: 'Sets', value: items.filter((i) => i.kind === 'break').length + 1 },
-                {
-                  label: 'Runtime',
-                  value: runtime === null ? '—' : `≈${formatDuration(runtime)}`,
-                },
-              ]}
-            />
-          </div>
+          {!hidden && (
+            <div className="mt-4">
+              <Stats
+                items={[
+                  { label: 'Songs', value: songCount },
+                  { label: 'Sets', value: items.filter((i) => i.kind === 'break').length + 1 },
+                  {
+                    label: 'Runtime',
+                    value: runtime === null ? '—' : `≈${formatDuration(runtime)}`,
+                  },
+                ]}
+              />
+            </div>
+          )}
         </PageHead>
 
         {/* Guests come for this. The band comes for the songs. */}
@@ -177,10 +195,17 @@ export function SetlistScreen({ here: { concert, setlistOnly, path: base } }: { 
 
         <SectionHead
           title={
-            <span className="flex items-center gap-2.5">
-              Running order
+            <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+              <span className="whitespace-nowrap">Running order</span>
               {/* Without the rest of the event. */}
-              {!setlistOnly && items.length > 0 && <ShareButton what="setlist" size="sm" path={setlistPath(band.slug, concert)} title={concert.title} />}
+              {!setlistOnly && items.length > 0 && <ShareButton what="setlist" size="sm" path={setlistPath(band.slug, concert)} title={concert.title} forBand={concert.setlistPrivate} />}
+              {concert.setlistPrivate && !band.isPrivate && (
+                <button type="button" onClick={() => setEditing(true)} aria-label="Private. Change who can see the setlist" title="Only the band can see it" className="flex transition-opacity duration-150 hover:opacity-80">
+                  <Chip>
+                    <Lock size={11} strokeWidth={2.5} /> private
+                  </Chip>
+                </button>
+              )}
             </span>
           }
           action={
@@ -191,10 +216,23 @@ export function SetlistScreen({ here: { concert, setlistOnly, path: base } }: { 
             )
           }
         >
-          The grain along the edge is the tempo: blue is slow, orange is fast.{mayAdd && items.length > 1 && ' Hold a song and drag it to change the order.'}
+          {items.length > 0 && (
+            <>
+              The grain along the edge is the tempo: blue is slow, orange is fast.
+              {mayAdd && songCount > 0 && (
+                <>
+                  {/* A mouse finds the cross by itself, as soon as it is on a song. */}
+                  <span className="[@media(hover:hover)]:hidden">{items.length > 1 ? ' Hold a song to move it, swipe it left to take it off.' : ' Swipe a song left to take it off.'}</span>
+                  {items.length > 1 && <span className="[@media(hover:none)]:hidden"> Drag a song to move it.</span>}
+                </>
+              )}
+            </>
+          )}
         </SectionHead>
 
-        {items.length === 0 ? (
+        {hidden ? (
+          <Empty>The band keeps this setlist to itself.</Empty>
+        ) : items.length === 0 ? (
           <Empty>Nothing on this setlist yet.</Empty>
         ) : (
           <div ref={river.ref} onPointerDown={onPointerDown} onKeyDown={onKeyDown} className={cx('relative -mx-5 sm:mx-0', mayAdd && 'sc-sortable')}>
@@ -222,6 +260,7 @@ export function SetlistScreen({ here: { concert, setlistOnly, path: base } }: { 
                     memberId={prefs.memberId}
                     segueFromPrevious={isSegue(items[index - 1])}
                     member={mayAdd}
+                    onRemove={() => take(keys[index]!, item.song_.title)}
                   />
                 )}
               </div>
@@ -249,7 +288,6 @@ export function SetlistScreen({ here: { concert, setlistOnly, path: base } }: { 
         )}
       </Page>
 
-      {note && <Note {...note} />}
       {adding && (
         <AddSong concert={concert} onClose={() => setAdding(false)} onAdded={added} onOpen={(slug) => void navigate(songInShow(base, numbered(getContent().songs[slug]!)))} />
       )}
@@ -258,37 +296,6 @@ export function SetlistScreen({ here: { concert, setlistOnly, path: base } }: { 
       )}
       <IdentitySheet open={identityOpen} onClose={() => setIdentityOpen(false)} />
     </>
-  )
-}
-
-interface Notice {
-  text: string
-  undo?: () => void
-}
-/** Something that just happened, for a few seconds. */
-function useNote() {
-  const [note, setNote] = useState<Notice | null>(null)
-  useEffect(() => {
-    if (!note) return
-    const timer = setTimeout(() => setNote(null), 7000)
-    return () => clearTimeout(timer)
-  }, [note])
-  return { note, say: setNote, hush: () => setNote(null) }
-}
-function Note({ text, undo }: Notice) {
-  return (
-    <div className="safe-b pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-4">
-      <div role="status" className="sc-sh-lg pointer-events-auto flex min-h-12 max-w-[560px] items-center gap-3 rounded-[26px] bg-ink py-1.5 pr-1.5 pl-5 text-bg [animation:sc-fade_200ms]">
-        <span className="sc-tight py-1 text-[14.5px] leading-snug font-medium">{text}</span>
-        {undo ? (
-          <button type="button" onClick={undo} className="sc-tight flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-bg/10 px-3.5 text-[14px] font-medium transition-colors hover:bg-bg/20">
-            <Undo2 size={14} strokeWidth={2.5} /> Undo
-          </button>
-        ) : (
-          <span className="w-3" />
-        )}
-      </div>
-    </div>
   )
 }
 
@@ -302,6 +309,7 @@ function SongRow({
   memberId,
   segueFromPrevious,
   member,
+  onRemove,
 }: {
   item: Extract<SetlistItem, { kind: 'song' }>
   base: string
@@ -309,6 +317,7 @@ function SongRow({
   segueFromPrevious: boolean
   /** Of the band, and not a guest. */
   member: boolean
+  onRemove: () => void
 }) {
   const { band, firstName, roleById } = useContent()
   const song = item.song_
@@ -325,66 +334,73 @@ function SongRow({
   if (allOthers.length > others.length) others.push(`+${allOthers.length - others.length}`)
 
   return (
-    <div className="sc-rule bg-bottom">
-      <Link
-        to={songInShow(base, numbered(song))}
-        className={cx(
-          'group relative flex items-center gap-3 py-4 px-5 transition-opacity duration-300',
-          sittingOut && 'opacity-45 hover:opacity-100',
-        )}
-      >
-        {segueFromPrevious && (
-          <span
-            aria-hidden
-            title="Runs straight on from the previous song"
-            className="absolute -top-1.5 left-[30px] text-ink-3"
-          >
-            <CornerDownRight size={11} strokeWidth={2.25} />
-          </span>
-        )}
+    <Swipe on={member} word="Remove" name={`Take ${song.title} off the setlist`} onAway={onRemove} className="sc-rule bg-bottom">
+      {(cross) => (
+        <>
+          <div className="group relative sm:[&>.sc-cross]:-right-2 sm:[&>.sc-cross]:w-7">
+            <Link
+              to={songInShow(base, numbered(song))}
+              className={cx(
+                'relative flex items-center gap-3 py-4 px-5 transition-opacity duration-300',
+                sittingOut && 'opacity-45 group-hover:opacity-100',
+              )}
+            >
+              {segueFromPrevious && (
+                <span
+                  aria-hidden
+                  title="Runs straight on from the previous song"
+                  className="absolute -top-1.5 left-[30px] text-ink-3"
+                >
+                  <CornerDownRight size={11} strokeWidth={2.25} />
+                </span>
+              )}
 
-        <Num
-          className={cx(
-            'relative w-6 shrink-0 text-right text-[13px] font-medium',
-            iPlay ? 'text-accent' : 'text-ink-3',
-          )}
-        >
-          <span className={cx(member && 'transition-opacity duration-200 [@media(hover:hover)]:group-hover:opacity-0')}>{String(item.number).padStart(2, '0')}</span>
-          {member && (
-            <GripVertical
-              aria-hidden
-              size={16}
-              strokeWidth={2.25}
-              className="absolute top-1/2 right-0 -translate-y-1/2 cursor-grab text-ink-3 opacity-0 transition-opacity duration-200 [@media(hover:hover)]:group-hover:opacity-100"
-            />
-          )}
-        </Num>
+              <Num
+                className={cx(
+                  'relative w-6 shrink-0 text-right text-[13px] font-medium',
+                  iPlay ? 'text-accent' : 'text-ink-3',
+                )}
+              >
+                <span className={cx(member && 'transition-opacity duration-200 [@media(hover:hover)]:group-hover:opacity-0')}>{String(item.number).padStart(2, '0')}</span>
+                {member && (
+                  <GripVertical
+                    aria-hidden
+                    size={16}
+                    strokeWidth={2.25}
+                    className="absolute top-1/2 right-0 -translate-y-1/2 cursor-grab text-ink-3 opacity-0 transition-opacity duration-200 [@media(hover:hover)]:group-hover:opacity-100"
+                  />
+                )}
+              </Num>
 
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h3 className="m-0 text-[19px] leading-snug transition-transform duration-300 ease-[var(--ease-smooth)] group-hover:translate-x-1">{song.title}</h3>
-            {item.segue && <Chip tone="signal">segue</Chip>}
-            {member && !filling && isUnchecked(song) && <Chip>not checked</Chip>}
-            {myRoles.length > 0 && (
-              <Chip tone="accent">
-                {myRoles.map((r) => roleById.get(r)?.label ?? r).join(' + ')}
-              </Chip>
-            )}
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <h3 className="m-0 text-[19px] leading-snug transition-transform duration-300 ease-[var(--ease-smooth)] group-hover:translate-x-1">{song.title}</h3>
+                  {item.segue && <Chip tone="signal">segue</Chip>}
+                  {member && !filling && isUnchecked(song) && <Chip>not checked</Chip>}
+                  {myRoles.length > 0 && (
+                    <Chip tone="accent">
+                      {myRoles.map((r) => roleById.get(r)?.label ?? r).join(' + ')}
+                    </Chip>
+                  )}
+                </div>
+                <p className="m-0 mt-0.5 truncate text-[13.5px] text-ink-3">
+                  {song.artist}
+                  {song.artist && others.length > 0 && ' · '}
+                  {others.join(', ')}
+                </p>
+              </div>
+
+              <div className="flex shrink-0 items-baseline gap-2">
+                <Num key={song.key} className={cx('text-[14.5px] font-semibold', filling && '[animation:sc-fade_300ms]')}>{song.key ?? '—'}</Num>
+                <Num key={`${song.tempo}`} className={cx('w-7 text-right text-[12.5px] text-ink-3', filling && '[animation:sc-fade_300ms]')}>{song.tempo ?? ''}</Num>
+              </div>
+            </Link>
+            {cross}
           </div>
-          <p className="m-0 mt-0.5 truncate text-[13.5px] text-ink-3">
-            {song.artist}
-            {song.artist && others.length > 0 && ' · '}
-            {others.join(', ')}
-          </p>
-        </div>
-
-        <div className="flex shrink-0 items-baseline gap-2">
-          <Num key={song.key} className={cx('text-[14.5px] font-semibold', filling && '[animation:sc-fade_300ms]')}>{song.key ?? '—'}</Num>
-          <Num key={`${song.tempo}`} className={cx('w-7 text-right text-[12.5px] text-ink-3', filling && '[animation:sc-fade_300ms]')}>{song.tempo ?? ''}</Num>
-        </div>
-      </Link>
-      {filling && <Filling {...filling} className="pr-5 pb-4 pl-14" />}
-    </div>
+          {filling && <Filling {...filling} className="pr-5 pb-4 pl-14" />}
+        </>
+      )}
+    </Swipe>
   )
 }
 

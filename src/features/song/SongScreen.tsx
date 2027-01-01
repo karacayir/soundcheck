@@ -10,7 +10,7 @@ import {
   Spotlight,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams, type NavigateFunction } from 'react-router-dom'
 import { rolesInSong, useContent } from '@/content'
 import { numbered, setlistPath, type Here } from '@/content/at'
 import { clock } from '@/content/from-database'
@@ -32,6 +32,7 @@ import { engine } from '@/features/audio/engine'
 import { GROOVES, STYLE_IDS } from '@/features/audio/grooves'
 import { SoundSheet } from '@/features/audio/SoundSheet'
 import { useSongBand, useTransport } from '@/features/audio/useBand'
+import { useDeleteSong } from '@/features/band/useDeleteSong'
 import { pickup, scoreOf } from '@/features/music/score'
 import { offsetLabel, transposeKey } from '@/features/music/transpose'
 import { ChordsSection } from '@/features/score/ChordsSection'
@@ -107,7 +108,7 @@ function SongScreenBody({
   total: number
   prev: SongItem | null
   next: SongItem | null
-  onNavigate: (to: string) => void
+  onNavigate: NavigateFunction
   /** Concert mode: only the score, next to a band that plays it. */
   onStage: boolean
   setOnStage: React.Dispatch<React.SetStateAction<boolean>>
@@ -173,6 +174,19 @@ function SongScreenBody({
     setPicked(null)
     editing.stop()
   }
+
+  // Somebody's own songs are on their own page.
+  const back = within ?? (band.personal ? personPath(band.slug) : bandPath(band.slug))
+  /** Once this page is gone: it cannot show a song that is not there. */
+  const afterwards = useRef<(() => void) | null>(null)
+  useEffect(() => () => afterwards.current?.(), [])
+  const { remove, question } = useDeleteSong({
+    leave: (then) => {
+      afterwards.current = then
+      engine.stop()
+      onNavigate(back, { replace: true })
+    },
+  })
 
   // The chat outlives many drawings of this page, so it asks for what is there now.
   const seen = useRef({ saved, editing })
@@ -347,8 +361,7 @@ function SongScreenBody({
     <div className="pr-[var(--sc-side)]">
       {!onStage && (
         <TopBar
-          // Somebody's own songs are on their own page.
-          back={within ?? (band.personal ? personPath(band.slug) : bandPath(band.slug))}
+          back={back}
           backLabel={!alone ? concertTitle : mine ? 'Your songs' : band.name}
           title={song.title}
           shared
@@ -606,7 +619,7 @@ function SongScreenBody({
           </div>
         )}
 
-        {!onStage && <SongDetails song={song} item={item} memberId={memberId} change={session ? session.change.bind(session) : null} marks={marks} />}
+        {!onStage && <SongDetails song={song} item={item} memberId={memberId} change={session ? session.change.bind(session) : null} marks={marks} onDelete={() => remove(saved.id)} />}
       </Page>
 
       <nav ref={dock} data-dock className="safe-b pointer-events-none fixed inset-x-0 bottom-[var(--sc-keyboard,0px)] z-40">
@@ -717,6 +730,7 @@ function SongScreenBody({
         </div>
       </nav>
 
+      {question}
       {talking && isMember && !onStage && (
         <TalkPanel song={saved} hands={hands} state={state} changes={editing.changes} onSave={() => void saveFromChat()} onClose={() => setTalking(false)} />
       )}

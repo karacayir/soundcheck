@@ -4,11 +4,11 @@ import { cx, IconButton } from '@/design/primitives'
 import { useSharing } from '@/lib/share'
 
 /** Passes on an event, a setlist or a song of the band that is open. */
-export function ShareButton({ what, path, title, size, className }: { what: 'event' | 'setlist' | 'song'; path: string; title: string; size?: 'sm'; className?: string }) {
+export function ShareButton({ what, path, title, size, forBand, className }: { what: 'event' | 'setlist' | 'song'; path: string; title: string; size?: 'sm'; /** Nobody else can open it. */ forBand?: boolean | undefined; className?: string }) {
   const { band } = useContent()
   const { done, share } = useSharing()
   // Better to hear it now than from whoever got the link.
-  const who = band.personal ? 'Only for members' : band.isPrivate ? 'Only for the band' : ''
+  const who = band.personal ? 'Only for members' : band.isPrivate || forBand ? 'Only for the band' : ''
   const said = done && [done === 'copied' && 'Link copied', who].filter(Boolean).join('. ')
   const label = `Share this ${what}`
   return (
