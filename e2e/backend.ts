@@ -302,6 +302,9 @@ export async function backend(context: BrowserContext, options: { joined: boolea
       const made = rows.map((row) => (path === 'songs' ? { ...song('', '', ''), chart: null, version: 1, ...numbered(path), ...row } : { notes: null, segue: false, ...row }))
       const taken = (row: Record<string, unknown>) => tables[path]!.some((old) => old['id'] === row['id'] || (old['setlist_id'] === row['setlist_id'] && old['position'] === row['position']))
       if (path === 'setlist_items' && made.some(taken)) return json({ code: '23505', message: 'duplicate key value' }, 409)
+      // As when it arrived the first time, and the phone never heard about it.
+      const known = (row: Record<string, unknown>) => tables['songs']!.some((old) => old['id'] === row['id'] || (old['band_id'] === row['band_id'] && old['slug'] === row['slug']))
+      if (path === 'songs' && made.some(known)) return json({ code: '23505', message: 'duplicate key value' }, 409)
       tables[path]!.push(...made)
       if (url.searchParams.has('select')) return json(made[0], 201)
       return route.fulfill({ status: 201, headers: { 'access-control-allow-origin': '*' } })

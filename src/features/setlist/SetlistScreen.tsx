@@ -289,7 +289,7 @@ export function SetlistScreen({ here: { concert, setlistOnly, path: base } }: { 
       </Page>
 
       {adding && (
-        <AddSong concert={concert} onClose={() => setAdding(false)} onAdded={added} onOpen={(slug) => void navigate(songInShow(base, numbered(getContent().songs[slug]!)))} />
+        <AddSong concert={concert} onClose={() => setAdding(false)} onAdded={added} onOpen={(slug, write) => void navigate(songInShow(base, numbered(getContent().songs[slug]!)) + (write ? '?edit' : ''))} />
       )}
       {membership && (
         <EventSheet concert={concert} open={editing} onClose={() => setEditing(false)} />

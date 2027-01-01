@@ -33,6 +33,10 @@ export interface Gathered {
   chords: 'waiting' | 'there' | 'none'
   /** What is missing only because somebody could not be reached: another time it may be there. */
   failed: Missing[]
+  /** Of a recording: how much of it has left the phone, from 0 to 1. */
+  sent?: number
+  /** Why nothing will come of it, however often it is tried. */
+  problem?: string
 }
 export type Missing = 'words' | 'parts' | 'chords'
 
@@ -54,7 +58,7 @@ const isFinal = (error: unknown) => (error as { final?: boolean } | null)?.final
 type Insist = <T>(task: () => Promise<T>) => Promise<T | null>
 
 /** Asks again when somebody was busy. Null when they stay that way. */
-async function insisting<T>(task: () => Promise<T>, ask: Helpers): Promise<T | null> {
+export async function insisting<T>(task: () => Promise<T>, ask: Helpers): Promise<T | null> {
   for (let again = 0; ; again++) {
     try {
       return await task()
@@ -339,7 +343,13 @@ async function readChords(audio: string, ask: Helpers, insist: Insist, closed = 
   })
 }
 
-/** A recording of the band's own, or any file with all of a performance in it. Every bar of it is heard. */
+/** Somebody who has to listen to it did not answer. Another time they may. */
+export class Unanswered extends NoSound {}
+
+/**
+ * A recording of the band's own, or any file with all of a performance in it.
+ * Every bar of it is heard. Null: whoever listened found no song in it.
+ */
 export async function gatherRecording(
   audio: string,
   seconds: number,
@@ -360,10 +370,11 @@ export async function gatherRecording(
       return chords
     }),
   ])
-  const parts = text === null ? [] : readParts(text, lines.length)
+  if (text === null) throw new Unanswered('Nobody could listen to it just now. Try again in a moment.')
+  const parts = readParts(text, lines.length)
   if (!parts.length) return null
   // Its chords are all that somebody wanted of it, and the song may have better ones than none.
-  if (!chords) throw new NoSound('Nobody could read the chords just now. Try again in a moment.')
+  if (!chords) throw new Unanswered('Nobody could read the chords just now. Try again in a moment.')
   const song = compose({
     seconds,
     words: words && { ...words, timed: null },

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { keyOf } from '@/content'
+import { justMade } from '@/features/adding/job'
 import { explain } from '@/lib/backend'
 import { useStore } from '@/lib/store'
 import { changesOf, marksOf } from '../changes'
@@ -21,7 +22,7 @@ export function useSongEditing(song: string, allowed: boolean) {
     setOpening(true)
     setProblem('')
     try {
-      const opened = await EditSession.open(song)
+      const opened = await EditSession.open(song, justMade(song))
       if (gone.current || current.current) {
         opened.close()
         return current.current

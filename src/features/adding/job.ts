@@ -1,9 +1,10 @@
 import { BAND_SLUG, getContent, keepOnTop, keyOf, nowAt, patchContent, patchSong, sketchSong } from '@/content'
+import { clock } from '@/content/from-database'
+import { caughtUp, refreshContent } from '@/content/sync'
 import type { Dataset, Song } from '@/content/types'
 import { engine } from '@/features/audio/engine'
 import { songFromDoc, type SongDoc } from '@/features/song/doc'
-import { refreshContent } from '@/content/sync'
-import { drafts } from '@/features/song/edit/session'
+import { drafts, EditSession } from '@/features/song/edit/session'
 import { same } from '@/features/song/merge'
 import { explain } from '@/lib/backend'
 import { ALL_SONGS } from '@/lib/paths'
@@ -13,7 +14,9 @@ import { api, ApiError } from './api'
 import { insertOnSetlist, insertSong, takeBack, updateAbout, updateSong, usualLineup, type Base } from './book'
 import { wordsOf } from './find-words'
 import { alike, gather, type Gathered, type Helpers, type Wish } from './gather'
-import { slugOf } from './slug'
+import { forgetSound, gatherSound, keepSound, keepSoundsOf, type Sent } from './recorded'
+import { slugOf, withTail } from './slug'
+import type { Sound } from './sound-file'
 import { guessedFrom, isAnother, versionOf } from './choose'
 import type { Found, Video } from './types'
 import { isUnchecked, UNCHECKED } from './unchecked'
@@ -23,6 +26,14 @@ import { isUnchecked, UNCHECKED } from './unchecked'
  * and fills in by itself while people do something else: it goes on when they
  * leave the page, and starts over when they come back after closing the app.
  */
+
+/**
+ * Where a new song comes from. `search`: somebody looks it up and listens to the
+ * record. `recording`: it is heard in a file that they have. `blank`: they write
+ * it themselves, and nobody is asked about anything.
+ */
+export type Way = 'search' | 'recording' | 'blank'
+
 export interface Job {
   id: string
   itemId: string
@@ -33,7 +44,10 @@ export interface Job {
   concert: string
   /** Made for this setlist, or in the band's book before. */
   made: boolean
+  way: Way
   wish: Wish
+  /** Of their own: how long it is, and where it can be listened to once it is sent. */
+  recording?: { seconds: number; sent?: Sent }
   /** It is in the database, so that others see it. */
   stored: boolean
   /**
@@ -55,7 +69,7 @@ function kept(): Record<string, Job> {
     const jobs = (JSON.parse(safeStorage.read(KEPT) ?? '{}') as Record<string, Job> | null) ?? {}
     // What is finished is in the band's book.
     const open = Object.entries(jobs).filter(([, job]) => job.state !== 'done')
-    return Object.fromEntries(open.map(([key, job]) => [key, { ...job, band: job.band ?? BAND_SLUG }]))
+    return Object.fromEntries(open.map(([key, job]) => [key, { ...job, band: job.band ?? BAND_SLUG, way: job.way ?? 'search' }]))
   } catch {
     return {}
   }
@@ -71,20 +85,23 @@ const drop = (key: string) => jobs.set(({ [key]: _gone, ...others }) => others)
 
 /* -------------------------------------------------------- on this device -- */
 
-const emptySong = ({ slug, wish: { song, by } }: Job): Song => ({
-  id: slug,
-  title: song.title,
-  artist: by || song.artist || undefined,
+/** What somebody writes down themselves needs nobody to look through it. */
+const tagsOf = ({ way }: Job) => (way === 'blank' ? [] : [UNCHECKED])
+
+const emptySong = (job: Job): Song => ({
+  id: job.slug,
+  title: job.wish.song.title,
+  artist: job.wish.by || job.wish.song.artist || undefined,
   meter: '4/4',
   feel: 'straight',
   style: 'pop',
   countIn: 1,
-  duration: song.seconds ? `${Math.floor(song.seconds / 60)}:${String(song.seconds % 60).padStart(2, '0')}` : undefined,
+  duration: clock(job.wish.song.seconds || null) ?? undefined,
   structure: [],
   cues: [],
   transitions: {},
   links: {},
-  tags: [UNCHECKED],
+  tags: tagsOf(job),
 })
 
 /** On the setlist of this device, whatever the database knows. */
@@ -131,7 +148,7 @@ const quiet = () =>
 export function addKnown(slug: string, concert: string): void {
   const id = getContent().remote!.songs[slug]!
   const { title, artist = '' } = getContent().songs[slug]!
-  begin({ id, slug, band: getContent().band.slug, concert, made: false, wish: { song: { title, artist, seconds: 0 }, video: null } })
+  begin({ id, slug, band: getContent().band.slug, concert, made: false, way: 'search', wish: { song: { title, artist, seconds: 0 }, video: null } })
 }
 
 /** A song that the band does not have. Gives the address that it has from now on. */
@@ -140,11 +157,33 @@ export function addNew(wish: Wish, concert: string): string {
   const base = slugOf(wish.song.title)
   let slug = base
   for (let n = 2; songs[slug] ?? jobs.get()[keyOf(slug)]; n++) slug = `${base}-${n}`
-  begin({ id: crypto.randomUUID(), slug, band: band.slug, concert, made: true, wish })
+  begin({ id: crypto.randomUUID(), slug, band: band.slug, concert, made: true, way: 'search', wish })
   return slug
 }
 
-function begin(job: Pick<Job, 'id' | 'slug' | 'band' | 'concert' | 'made' | 'wish'>): void {
+/** An empty one, for somebody to write on. */
+export const addBlank = (title: string, concert: string): string => addOwn(crypto.randomUUID(), 'blank', { title, artist: '', seconds: 0 }, concert)
+
+/** One that is written down from what can be heard in a recording of theirs. */
+export function addRecorded(sound: Sound, song: Found, concert: string): string {
+  const id = crypto.randomUUID()
+  keepSound(id, sound)
+  // They may play it longer than it is on the record.
+  return addOwn(id, 'recording', { ...song, seconds: Math.round(sound.seconds) }, concert, { seconds: sound.seconds })
+}
+
+/**
+ * Its address is one that nobody else can take, also while this phone is
+ * offline. What somebody wrote or recorded must not get stuck because another
+ * one in the band had the same idea.
+ */
+function addOwn(id: string, way: Way, song: Found, concert: string, recording?: Job['recording']): string {
+  const slug = withTail(slugOf(song.title), id.slice(0, 8))
+  begin({ id, slug, band: getContent().band.slug, concert, made: true, way, wish: { song, video: null }, ...(recording && { recording }) })
+  return slug
+}
+
+function begin(job: Pick<Job, 'id' | 'slug' | 'band' | 'concert' | 'made' | 'way' | 'wish' | 'recording'>): void {
   const whole: Job = { ...job, itemId: crypto.randomUUID(), stored: false, state: 'working', problem: '', got: null }
   const key = keyOf(job.slug, job.band)
   jobs.set((all) => ({ ...all, [key]: whole }))
@@ -165,9 +204,9 @@ export const helpers: Helpers = {
   pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 }
 
-const emptyDoc = ({ wish: { song, by } }: Job): SongDoc => ({
-  title: song.title, artist: by || song.artist, key: null, meter: '4/4', tempo: null, feel: 'straight', style: 'pop', countIn: 1,
-  seconds: song.seconds || null, notes: '', transitionIn: '', transitionOut: '', sections: [], cues: [], timing: {}, lyrics: '',
+const emptyDoc = (job: Job): SongDoc => ({
+  title: job.wish.song.title, artist: job.wish.by || job.wish.song.artist, key: null, meter: '4/4', tempo: null, feel: 'straight', style: 'pop', countIn: 1,
+  seconds: job.wish.song.seconds || null, notes: '', transitionIn: '', transitionOut: '', sections: [], cues: [], timing: {}, lyrics: '',
 })
 
 function docOf(job: Job, { song, style, video }: Gathered): SongDoc {
@@ -196,6 +235,8 @@ const storing = new Map<string, Promise<unknown>>()
 /** Somebody who is busy is not busy for long. After this it waits until the app is opened again. */
 const ONCE_MORE_MS = 30_000
 const MOST_TRIES = 4
+/** A recording has to get out of a phone first, which can be in a cellar all evening. */
+const MOST_TRIES_TO_SEND = 20
 /** Not oftener than this is a song on screen drawn again while it fills in. */
 const REDRAW_MS = 180
 
@@ -213,22 +254,24 @@ async function run(key: string): Promise<void> {
     const sent = stored.catch(() => {}).finally(() => storing.get(key) === sent && storing.delete(key))
     storing.set(key, sent)
     // Without an artist or a video it is a song of their own, and nobody else can know anything about it.
-    if (job.made && (job.wish.song.artist || job.wish.video)) {
-      const found = job.wish.song.seconds && !job.wish.video ? job : await identify(job)
+    const isKnown = job.way === 'search' && job.made && (job.wish.song.artist || job.wish.video)
+    if (isKnown || job.recording) {
+      const found = job.recording || (job.wish.song.seconds && !job.wish.video) ? job : await identify(job)
       if (found !== job) change(key, { wish: found.wish })
       let base: Base = job.base ?? { doc: emptyDoc(job), song: 1, words: null }
       let drawn = 0
       const draw = (now: Gathered) => {
         const { song: _song, ...got } = now
         const late = performance.now() - drawn > REDRAW_MS
-        if (!alive() || (!late && now.heard < 1 && now.heard > 0)) return
+        const isMoving = (share = 0) => share > 0 && share < 1
+        if (!alive() || (!late && (isMoving(now.heard) || isMoving(now.sent)))) return
         drawn = performance.now()
         if (missing) return change(key, { got: { ...got, failed: missing } })
         change(key, { got })
         const song = getContent(band).songs[slug]
         if (now.song && song && !engine.playing) sketchSong(slug, songFromDoc(docOf(found, now), song), band)
       }
-      const all = await gather(found.wish, helpers, draw)
+      const all = job.recording ? await hear(key, draw) : await gather(found.wish, helpers, draw)
       await stored
       if (!alive()) return
       // Nothing better came of it, or somebody is changing the song this very moment.
@@ -239,15 +282,21 @@ async function run(key: string): Promise<void> {
       const { song: _song, ...got } = all
       const song = getContent(band).songs[slug]
       // Where its parts begin is only true for these parts. Somebody may have made others of them by now.
-      const links = same(base.doc.sections, wanted.sections) ? linksOf(all, found.wish) : (song?.links ?? {})
+      const links = same(base.doc.sections, wanted.sections) ? linksOf(all, job.recording ? { ...found.wish, version: RECORDING } : found.wish) : (song?.links ?? {})
       if (Object.keys(links).length) await updateAbout(job.id, { links })
       if (song) patchSong(slug, { ...songFromDoc(base.doc, song), links }, band)
-      if (!all.failed.length) return change(key, { got, state: 'done', base: undefined })
+      if (!all.failed.length) {
+        forgetSound(job.id)
+        return change(key, { got, state: 'done', base: undefined })
+      }
       change(key, { got, state: 'partly', base })
       if (!missing) setTimeout(() => goOnWith(key), ONCE_MORE_MS)
     } else {
       await stored
-      change(key, { state: 'done' })
+      if (job.way !== 'blank') return change(key, { state: 'done' })
+      // From here on it is a song like any other, once whatever is being read from the database knows it too.
+      await caughtUp(band)
+      drop(key)
     }
   } catch (error) {
     if (missing) change(key, { state: 'partly', got: job.got })
@@ -257,10 +306,25 @@ async function run(key: string): Promise<void> {
   }
 }
 
+/** Gives up as soon as nobody wants the song any more. */
+async function hear(key: string, draw: (now: Gathered) => void): Promise<Gathered> {
+  const { id, wish, recording } = jobs.get()[key]!
+  const stop = new AbortController()
+  const leave = jobs.subscribe(() => jobs.get()[key] || stop.abort())
+  try {
+    return await gatherSound({ id, song: wish.song, ...recording! }, helpers, draw, (sent) => change(key, { recording: { ...recording!, sent } }), stop.signal)
+  } finally {
+    leave()
+  }
+}
+
+/** How the song itself says later where it has its chords from. */
+const RECORDING = 'the recording that somebody in the band uploaded'
+
 function linksOf({ video, song, parts }: Gathered, { version }: Wish): Song['links'] {
   if (!song) return {}
   const unheard = Object.keys(song.unheard).length ? { unheard: song.unheard } : {}
-  if (!video || parts !== 'there') return unheard
+  if (!video || parts !== 'there') return version ? { version, ...unheard } : unheard
   const starts = Object.fromEntries(song.chart.sections.map((section, i) => [section.id, Math.round(song.starts[i]! * 100) / 100]))
   return { youtube: `https://www.youtube.com/watch?v=${video.id}`, starts, ...(version ? { version } : {}), ...unheard }
 }
@@ -271,7 +335,7 @@ async function store(job: Job): Promise<void> {
   if (!getContent(job.band).remote) await refreshContent(job.band)
   if (!getContent(job.band).remote) throw { code: '42501' }
   if (job.made) {
-    const number = await insertSong({ id: job.id, slug: job.slug, doc: emptyDoc(job) }, job.band)
+    const number = await insertSong({ id: job.id, slug: job.slug, doc: emptyDoc(job), tags: tagsOf(job) }, job.band)
     // From here on it can be passed on.
     patchSong(job.slug, { number }, job.band)
   }
@@ -338,6 +402,7 @@ export async function undo(slug: string): Promise<void> {
   const job = jobs.get()[key]
   if (!job) return
   drop(key)
+  if (job.made) EditSession.forget(key)
   patchContent((dataset) => {
     const { [slug]: _gone, ...songs } = dataset.songs
     return {
@@ -418,8 +483,44 @@ export async function markChecked(slug: string): Promise<void> {
   }
 }
 
+/**
+ * A blank song that the database does not have yet. Whoever writes on it does
+ * not wait for that: `arrives` resolves once it is there, and fails with the
+ * reason why it is not.
+ */
+export interface Made {
+  doc: SongDoc
+  arrives: () => Promise<void>
+}
+export function justMade(slug: string): Made | null {
+  const { band } = getContent()
+  const key = keyOf(slug)
+  const job = jobs.get()[key]
+  if (job?.way !== 'blank' || job.stored) return null
+  const arrives = async () => {
+    if (!(await isStored(slug, band.slug))) await run(key)
+    const now = jobs.get()[key]
+    if (now && !now.stored) throw new Error(now.problem)
+    // Deleted meanwhile. That can be undone, and then it is asked for again.
+    if (!now && !getContent(band.slug).songs[slug]) throw new Error('This song was deleted.')
+  }
+  return { doc: emptyDoc(job), arrives }
+}
+
+/** A recording is only kept until somebody has heard it, or nobody wants it any more. */
+let heard: string | null = null
+function tidySounds(): void {
+  const isWaiting = (id: string) => Object.values(jobs.get()).some((job) => job.id === id && job.recording && job.state !== 'done')
+  const waiting = Object.values(jobs.get()).flatMap(({ id }) => (isWaiting(id) ? [id] : [])).join()
+  if (waiting === heard) return
+  heard = waiting
+  void keepSoundsOf(isWaiting)
+}
+jobs.subscribe(tidySounds)
+
 /** What was on its way when the app was closed, or when the connection went. */
 export function goOn(): void {
+  tidySounds()
   for (const key of Object.keys(jobs.get())) goOnWith(key)
 }
 function goOnWith(key: string): void {
@@ -430,7 +531,7 @@ function goOnWith(key: string): void {
     const song = getContent(job.band).songs[job.slug]
     if (!song || !isUnchecked(song)) return drop(key)
     // What nobody answers for days is not going to come.
-    if ((job.tries ?? 0) >= MOST_TRIES) return change(key, { state: 'done', base: undefined })
+    if ((job.tries ?? 0) >= (job.recording ? MOST_TRIES_TO_SEND : MOST_TRIES)) return change(key, { state: 'done', base: undefined })
     change(key, { tries: (job.tries ?? 0) + 1 })
   }
   void run(key)

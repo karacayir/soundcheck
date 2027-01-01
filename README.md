@@ -121,8 +121,9 @@ different key or tempo is only yours. What they save lives in Supabase; see
 **Songs are added in the app too.** "Add song" on the setlist takes a title, a wish
 like "Get Lucky from the Grammys", or a YouTube link. The song is there at once, and
 its words, parts and chords fill in while you watch. It is marked until somebody has
-looked through it. How that works, what it costs and how to set it up:
-[`docs/ADDING.md`](docs/ADDING.md).
+looked through it. A recording of your own does the same for a song that no shop has,
+and a blank chart asks nobody: write the song or paste it. How that works, what it costs
+and how to set it up: [`docs/ADDING.md`](docs/ADDING.md).
 
 **A song can be talked to.** The chat next to it knows where its chords come from,
 listens to a place again when you ask, and changes the song when you say so: "take out

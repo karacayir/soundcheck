@@ -179,6 +179,8 @@ describe('sections', () => {
   it('can be made from the headings of the words, and get theirs as they are added', () => {
     const bare = { ...blank, lyrics: doc.lyrics }
     expect(labels(sectionsFromWords(bare))).toEqual(['Verse 1', 'Chorus', 'Verse 2'])
+    // Nothing in it makes a chart, and nobody's text vanishes.
+    for (const lyrics of ['', '  \n ', 'e|--0--2--|']) expect(sectionsFromWords({ ...bare, lyrics })).toEqual({ ...bare, lyrics })
     let growing = addSection(bare, 'Verse', null).doc
     growing = addSection(growing, 'Chorus', null).doc
     growing = addSection(growing, 'Verse', null).doc

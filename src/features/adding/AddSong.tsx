@@ -1,5 +1,5 @@
-import { ArrowLeft, Check, Link2, ListVideo, Plus, Search, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { ArrowLeft, FileAudio, Link2, PenLine, Search, X, type LucideIcon } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useContent } from '@/content'
 import { clock } from '@/content/from-database'
 import type { Concert, Song } from '@/content/types'
@@ -7,9 +7,12 @@ import { cx, IconButton, Num } from '@/design/primitives'
 import { useSeenHeight } from '@/lib/useSeenHeight'
 import { plain } from '../music/stanzas'
 import { api, ApiError } from './api'
-import { addKnown, addNew } from './job'
 import type { Wish } from './gather'
+import { addBlank, addKnown, addNew, addRecorded } from './job'
+import { hearRecording } from './recording'
+import { MoreRow, NewRow, OwnRow, SongRow, VideoRow } from './rows'
 import { fits, songKey, useSuggestions, useWanted, videoIn, withoutAsking } from './search'
+import { NoSound, readyToHear, SOUND_FILES, titleFromFile, type Sound } from './sound-file'
 import type { Found, Meant, Video } from './types'
 
 /** One thing that can be picked: with the arrow keys, Enter, or a finger. */
@@ -19,39 +22,100 @@ interface Choice {
   row: (on: boolean) => ReactNode
 }
 
+/** What the field is for when it does not look for a song. `before`: what was in it until then. */
+type Step =
+  /** The videos of a song, or of whatever was typed when it has no artist. */
+  | { kind: 'versions'; song: Found }
+  | { kind: 'blank'; before: string }
+  | { kind: 'recording'; before: string; file: File }
+
+interface Props {
+  concert: Concert
+  onClose: () => void
+  onAdded: (slug: string) => void
+  /** `write`: with the tools out, because there is nothing to read in it yet. */
+  onOpen: (slug: string, write?: boolean) => void
+}
+
 /**
  * One field for everything: a title, "Get Lucky from the Grammys", or a link.
  * What is known already is there with the first letter, and picking a song puts
  * it on the setlist at once. All the waiting happens later, out of the way.
+ * Two ways need no search, and are always there: a blank chart and a recording.
  */
-export function AddSong({ concert, onClose, onAdded, onOpen }: { concert: Concert; onClose: () => void; onAdded: (slug: string) => void; onOpen: (slug: string) => void }) {
+export function AddSong({ concert, onClose, onAdded, onOpen }: Props) {
   const [typed, setTyped] = useState('')
-  /** Looking through the videos of a song, or of whatever was typed when it has no artist. */
-  const [versionsOf, setVersionsOf] = useState<Found | null>(null)
+  const [step, setStep] = useState<Step | null>(null)
   const [at, setAt] = useState(0)
+  /** Picked, while the recording is still being read. */
+  const [held, setHeld] = useState<((sound: Sound) => void) | null>(null)
   const input = useRef<HTMLInputElement>(null)
+  const files = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   useSeenHeight()
 
+  const versionsOf = step?.kind === 'versions' ? step.song : null
+  const file = step?.kind === 'recording' ? step.file : null
+  /** They say themselves what it is called. */
+  const naming = step !== null && !versionsOf
+  const title = typed.trim().replace(/\s+/g, ' ')
+  const link = !naming && videoIn(typed) !== null
+
+  /** A key that is held down, or a second tap while the next page is on its way, does not add it twice. */
+  const isDone = useRef(false)
+  const finish = useCallback((how: () => void) => {
+    if (isDone.current) return
+    isDone.current = true
+    how()
+  }, [])
   const add = useCallback(
     (song: Found, video: Video | null = null, meant: Meant | null = null) => {
       const wish: Wish = { song, video, ...(meant?.by ? { by: meant.by } : {}), ...(meant?.version ? { version: meant.version } : {}) }
-      onAdded(addNew(wish, concert.slug))
+      finish(() => onAdded(addNew(wish, concert.slug)))
     },
-    [concert.slug, onAdded],
+    [concert.slug, onAdded, finish],
   )
-  const look = useCallback((song: Found | null) => {
-    setVersionsOf(song)
-    setTyped('')
-    setAt(0)
-    input.current?.focus()
-  }, [])
+  const blank = useCallback((title: string) => finish(() => onOpen(addBlank(title, concert.slug), true)), [concert.slug, onOpen, finish])
 
-  const own = useOwnSongs(versionsOf ? '' : typed, concert)
-  const wanted = useWanted(versionsOf ? '' : typed)
-  const link = videoIn(typed) !== null
+  const type = useCallback((text: string) => {
+    setTyped(text)
+    setAt(0)
+    setHeld(null)
+  }, [])
+  const turnTo = useCallback(
+    (next: Step | null, text: string) => {
+      setStep(next)
+      type(text)
+      input.current?.focus()
+    },
+    [type],
+  )
+  const look = useCallback((song: Found) => turnTo({ kind: 'versions', song }, ''), [turnTo])
+  const leave = () => turnTo(null, step && 'before' in step ? step.before : '')
+  /** A link is no name for a song, and neither is what was typed to find another performance. */
+  const said = link || versionsOf ? '' : naming ? title : withoutAsking(typed)
+  const before = step && 'before' in step ? step.before : versionsOf ? '' : typed
+  const take = (chosen: File) => {
+    const isFromFile = file !== null && title === titleFromFile(file.name)
+    const called = titleFromFile(chosen.name)
+    // What somebody typed says more than what a file is called, unless that is the same with capitals.
+    turnTo({ kind: 'recording', before, file: chosen }, isFromFile || !said || plain(said) === plain(called) ? called : said)
+  }
+  useEffect(() => {
+    if (file) input.current?.select()
+  }, [file])
+
+  const { sound, problem: noSound } = useSound(file)
+  useEffect(() => {
+    if (!sound || !held) return
+    setHeld(null)
+    held(sound)
+  }, [sound, held])
+
+  const own = useOwnSongs(versionsOf ? '' : naming ? title : typed, concert)
+  const wanted = useWanted(step ? '' : typed)
   // Once it is clear which song was asked for, the shops are asked for that one.
-  const { songs, waiting, problem } = useSuggestions(versionsOf ? '' : wanted.meant && !link ? `${wanted.meant.title} ${wanted.meant.artist}` : typed)
+  const { songs, waiting, problem } = useSuggestions(file ? title : step ? '' : wanted.meant && !link ? `${wanted.meant.title} ${wanted.meant.artist}` : typed)
   const versions = useVersions(versionsOf, typed)
 
   const asking = wanted.waiting || waiting
@@ -65,25 +129,56 @@ export function AddSong({ concert, onClose, onAdded, onOpen }: { concert: Concer
         ...versions.videos.map((video) => ({ key: video.id, pick: () => add(isSong ? versionsOf : unnamed(video), video), row: (on: boolean) => <VideoRow video={video} on={on} /> })),
       ]
     }
-    const { meant, video } = wanted
-    const asked = meant && { title: meant.title, artist: meant.artist, seconds: 0 }
     const mine = own.map(({ slug, song, listed }) => ({
       key: `own ${slug}`,
-      pick: () => (listed ? onOpen(slug) : (addKnown(slug, concert.slug), onAdded(slug))),
+      pick: () => finish(() => (listed ? onOpen(slug) : (addKnown(slug, concert.slug), onAdded(slug)))),
       row: (on: boolean) => <OwnRow song={song} listed={listed} on={on} />,
     }))
+    // The same song from the shops says no more than the band's own.
+    const others = songs.filter((song) => !own.some((o) => songKey({ title: o.song.title, artist: o.song.artist ?? '' }) === songKey(song)))
+    if (naming) {
+      // One letter is enough for a name, but not to look for others like it.
+      const similar = plain(title).length > 1 ? own : []
+      if (!title || noSound) return []
+      if (!file) {
+        return [
+          { key: 'new', pick: () => blank(title), row: (on) => <NewRow title={title} icon={PenLine} on={on}>A blank chart</NewRow> },
+          ...mine.slice(0, similar.length),
+        ]
+      }
+      const record = (song: Found) => setHeld(() => (sound: Sound) => finish(() => onAdded(addRecorded(sound, song, concert.slug))))
+      const theirs = similar.map(({ slug, song, listed }) => ({
+        key: `own ${slug}`,
+        pick: () =>
+          setHeld(() => (sound: Sound) =>
+            finish(() => {
+              if (!listed) addKnown(slug, concert.slug)
+              void hearRecording(slug, sound)
+              onOpen(slug)
+            }),
+          ),
+        row: (on: boolean) => <OwnRow song={song} listed={listed} on={on} said="In the band’s book. You see what would change first." />,
+      }))
+      const isThere = similar.some(({ song }) => isCalled(song, title))
+      return [
+        ...(isThere ? theirs.slice(0, 1) : []),
+        { key: 'new', pick: () => record({ title, artist: '', seconds: 0 }), row: (on) => <NewRow title={title} icon={FileAudio} on={on}>A new song, from this recording</NewRow> },
+        ...theirs.slice(isThere ? 1 : 0),
+        ...others.slice(0, 5).map((song) => ({ key: songKey(song), pick: () => record(song), row: (on: boolean) => <SongRow song={song} on={on} /> })),
+      ]
+    }
+    const { meant, video } = wanted
+    const asked = meant && { title: meant.title, artist: meant.artist, seconds: 0 }
     if (link) {
       return video ? [{ key: video.id, pick: () => add(asked ?? unnamed(video), video, meant), row: (on) => <VideoRow video={video} meant={meant} on={on} /> }] : []
     }
-    // The same song from the shops says no more than the band's own.
-    const others = songs.filter((song) => !own.some((o) => songKey({ title: o.song.title, artist: o.song.artist ?? '' }) === songKey(song)))
     return [
       ...mine,
       ...wanted.versions.slice(0, 5).map((video) => ({ key: video.id, pick: () => add(asked ?? unnamed(video), video, meant), row: (on: boolean) => <VideoRow video={video} on={on} /> })),
       ...(wanted.versions.length ? others.slice(0, 2) : others).map((song) => ({ key: songKey(song), pick: () => add(song), row: (on: boolean) => <SongRow song={song} on={on} onVersions={() => look(song)} /> })),
       ...(plain(typed).length > 3 && !asking ? [{ key: 'videos', pick: () => look({ title: withoutAsking(typed), artist: '', seconds: 0 }), row: (on: boolean) => <MoreRow typed={withoutAsking(typed)} on={on} /> }] : []),
     ]
-  }, [versionsOf, typed, versions.videos, wanted, asking, own, link, songs, add, look, concert.slug, onAdded, onOpen])
+  }, [versionsOf, naming, file, noSound, title, typed, versions.videos, wanted, asking, own, link, songs, add, blank, finish, look, concert.slug, onAdded, onOpen])
 
   const chosen = Math.min(at, Math.max(0, choices.length - 1))
   useEffect(() => {
@@ -91,35 +186,57 @@ export function AddSong({ concert, onClose, onAdded, onOpen }: { concert: Concer
   }, [chosen])
 
   const onKey = (event: KeyboardEvent) => {
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
-    if (step) {
+    // A button is pressed with Enter, whatever is chosen in the list.
+    const isOnButton = event.target instanceof HTMLButtonElement
+    const move = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+    if (move) {
       event.preventDefault()
-      setAt(Math.min(choices.length - 1, Math.max(0, chosen + step)))
-    } else if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+      setAt(Math.min(choices.length - 1, Math.max(0, chosen + move)))
+    } else if (event.key === 'Enter' && !event.nativeEvent.isComposing && !isOnButton) {
       event.preventDefault()
-      choices[chosen]?.pick()
+      if (!event.repeat) choices[chosen]?.pick()
     } else if (event.key === 'Escape') {
       event.preventDefault()
-      if (versionsOf) look(null)
+      if (step) leave()
       else onClose()
-    } else if (event.key === 'Backspace' && !typed && versionsOf) look(null)
+    } else if (event.key === 'Backspace' && !typed && step && !event.repeat && !isOnButton) {
+      // Not also the last letter of what comes back.
+      event.preventDefault()
+      leave()
+    }
   }
+  const hasFile = (event: DragEvent) => event.dataTransfer.types.includes('Files')
 
-  const busy = versionsOf ? versions.waiting : asking
-  const trouble = versionsOf ? versions.problem : wanted.problem || problem
+  const busy = versionsOf ? versions.waiting : file ? waiting || (!sound && !noSound) : asking
+  const trouble = versionsOf ? versions.problem : naming ? noSound : wanted.problem || problem
   const nothing = !choices.some((choice) => choice.key !== 'videos')
-  const empty = nothing && !busy && !link && (versionsOf ? !trouble : typed.trim().length > 1)
+  const empty = nothing && !busy && !link && !naming && (versionsOf ? !trouble : typed.trim().length > 1)
+  const name = versionsOf ? `Which performance of ${versionsOf.title}` : naming ? 'Title of the song' : 'Song, artist or YouTube link'
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Add a song" className="fixed inset-0 z-50" onKeyDown={onKey}>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Add a song"
+      className="fixed inset-0 z-50"
+      onKeyDown={onKey}
+      onDragOver={(e) => hasFile(e) && e.preventDefault()}
+      onDrop={(e) => {
+        if (!hasFile(e)) return
+        // The browser would open it in place of the app.
+        e.preventDefault()
+        const [dropped] = e.dataTransfer.files
+        if (dropped) take(dropped)
+      }}
+    >
       <button type="button" aria-label="Close" tabIndex={-1} onClick={onClose} className="absolute inset-0 bg-night/60 backdrop-blur-[3px]" style={{ animation: 'sc-fade 160ms var(--ease-smooth)' }} />
       <div
         className="sc-sh-lg sc-arrive safe-t absolute inset-x-0 top-0 mx-auto flex max-h-[var(--sc-seen,100dvh)] max-w-[620px] flex-col overflow-hidden rounded-b-2xl bg-card sm:top-[11vh] sm:max-h-[72vh] sm:rounded-2xl"
       >
         <div className="flex items-center gap-1 px-3 pt-3 pb-2">
           <span className="flex size-10 shrink-0 items-center justify-center text-ink-3">
-            {versionsOf ? (
-              <IconButton size="sm" aria-label="Back to the songs" onClick={() => look(null)}>
+            {step ? (
+              <IconButton size="sm" aria-label="Back to the songs" onClick={leave}>
                 <ArrowLeft size={16} strokeWidth={2.25} />
               </IconButton>
             ) : link ? (
@@ -135,29 +252,27 @@ export function AddSong({ concert, onClose, onAdded, onOpen }: { concert: Concer
             role="combobox"
             aria-expanded={choices.length > 0}
             aria-controls="add-song-choices"
-            aria-label={versionsOf ? `Which performance of ${versionsOf.title}` : 'Song, artist or YouTube link'}
-            placeholder={versionsOf ? 'Live, acoustic, a year, a place…' : 'Song, artist or YouTube link'}
+            aria-label={name}
+            placeholder={versionsOf ? 'Live, acoustic, a year, a place…' : file ? 'Which song is it?' : naming ? 'What is it called?' : name}
             autoComplete="off"
             autoCorrect="off"
             spellCheck={false}
             enterKeyHint="done"
             maxLength={300}
             value={typed}
-            onChange={(e) => {
-              setTyped(e.target.value)
-              setAt(0)
-            }}
+            onChange={(e) => type(e.target.value)}
             className="sc-tight h-12 min-w-0 flex-1 bg-transparent text-[20px] font-medium text-ink outline-none placeholder:text-ink-3 focus-visible:outline-none"
           />
-          <IconButton size="sm" className="mr-1" aria-label={typed ? 'Clear' : 'Close'} onClick={() => (typed ? (setTyped(''), setAt(0), input.current?.focus()) : onClose())}>
+          <IconButton size="sm" className="mr-1" aria-label={typed ? 'Clear' : 'Close'} onClick={() => (typed ? (type(''), input.current?.focus()) : onClose())}>
             <X size={15} strokeWidth={2.25} />
           </IconButton>
         </div>
         <Waiting on={busy} />
+        {file && <Taken file={file} seconds={sound?.seconds ?? null} onAnother={() => files.current?.click()} />}
 
         <div ref={list} id="add-song-choices" role="listbox" aria-label="Songs" className="min-h-0 overflow-y-auto overscroll-contain px-2 pb-3">
           {versionsOf && (
-            <p className="m-0 px-3 pt-2 pb-1.5 text-[13.5px] leading-snug text-ink-3">
+            <Said>
               {versionsOf.artist ? (
                 <>
                   Which <span className="text-ink-2">{versionsOf.title}</span> do you play? The running order comes from the one you pick.
@@ -167,13 +282,15 @@ export function AddSong({ concert, onClose, onAdded, onOpen }: { concert: Concer
                   Videos of <span className="text-ink-2">{versionsOf.title}</span>
                 </>
               )}
-            </p>
+            </Said>
           )}
-          {!versionsOf && wanted.meant && !link && (
-            <p className="m-0 px-3 pt-2 pb-1.5 text-[13.5px] leading-snug text-ink-3">
+          {naming && !file && <Said>Nothing is looked up. You write the words and the chords yourself, or paste them.</Said>}
+          {file && !noSound && <Said>{held ? 'Reading the file. It is added in a moment.' : 'Its parts and chords come from the recording. If there is a record of it, pick that below, and its words come along.'}</Said>}
+          {!step && wanted.meant && !link && (
+            <Said>
               <span className="text-ink-2">{wanted.meant.title}</span> by {wanted.meant.by || wanted.meant.artist}
               {wanted.meant.version && `, ${wanted.meant.version}`}
-            </p>
+            </Said>
           )}
           {choices.map((choice, i) => (
             <div
@@ -197,20 +314,40 @@ export function AddSong({ concert, onClose, onAdded, onOpen }: { concert: Concer
               {trouble}
             </p>
           )}
-          {empty && (
-            <Nothing
-              typed={withoutAsking(typed)}
-              quiet={Boolean(trouble)}
-              onAnyway={versionsOf ? undefined : () => add({ title: withoutAsking(typed), artist: '', seconds: 0 })}
-            />
-          )}
-          {!versionsOf && typed.trim().length < 2 && <Hints onTry={(text) => (setTyped(text), input.current?.focus())} />}
+          {empty && <Nothing typed={withoutAsking(typed)} quiet={Boolean(trouble)} onAnyway={versionsOf ? undefined : () => blank(withoutAsking(typed).slice(0, 300))} />}
+          {!step && typed.trim().length < 2 && <Hint />}
         </div>
+
+        {!step && (
+          <div role="group" aria-label="Without looking it up" className="flex shrink-0 flex-wrap gap-2 px-5 pt-1 pb-5">
+            <Way icon={PenLine} onClick={() => turnTo({ kind: 'blank', before }, said)}>
+              Blank chart
+            </Way>
+            <Way icon={FileAudio} onClick={() => files.current?.click()}>
+              Upload a recording
+            </Way>
+          </div>
+        )}
+        <input
+          ref={files}
+          type="file"
+          accept={SOUND_FILES}
+          aria-label="A recording of the song"
+          hidden
+          onChange={(e) => {
+            const [chosen] = e.target.files ?? []
+            // The same file once more is a choice as well.
+            e.target.value = ''
+            if (chosen) take(chosen)
+          }}
+        />
       </div>
     </div>
   )
 }
 
+const isCalled = (song: Song, title: string) => plain(title) !== '' && plain(song.title) === plain(title)
+const nearness = (song: Song, query: string) => (isCalled(song, query) ? 2 : plain(song.title).startsWith(plain(query)) ? 1 : 0)
 
 /** What the band has itself, which needs no network at all. */
 function useOwnSongs(typed: string, concert: Concert): Array<{ slug: string; song: Song; listed: boolean }> {
@@ -222,7 +359,7 @@ function useOwnSongs(typed: string, concert: Concert): Array<{ slug: string; son
     if (plain(query).length < 2) return all.filter((own) => !own.listed).slice(0, 6)
     return all
       .filter(({ song }) => fits(query, { title: song.title, artist: song.artist ?? '' }))
-      .sort((a, b) => Number(plain(b.song.title).startsWith(plain(query))) - Number(plain(a.song.title).startsWith(plain(query))))
+      .sort((a, b) => nearness(b.song, query) - nearness(a.song, query))
       .slice(0, 3)
   }, [songs, typed, concert])
 }
@@ -251,94 +388,20 @@ function useVersions(song: Found | null, typed: string): { videos: Video[]; wait
   return { videos: found.get(query) ?? [], waiting: query !== '' && !found.has(query) && !text, problem: text }
 }
 
-/* ------------------------------------------------------------------ rows -- */
-
-function Art({ src, wide }: { src?: string | undefined; wide?: boolean }) {
-  return (
-    <span className={cx('relative block shrink-0 overflow-hidden rounded-xs bg-sunk', wide ? 'h-11 w-[78px]' : 'size-11')}>
-      {src && <img src={src} alt="" loading="lazy" decoding="async" className="size-full object-cover" onError={(e) => (e.currentTarget.style.display = 'none')} />}
-    </span>
-  )
-}
-
-function Lines({ title, children }: { title: ReactNode; children: ReactNode }) {
-  return (
-    <span className="min-w-0 flex-1">
-      <span className="sc-tight block truncate text-[16.5px] leading-snug font-medium">{title}</span>
-      <span className="block truncate text-[13.5px] text-ink-3">{children}</span>
-    </span>
-  )
-}
-
-const AddMark = ({ on }: { on: boolean }) => (
-  <span aria-hidden className={cx('flex size-8 shrink-0 items-center justify-center rounded-full transition-colors duration-150', on ? 'text-accent sm:bg-accent sm:text-on-accent' : 'text-ink-3')}>
-    <Plus size={17} strokeWidth={2.25} />
-  </span>
-)
-
-function SongRow({ song, on, label, onVersions }: { song: Found; on: boolean; label?: string; onVersions?: () => void }) {
-  return (
-    <>
-      <Art src={song.art} />
-      <Lines title={label ?? song.title}>
-        {song.artist} {song.seconds > 0 && <Num className="text-[12.5px]">· {clock(song.seconds)}</Num>}
-      </Lines>
-      {onVersions && (
-        <IconButton
-          size="sm"
-          tabIndex={-1}
-          aria-label={`Other versions of ${song.title}`}
-          title="Other versions: live, acoustic…"
-          onClick={(e) => {
-            e.stopPropagation()
-            onVersions()
-          }}
-        >
-          <ListVideo size={15} strokeWidth={2} />
-        </IconButton>
-      )}
-      <AddMark on={on} />
-    </>
-  )
-}
-
-function VideoRow({ video, meant, on }: { video: Video; meant?: Meant | null; on: boolean }) {
-  return (
-    <>
-      <Art src={video.art} wide />
-      <Lines title={meant ? meant.title : video.title}>
-        {meant ? [meant.by || meant.artist, meant.version].filter(Boolean).join(', ') : video.channel} <Num className="text-[12.5px]">· {clock(video.seconds)}</Num>
-      </Lines>
-      <AddMark on={on} />
-    </>
-  )
-}
-
-/** There is always a way on: what no shop sells, somebody has filmed. */
-function MoreRow({ typed, on }: { typed: string; on: boolean }) {
-  return (
-    <>
-      <span className={cx('flex size-11 shrink-0 items-center justify-center rounded-xs bg-sunk transition-colors duration-150', on ? 'text-accent' : 'text-ink-3')}>
-        <ListVideo size={18} strokeWidth={2} />
-      </span>
-      <Lines title="Look for a video">Live, acoustic or by somebody else: {typed}</Lines>
-    </>
-  )
-}
-
-function OwnRow({ song, listed, on }: { song: Song; listed: boolean; on: boolean }) {
-  return (
-    <>
-      <span className="flex size-11 shrink-0 items-center justify-center rounded-xs bg-accent-soft">
-        <Num className="text-[13px] font-semibold text-accent">{song.key ?? '·'}</Num>
-      </span>
-      <Lines title={song.title}>
-        {song.artist && `${song.artist} · `}
-        {listed ? 'on this setlist' : 'in the band’s book'}
-      </Lines>
-      {listed ? <Check aria-hidden size={17} strokeWidth={2.25} className="mr-2 shrink-0 text-ink-3" /> : <AddMark on={on} />}
-    </>
-  )
+/** What can be heard in a file. It is looked at before anything is added: a song without a sound would be of no use. */
+function useSound(file: File | null): { sound: Sound | null; problem: string } {
+  const [read, setRead] = useState<{ file: File; sound: Sound | null; problem: string } | null>(null)
+  useEffect(() => {
+    if (!file) return
+    let isGone = false
+    const done = (sound: Sound | null, problem: string) => isGone || setRead({ file, sound, problem })
+    readyToHear(file).then(
+      (sound) => done(sound, ''),
+      (error: unknown) => done(null, error instanceof NoSound ? error.message : 'This file cannot be opened.'),
+    )
+    return () => void (isGone = true)
+  }, [file])
+  return file && read?.file === file ? read : { sound: null, problem: '' }
 }
 
 /* ------------------------------------------------------------ the rest -- */
@@ -352,25 +415,37 @@ function Waiting({ on }: { on: boolean }) {
   )
 }
 
-const TRY = ['Uptown Funk', 'Get Lucky from the Grammys']
-function Hints({ onTry }: { onTry: (text: string) => void }) {
+function Hint() {
   return (
-    <div className="px-3 pt-3 pb-2">
-      <p className="m-0 max-w-[46ch] text-[14px] leading-relaxed text-ink-3">
-        Type a title and pick it. The words, the running order and the chords come by themselves. If you play another version, say which one, or paste its link.
-      </p>
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {TRY.map((text) => (
-          <button
-            key={text}
-            type="button"
-            onClick={() => onTry(text)}
-            className="sc-tight h-8 rounded-full bg-sunk px-3 text-[13.5px] font-medium text-ink-2 transition-colors hover:bg-lift hover:text-ink"
-          >
-            {text}
-          </button>
-        ))}
-      </div>
+    <p className="m-0 px-3 pt-3 pb-2 text-[14px] leading-relaxed text-pretty text-ink-3">
+      Type a title and pick it. The words, the running order and the chords come by themselves. If you play another version, say which one, or paste its link.
+    </p>
+  )
+}
+
+const Said = ({ children }: { children: ReactNode }) => <p className="m-0 px-3 pt-2 pb-1.5 text-[13.5px] leading-snug text-ink-3">{children}</p>
+
+const PILL = 'sc-tight shrink-0 rounded-full bg-sunk font-medium transition-[background-color,color,transform] duration-150 hover:bg-lift hover:text-ink active:scale-[0.97]'
+
+function Way({ icon: Icon, onClick, children }: { icon: LucideIcon; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className={cx(PILL, 'flex h-10 items-center gap-2 px-4 text-[14px] text-ink-2')}>
+      <Icon size={15} strokeWidth={2.25} />
+      {children}
+    </button>
+  )
+}
+
+/** The recording that the song is made from. */
+function Taken({ file, seconds, onAnother }: { file: File; seconds: number | null; onAnother: () => void }) {
+  return (
+    <div className="mx-5 mt-1 mb-1 flex shrink-0 items-center gap-2.5 text-[13.5px]" style={{ animation: 'sc-fade 180ms ease-out' }}>
+      <FileAudio size={15} strokeWidth={2.25} className="shrink-0 text-accent" />
+      <span className="min-w-0 truncate text-ink-2">{file.name}</span>
+      {seconds !== null && <Num className="shrink-0 text-[12.5px] text-ink-3">{clock(Math.round(seconds))}</Num>}
+      <button type="button" onClick={onAnother} className={cx(PILL, 'ml-auto h-8 px-3 text-[12.5px] text-ink-2')}>
+        Another file
+      </button>
     </div>
   )
 }
@@ -380,8 +455,8 @@ function Nothing({ typed, quiet, onAnyway }: { typed: string; quiet: boolean; on
     <div className="px-3 py-3">
       {!quiet && <p className="m-0 mb-2.5 text-[14px] text-ink-3">{onAnyway ? 'No shop knows this one.' : 'No other performance was found.'}</p>}
       {onAnyway && (
-        <button type="button" onClick={onAnyway} className="sc-tight h-9 rounded-full bg-sunk px-3.5 text-[14px] font-medium transition-colors hover:bg-lift hover:text-ink">
-          Add “{typed}” empty
+        <button type="button" onClick={onAnyway} className={cx(PILL, 'max-w-full truncate h-9 px-3.5 text-[14px]')}>
+          Blank chart for “{typed}”
         </button>
       )}
     </div>
