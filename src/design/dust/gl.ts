@@ -8,7 +8,7 @@ export const CELL = 1
 export type Uniforms = Record<string, number | readonly number[]>
 
 /** The net that what is smooth is worked out on: fine enough that nobody sees it (see `vertexOf`). */
-const NET = [48, 24] as const
+const NET = [48, 56] as const
 function net(): { corners: Float32Array; triangles: Uint16Array } {
   const [across, up] = NET
   const corners: number[] = []
@@ -145,7 +145,7 @@ class DustRenderer {
     this.set(gl, program, 'uSize', [width, height])
     this.set(gl, program, 'uMono', 0)
     this.set(gl, program, 'uAhead', 0)
-    this.set(gl, program, 'uHush', 0)
+    this.set(gl, program, 'uHush', [0, 0])
     for (const [name, value] of Object.entries(uniforms)) this.set(gl, program, name, value)
     if (river) {
       const { TEXTURE_2D, RGBA, UNSIGNED_BYTE } = gl

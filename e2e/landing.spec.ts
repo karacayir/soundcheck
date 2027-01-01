@@ -53,6 +53,26 @@ test('the whole week can be scrolled through, and nobody is asked for anything',
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
 })
 
+// The phones of the other tests are wider than most.
+for (const width of [320, 360, 390]) {
+  test(`nothing is cut off on a phone of ${width} pixels`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/')
+    await expect(page.locator('#come-in')).toBeAttached()
+    const out = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('main :is(h2, h3, p, button, a, input, textarea, li, img)')]
+        .filter((el) => el.checkVisibility() && !el.closest('[inert], [aria-hidden], .sc-device, .sc-scroll-x'))
+        .filter((el) => {
+          const { left, right, width } = el.getBoundingClientRect()
+          return width > 0 && (left < -1 || right > window.innerWidth + 1)
+        })
+        .map((el) => `${el.closest('section')?.id}: ${el.tagName} ${el.textContent?.slice(0, 30)}`),
+    )
+    expect(out).toEqual([])
+  })
+}
+
 test.describe('what happens by itself', () => {
   test('a title turns into a chart as soon as somebody sees it, and a tap goes back to a step', async ({ page }) => {
     test.slow()
@@ -91,6 +111,28 @@ test.describe('what happens by itself', () => {
     await expect(page.getByRole('group', { name: 'Whose page' }).getByRole('button', { name: /Mika/ })).toHaveAttribute('aria-pressed', 'true')
     // In the key that a tenor sax reads.
     await expect(open.locator('[data-bar="verse-1:0"]')).toContainText('E')
+  })
+
+  test('what is said last can always be read', async ({ page }) => {
+    test.setTimeout(150_000)
+    await page.goto('/')
+    const talk = page.locator('#changes [data-phase]')
+    await talk.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 80))
+    for (const turn of ['0', '1', '2', '3']) {
+      await expect(talk).toHaveAttribute('data-turn', turn, { timeout: 40_000 })
+      await expect(talk).toHaveAttribute('data-phase', 'told', { timeout: 40_000 })
+      // All of the newest message is between the top of the log and the chat bar, and nothing was scrolled to get there.
+      await expect
+        .poll(() =>
+          talk.evaluate((el) => {
+            const log = el.querySelector<HTMLElement>('[data-log]')!
+            const box = log.getBoundingClientRect()
+            const last = log.firstElementChild!.lastElementChild!.getBoundingClientRect()
+            return { under: Math.max(0, Math.round(last.bottom - box.bottom)), over: Math.max(0, Math.round(box.top - last.top)), scrolled: log.scrollTop }
+          }),
+        )
+        .toEqual({ under: 0, over: 0, scrolled: 0 })
+    }
   })
 
   test('with less movement everything is there at once, and nothing holds the page', async ({ page }) => {
@@ -163,6 +205,7 @@ test.describe('what can be played with', () => {
     await page.getByRole('button', { name: 'Go on with the example' }).click()
     await expect(talk).toHaveAttribute('data-phase', 'saved', { timeout: 20_000 })
     await expect(talk.locator('[data-gleam]')).toHaveCount(0)
+    await expect(talk.getByText('Saved. The whole band has it now.')).toBeVisible()
 
     // The next thing is said to what was just saved.
     await expect(talk).toHaveAttribute('data-turn', '1', { timeout: 20_000 })
@@ -224,9 +267,24 @@ test.describe('what can be played with', () => {
     await expect.poll(() => pictures.evaluateAll((all) => all.length >= 11 && all.every((img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0))).toBe(true)
   })
 
+  test('the beginning of a scroll is not a tap', async ({ page }) => {
+    await page.goto('/')
+    const pad = page.getByRole('button', { name: /^Tap along/ })
+    await pad.scrollIntoViewIfNeeded()
+    const says = await pad.getAttribute('aria-label')
+    await pad.evaluate(async (el) => {
+      for (let i = 0; i < 4; i++) {
+        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+        el.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }))
+        await new Promise((resolve) => setTimeout(resolve, 300))
+      }
+    })
+    expect(await pad.getAttribute('aria-label')).toBe(says)
+  })
+
   test('a tempo can be tapped', async ({ page }) => {
     await page.goto('/')
-    const pad = page.getByRole('button', { name: /^Tap here/ })
+    const pad = page.getByRole('button', { name: /^Tap along/ })
     await pad.scrollIntoViewIfNeeded()
     // Compared with when they landed: a busy machine taps slower than it was told to.
     const tapped = await pad.evaluate(async (el) => {
@@ -240,6 +298,6 @@ test.describe('what can be played with', () => {
     })
     const shown = async () => Number(/\d+/.exec((await pad.getAttribute('aria-label'))!)![0])
     await expect.poll(async () => Math.abs((await shown()) - tapped)).toBeLessThan(3)
-    await expect(pad).toContainText('beats a minute')
+    await expect(pad).toContainText('bpm')
   })
 })

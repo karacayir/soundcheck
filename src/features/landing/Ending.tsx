@@ -6,7 +6,7 @@ import { Enter } from './Hero'
 
 export function Ending() {
   return (
-    <div className="mx-auto flex min-h-[92svh] max-w-[1080px] flex-col px-5 pt-[16vh]">
+    <div className="mx-auto flex min-h-[92svh] max-w-[1080px] flex-col px-5 pt-(--sc-apart)">
       <Arrive>
         <div ref={readable} className="w-fit">
           <h2 className="sc-display m-0 max-w-[13ch] text-[clamp(50px,10.4vw,124px)]">

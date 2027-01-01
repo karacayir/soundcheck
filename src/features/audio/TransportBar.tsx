@@ -103,5 +103,11 @@ export function useTapTempo(onTempo: (bpm: number) => void) {
     }
   }, [onTempo])
 
-  return { tap, taps: pending }
+  /** It was not a tap after all: the finger went on to scroll. */
+  const untap = useCallback(() => {
+    taps.current.pop()
+    setPending(taps.current.length)
+  }, [])
+
+  return { tap, untap, taps: pending }
 }

@@ -32,16 +32,17 @@ export function Everybody() {
     window.scrollTo({ top: window.scrollY + top + ((i + 0.5) / PLAYERS.length) * (height - window.innerHeight), behavior: 'smooth' })
   }
 
+  // It is in the middle of the screen while it stays there. The room that leaves above and below is a part of what is between the scenes.
   return (
-    <div ref={ref} className={cx(!calm && 'h-[360svh]')}>
+    <div ref={ref} className={cx(!calm && 'h-[360svh] max-sm:-mt-[7vh] max-sm:-mb-[4vh] sm:-mt-[calc((100svh+56px-min(80svh,660px))/2)] sm:-mb-[calc((100svh-56px-min(80svh,660px))/2)]')}>
       <div className={cx('mx-auto grid max-w-[1080px] content-center gap-y-5 px-5 sm:grid-cols-[1fr_minmax(0,330px)] sm:items-center sm:gap-x-16', !calm && 'sticky top-0 h-svh pt-14 max-sm:content-end max-sm:pb-7')}>
-        <div ref={readable}>
+        <div ref={readable} className="min-w-0">
           <h2 className="sc-display m-0 text-[clamp(38px,5.4vw,66px)] text-balance">
             Same song. <br className="max-sm:hidden" />
             Everybody’s own page.
           </h2>
 
-          <div role="group" aria-label="Whose page" className="mt-6 flex justify-between gap-1 sm:mt-8 sm:flex-col sm:gap-0">
+          <div role="group" aria-label="Whose page" className="mt-6 flex justify-between sm:mt-8 sm:flex-col sm:gap-0">
             {PLAYERS.map((player, i) => {
               const on = i === at
               return (

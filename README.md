@@ -342,7 +342,9 @@ it comes from. Going to another one, the same grains drift there and take the ne
 colour, which is all the transition there is. In the welcome they gather into the
 instrument that was picked. Nothing dust does ever covers a word or takes a tap: on a
 page where the cloud stays behind what is read, it parts around the words, wherever
-they are scrolled to.
+they are scrolled to. With room beside a text it keeps away from all of it, and on a
+phone it flows around the lines, or there would be none left to see. It beats with the
+song that is on the page, and where somebody picks or taps a tempo, it takes its colour.
 
 **What was changed has a line of dust around it.** A fine one, with a light that slowly
 goes round ([`Gleam`](src/design/dust/Gleam.tsx)), and the new chords come in orange and
@@ -357,6 +359,8 @@ or the next beat. An end-to-end test holds it to that. It also honours reduced
 motion, and where WebGL is missing the app simply has no dust. Only the grains are
 worked out for every pixel. The cloud they are in is smooth, so that is worked out
 on a coarse net, and each kind of dust is a small program of its own.
+A machine without a graphics card draws it less often: dust never takes more than a
+third of the time, so nothing else has to wait for it.
 
 **Nothing has a hard edge.** Panels are a shift in tone, rules fade out at both
 ends, and text scrolls out of sight through a fade. Geist sets titles large,

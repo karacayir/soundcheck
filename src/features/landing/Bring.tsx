@@ -1,3 +1,4 @@
+import { readable } from '@/design/dust/Atmosphere'
 import { useMemo, useRef, useState } from 'react'
 import { scoreOf } from '@/features/music/score'
 import { ChordsSection } from '@/features/score/ChordsSection'
@@ -30,9 +31,9 @@ const chartOf = (text: string) => scoreOf(songFromDoc(sectionsFromWords({ ...BLA
 /** Two more ways in, for what no shop sells. */
 export function Bring() {
   return (
-    <div className="mx-auto max-w-[1080px] px-5 pt-[9vh] sm:pt-[12vh]">
+    <div className="mx-auto max-w-[1080px] px-5 pt-[calc(var(--sc-apart)*0.8)]">
       <Arrive>
-        <h3 className="sc-tight m-0 max-w-[24ch] text-balance text-[clamp(27px,4.2vw,44px)] leading-[1.06] font-medium tracking-[-0.035em]">Wrote it yourselves? Bring what you have.</h3>
+        <h3 ref={readable} className="sc-tight m-0 w-fit max-w-[24ch] text-balance text-[clamp(27px,4.2vw,44px)] leading-[1.06] font-medium tracking-[-0.035em]">Wrote it yourselves? Bring what you have.</h3>
       </Arrive>
       <div className="mt-8 grid gap-4 sm:mt-10 lg:grid-cols-[1.9fr_1fr]">
         <Arrive>
