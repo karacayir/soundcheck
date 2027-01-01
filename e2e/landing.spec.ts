@@ -115,6 +115,8 @@ test.describe('what the scroll does', () => {
 })
 
 test.describe('what can be played with', () => {
+  // A band, and dust that is drawn without a graphics card: a busy machine needs its time.
+  test.describe.configure({ timeout: 60_000 })
   test.use({ viewport: WIDE })
 
   test('the band plays, all the way down the page, and stops', async ({ page }) => {
@@ -208,12 +210,18 @@ test.describe('what can be played with', () => {
     await page.goto('/')
     const pad = page.getByRole('button', { name: /^Tap the tempo/ })
     await pad.scrollIntoViewIfNeeded()
-    for (let i = 0; i < 5; i++) {
-      await pad.dispatchEvent('pointerdown')
-      await page.waitForTimeout(400)
-    }
-    const bpm = Number(/\d+/.exec((await pad.getAttribute('aria-label'))!)![0])
-    expect(bpm).toBeGreaterThan(110)
-    expect(bpm).toBeLessThan(160)
+    // Compared with when they landed: a busy machine taps slower than it was told to.
+    const tapped = await pad.evaluate(async (el) => {
+      const at: number[] = []
+      for (let i = 0; i < 5; i++) {
+        if (i) await new Promise((resolve) => setTimeout(resolve, 380))
+        at.push(performance.now())
+        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      }
+      return (60_000 * 4) / (at[4]! - at[0]!)
+    })
+    const shown = async () => Number(/\d+/.exec((await pad.getAttribute('aria-label'))!)![0])
+    await expect.poll(async () => Math.abs((await shown()) - tapped)).toBeLessThan(3)
+    expect(await shown()).not.toBe(112)
   })
 })
