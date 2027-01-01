@@ -1,8 +1,8 @@
 import { getContent, keyOf, patchSong } from '@/content'
-import type { SongRow } from '@/content/from-database'
 import type { Json } from '@/lib/database.types'
 import { explain, supabase } from '@/lib/backend'
 import { createStore, safeStorage } from '@/lib/store'
+import type { Made } from '@/features/adding/job'
 import { docFromRow, rowFromDoc, songFromDoc, type SongDoc } from '../doc'
 import { mergeDocs, same } from '../merge'
 
@@ -58,14 +58,14 @@ const AGAIN_AFTER_MS = 20_000
 /** Typing a word is one step to undo, not one for each letter. */
 const ONE_STEP_MS = 1500
 
-async function load(id: string): Promise<{ row: SongRow; doc: SongDoc; wordsVersion: number | null }> {
+async function load(id: string): Promise<{ version: number; doc: SongDoc; wordsVersion: number | null }> {
   const db = await supabase()
   const [song, lyrics] = await Promise.all([
     db.from('songs').select('*').eq('id', id).single(),
     db.from('song_lyrics').select('body, version').eq('song_id', id).maybeSingle(),
   ])
   if (song.error ?? lyrics.error) throw song.error ?? lyrics.error
-  return { row: song.data!, doc: docFromRow(song.data!, lyrics.data?.body ?? ''), wordsVersion: lyrics.data?.version ?? null }
+  return { version: song.data!.version, doc: docFromRow(song.data!, lyrics.data?.body ?? ''), wordsVersion: lyrics.data?.version ?? null }
 }
 
 export class EditSession {
@@ -79,6 +79,23 @@ export class EditSession {
   private static readonly left = new Map<string, EditSession>()
   static readonly onItsWay = (song: string) => EditSession.left.has(keyOf(song))
 
+  /** With the tools out, right now. */
+  private static readonly out = new Map<string, EditSession>()
+  /** By `keyOf` the song. What comes from elsewhere goes in through it: it does not look at the draft again. */
+  static readonly at = (key: string) => EditSession.out.get(key) ?? EditSession.left.get(key)
+  private isForgotten = false
+  /** The song was taken back before anybody else had it. What was written in it goes nowhere. */
+  static forget(key: string): void {
+    const session = EditSession.at(key)
+    if (session) {
+      session.isForgotten = true
+      clearTimeout(session.timer)
+      window.removeEventListener('online', session.retry)
+      EditSession.left.delete(key)
+    }
+    drafts.set(({ [key]: _gone, ...others }) => others)
+  }
+
   /** It goes on when its page is gone, and by then another band can be open. */
   private readonly band = getContent().band.slug
   private readonly key: string
@@ -88,34 +105,40 @@ export class EditSession {
     private readonly id: string,
     private versions: { song: number; words: number | null },
     start: Pick<EditState, 'doc' | 'stored' | 'status' | 'theirs'>,
+    /** A song that is still on its way into the database has to get there first. */
+    private readonly made: Made | null,
   ) {
     this.key = keyOf(song, this.band)
+    EditSession.out.set(this.key, this)
     this.state = createStore<EditState>({ ...start, problem: '', saved: null, canUndo: false, canRedo: false })
     window.addEventListener('online', this.retry)
   }
 
   /**
    * Straight from the database, never the copy on the device: an edit has to
-   * start from the newest version. A draft goes on top.
+   * start from the newest version. A draft goes on top. Only one that was made
+   * here a moment ago is known to be empty, with or without a connection.
    */
-  static async open(song: string): Promise<EditSession> {
+  static async open(song: string, made: Made | null = null): Promise<EditSession> {
     const key = keyOf(song)
     const left = EditSession.left.get(key)
     if (left) {
       EditSession.left.delete(key)
+      EditSession.out.set(key, left)
       return left
     }
     const id = getContent().remote?.songs[song]
     if (!id) throw { message: 'network' }
-    const { row, doc: stored, wordsVersion } = await load(id)
+    const { version, doc: stored, wordsVersion } = made ? { version: 1, doc: made.doc, wordsVersion: null } : await load(id)
     const draft = drafts.get()[key]
     const merged = draft && mergeDocs(draft.before, draft.doc, stored)
-    const session = new EditSession(song, id, { song: row.version, words: wordsVersion }, {
+    const start = {
       stored,
       doc: merged?.doc ?? stored,
-      status: merged?.clash ? 'clash' : 'open',
+      status: merged?.clash ? ('clash' as const) : ('open' as const),
       theirs: merged?.clash ? merged.theirs : null,
-    })
+    }
+    const session = new EditSession(song, id, { song: version, words: wordsVersion }, start, made)
     session.keep()
     if (draft?.wanted && !merged?.clash) void session.save()
     return session
@@ -165,6 +188,7 @@ export class EditSession {
   }
 
   private keep(): void {
+    if (this.isForgotten) return
     const { [this.key]: old, ...others } = drafts.get()
     const { doc, stored, status } = this.state.get()
     const wanted = status === 'waiting' || status === 'saving'
@@ -192,6 +216,7 @@ export class EditSession {
     this.set({ status: 'saving', problem: '', theirs: null })
     this.keep()
     try {
+      await this.made?.arrives()
       const { error } = await (await supabase()).rpc('save_song', {
         song: this.id,
         base_version: this.versions.song,
@@ -206,6 +231,7 @@ export class EditSession {
         if (how === 'fits') return this.send(true)
         if (how === 'clash') return
       }
+      if (this.isForgotten) return
       this.set({ status: 'waiting', problem: explain(error) })
       this.timer = setTimeout(this.retry, AGAIN_AFTER_MS)
       return this.keep()
@@ -226,10 +252,10 @@ export class EditSession {
   /** Somebody else saved first. */
   private async catchUp(): Promise<'fits' | 'clash' | 'offline'> {
     try {
-      const { row, doc: newest, wordsVersion } = await load(this.id)
+      const { version, doc: newest, wordsVersion } = await load(this.id)
       const { doc, stored } = this.state.get()
       const merged = mergeDocs(stored, doc, newest)
-      this.versions = { song: row.version, words: wordsVersion }
+      this.versions = { song: version, words: wordsVersion }
       // Undoing goes back over one's own steps, and not over what the others did.
       this.past = this.past.map((step) => mergeDocs(stored, step, newest).doc)
       this.future = []
@@ -257,6 +283,7 @@ export class EditSession {
   /** What was not saved stays on the device. What is on its way still goes. */
   close(): void {
     this.keep()
+    if (EditSession.out.get(this.key) === this) EditSession.out.delete(this.key)
     if (this.state.get().status === 'waiting' || this.saving) {
       EditSession.left.set(this.key, this)
     } else {

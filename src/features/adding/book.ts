@@ -6,7 +6,6 @@ import { supabase } from '@/lib/backend'
 import { docFromRow, rowFromDoc, type SongDoc } from '@/features/song/doc'
 import { mergeDocs, same } from '@/features/song/merge'
 import { withTail } from './slug'
-import { UNCHECKED } from './unchecked'
 
 /** Writing a new song into the band's book, and onto a setlist. */
 
@@ -16,10 +15,11 @@ interface NewSong {
   id: string
   slug: string
   doc: SongDoc
+  tags: string[]
 }
 
 /** Gives the number it got. Safe to do twice: a phone that lost its connection does not know whether it arrived. */
-export async function insertSong({ id, slug, doc }: NewSong, band: string): Promise<number> {
+export async function insertSong({ id, slug, doc, tags }: NewSong, band: string): Promise<number> {
   const db = await supabase()
   const { data: made, error } = await db
     .from('songs')
@@ -29,7 +29,7 @@ export async function insertSong({ id, slug, doc }: NewSong, band: string): Prom
       slug,
       ...rowFromDoc(doc),
       chart: rowFromDoc(doc).chart as unknown as NonNullable<Json>,
-      tags: [UNCHECKED],
+      tags,
     })
     .select('number')
     .single()

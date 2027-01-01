@@ -53,6 +53,8 @@ export async function services(context: BrowserContext, { slow = 0 } = {}) {
     busy: new Set<string>(),
     /** Whoever listens has not begun yet. */
     hold: false,
+    /** A recording is still on its way for as long as this is on. */
+    sends: false,
     knows: true,
     wait: slow,
   }
@@ -108,17 +110,18 @@ export async function services(context: BrowserContext, { slow = 0 } = {}) {
       case 'chords':
         return route.fulfill({ json: { state: 'done', heard: url.searchParams.get('id') === 'whole' ? heard(0, 80) : heard(20, 50) } })
       case 'POST recording':
-        return route.fulfill({ json: { audio: 'https://files.wavespeed.ai/whole.wav' } })
+        while (state.sends) await new Promise((resolve) => setTimeout(resolve, 50))
+        return route.fulfill({ json: { audio: 'https://files.wavespeed.ai/whole.wav' } }).catch(() => {})
     }
     return route.fulfill({ status: 404, json: { message: 'There is nothing here.' } })
   })
   return state
 }
 
-/** 80 seconds of silence, which is all that a file has to be here. */
-export function recording(): { name: string; mimeType: string; buffer: Buffer } {
+/** Silence, which is all that a file has to be here. */
+export function recording(name = 'rehearsal.wav', seconds = 80): { name: string; mimeType: string; buffer: Buffer } {
   const rate = 8000
-  const data = Buffer.alloc(80 * rate, 128)
+  const data = Buffer.alloc(seconds * rate, 128)
   const head = Buffer.alloc(44)
   head.write('RIFF', 0)
   head.writeUInt32LE(36 + data.length, 4)
@@ -132,5 +135,5 @@ export function recording(): { name: string; mimeType: string; buffer: Buffer } 
   head.writeUInt16LE(8, 34)
   head.write('data', 36)
   head.writeUInt32LE(data.length, 40)
-  return { name: 'rehearsal.wav', mimeType: 'audio/wav', buffer: Buffer.concat([head, data]) }
+  return { name, mimeType: 'audio/wav', buffer: Buffer.concat([head, data]) }
 }

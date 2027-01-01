@@ -6,7 +6,45 @@ The song is on the setlist at once. Two to four seconds later there is something
 read, and after about twenty it is finished: words, running order, tempo, key and
 chords.
 
-## What happens
+## Three ways
+
+| Way | What it takes | What it asks |
+|---|---|---|
+| **Search** | A title, a wish or a link | Everybody in the table below |
+| **Upload a recording** | A file with all of the song in it, and its name | Gemini and ACE, about $0.15. The words as well, when the song is picked from the shops |
+| **Blank chart** | A name | Nobody. It needs no service at all, and no connection |
+
+Each song knows which of them it came from (`way` in
+[`job.ts`](../src/features/adding/job.ts)). A limit on the first two would go where a job
+begins and, since a phone can claim anything, on the server.
+
+### A blank chart
+
+It opens with the tools out. Somebody writes the song down or pastes it from a note or a
+web page, and **Make the chart** turns it into parts, words and bars
+([`song-text.ts`](../src/features/music/song-text.ts)). That happens on the phone and
+understands chords above the words, `[Am]` between them, bar lines and headings. One chord
+is one bar unless there are bar lines. **Start with the chords** is for whoever has no words.
+
+Without a connection the song waits on the phone, with everything that was written in it.
+It has no `unchecked` label, since whoever wrote it knows what is in it.
+
+### A recording
+
+The file is looked at before anything is added: it has to have a sound, and last 15 minutes
+at most. MP3, M4A and WAV up to 14 MB are sent as they are. Everything else is turned into
+a smaller WAV on the phone first ([`sound-file.ts`](../src/features/adding/sound-file.ts)).
+
+- **A new song** is on the setlist at once and fills in by itself. Nobody writes down what
+  is sung in it, so it has no words unless it was picked from the shops
+  ([`recorded.ts`](../src/features/adding/recorded.ts)). The phone keeps the file until
+  somebody has listened to it, so it goes on after the app was closed.
+- **A song that the band has** is not changed: what was heard opens as changes to look
+  through ([`recording.ts`](../src/features/adding/recording.ts)).
+
+The file goes to WaveSpeed, and from there to Gemini. The app itself stores it nowhere else.
+
+## What happens in a search
 
 | Step | Who does it | What it costs |
 |---|---|---|

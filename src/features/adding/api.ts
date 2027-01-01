@@ -15,9 +15,29 @@ export class ApiError extends Error {
   }
 }
 
-async function call(path: string, init: RequestInit = {}): Promise<Response> {
-  const { data } = await (await supabase()).auth.getSession()
-  const response = await fetch(`/api/${path}`, { ...init, headers: { ...init.headers, Authorization: `Bearer ${data.session?.access_token ?? ''}` } })
+const pass = async () => `Bearer ${(await (await supabase()).auth.getSession()).data.session?.access_token ?? ''}`
+const call = async (path: string, init: RequestInit = {}): Promise<Response> =>
+  answered(await fetch(`/api/${path}`, { ...init, headers: { ...init.headers, Authorization: await pass() } }))
+
+/** The same for something large. Only this older way of asking says how much of it is through. */
+async function send(path: string, body: FormData, onSent: (share: number) => void, signal?: AbortSignal): Promise<Response> {
+  const may = await pass()
+  signal?.throwIfAborted()
+  return answered(
+    await new Promise<Response>((resolve, reject) => {
+      const request = new XMLHttpRequest()
+      request.open('POST', `/api/${path}`)
+      request.setRequestHeader('Authorization', may)
+      request.upload.onprogress = (event) => event.lengthComputable && onSent(event.loaded / event.total)
+      request.onload = () => resolve(new Response(request.responseText, { status: request.status, headers: { 'content-type': request.getResponseHeader('content-type') ?? '' } }))
+      request.onerror = () => reject(new TypeError('The network gave up.'))
+      signal?.addEventListener('abort', () => (request.abort(), reject(signal.reason as Error)), { once: true })
+      request.send(body)
+    }),
+  )
+}
+
+async function answered(response: Response): Promise<Response> {
   // Anything that is no answer of ours, such as the app's own page, means that there is no server there.
   const ours = /json|text\/plain/.test(response.headers.get('content-type') ?? '')
   if (response.ok && ours) return response
@@ -69,9 +89,9 @@ export const api = {
   write: async (sheet: Sheet) => (await post('write', sheet)).json() as Promise<Written>,
   chords: async (audio: string, signal?: AbortSignal) => ((await (await post('chords', { audio }, signal)).json()) as { id: string }).id,
   chordsAnswer: (id: string, signal?: AbortSignal) => get<ChordsAnswer>('chords', { id }, signal),
-  async recording(file: Blob, name: string, signal?: AbortSignal): Promise<string> {
+  async recording(file: Blob, name: string, onSent: (share: number) => void = () => {}, signal?: AbortSignal): Promise<string> {
     const form = new FormData()
     form.append('file', file, name)
-    return ((await (await call('recording', { method: 'POST', body: form, signal })).json()) as { audio: string }).audio
+    return ((await (await send('recording', form, onSent, signal)).json()) as { audio: string }).audio
   },
 }

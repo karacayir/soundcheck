@@ -1,6 +1,7 @@
 import { RotateCw, Undo2 } from 'lucide-react'
 import { cx } from '@/design/primitives'
 import { tryAgain, undo, useJob, type Job } from './job'
+import { hearingSaid } from './recorded'
 
 interface FillingProps {
   slug: string
@@ -14,21 +15,29 @@ interface FillingProps {
   again: boolean
 }
 
-/** What the app is doing for a song that was added from this phone. Null when nothing is. */
+/**
+ * What the app is doing for a song that was added from this phone. Null when
+ * nothing is. Nobody waits for a blank one, so that only says when it is stuck.
+ */
 export function useFilling(slug: string): FillingProps | null {
   const job = useJob(slug)
-  return job ? { slug, ...describe(job) } : null
+  return job && (job.way !== 'blank' || job.state === 'stuck') ? { slug, ...describe(job) } : null
 }
 
 /** Listening is most of it, and the only part that says how far it is. */
-export function describe({ state, got, problem, made }: Pick<Job, 'state' | 'got' | 'problem' | 'made'>): Omit<FillingProps, 'slug'> {
+export function describe({ state, got, problem, made, way }: Pick<Job, 'state' | 'got' | 'problem' | 'made' | 'way'>): Omit<FillingProps, 'slug'> {
   const parts = { stuck: false, finished: false, again: false }
   if (state === 'stuck') return { ...parts, said: problem, done: 0, stuck: true }
-  if (state === 'partly') return { ...parts, finished: true, again: true, done: 1, said: `${lacking(got)} The app tries again by itself.` }
+  if (state === 'partly') return { ...parts, finished: true, again: true, done: 1, said: `${way === 'recording' ? 'Added, but still empty. The recording could not be read just now.' : lacking(got)} The app tries again by itself.` }
+  if (state === 'done' && got?.problem) return { ...parts, finished: true, done: 1, said: `Added, but empty. ${got.problem}` }
   if (state === 'done') {
     const nothing = made && got?.parts !== 'there' && got?.words !== 'there'
+    // Whoever listens never writes down what is sung.
+    if (way === 'recording' && !nothing && got?.words !== 'there') return { ...parts, finished: true, done: 1, said: 'Added, without its words. Have a look before you rely on it.' }
     return { ...parts, finished: true, done: 1, said: !made ? 'Added' : nothing ? 'Added. Nothing was found, so it is empty.' : 'Added. Have a look before you rely on it.' }
   }
+  if (!made) return { ...parts, said: 'Adding it to the setlist', done: 0.5 }
+  if (way === 'recording' && got?.parts !== 'there') return { ...parts, ...hearingSaid({ sent: got?.sent, heard: got?.heard ?? 0, chords: got?.chords === 'there' }) }
   if (!got || got.words === 'waiting') return { ...parts, said: 'Looking for the words', done: 0.06 }
   const chords = got.chords === 'waiting' ? 0 : 0.2
   if (got.parts === 'waiting') {

@@ -224,7 +224,7 @@ function MySongs() {
   const mine: ListedSong[] = Object.values(songs)
     .map((song) => ({ id: remote?.songs[song.id], slug: song.id, number: song.number, title: song.title, artist: song.artist, key: song.key, tempo: song.tempo }))
     .sort((a, b) => a.title.localeCompare(b.title, 'tr'))
-  const go = (slug: string) => void navigate(songPath(book, numbered(getContent(book).songs[slug]!)))
+  const go = (slug: string, write = false) => void navigate(songPath(book, numbered(getContent(book).songs[slug]!)) + (write ? '?edit' : ''))
 
   return (
     <Part

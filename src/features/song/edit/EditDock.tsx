@@ -6,6 +6,7 @@ import { SongMap } from '@/features/score/SongMap'
 import type { Picked, ScoreActions } from '@/features/score/types'
 import type { Now } from '@/features/score/useNow'
 import { moveSection } from '../doc'
+import { BlankTools } from './BlankSheet'
 import { ChordPad } from './ChordPad'
 import { AddPanel, KeyPanel, LinePanel, PanelHead, SectionPanel, TapPanel } from './panels'
 import { count, ReviewPanel } from './Review'
@@ -25,6 +26,7 @@ export function EditDock({
   picked,
   actions,
   hear,
+  onChords,
   onLeave,
 }: {
   editing: Pick<Editing, 'changes' | 'clashes'>
@@ -35,6 +37,8 @@ export function EditDock({
   picked: Picked | null
   actions: ScoreActions
   hear: (symbol: string) => void
+  /** There is no part yet, and they begin with one. */
+  onChords: () => void
   onLeave: () => void
 }) {
   const { changes, clashes } = editing
@@ -50,6 +54,8 @@ export function EditDock({
     : 'No changes yet'
   const change = session.change.bind(session)
   const shared = { doc, score, pick, change }
+  /** Words alone are no parts of it yet. */
+  const isWritten = doc.sections.length > 0
 
   return (
     <div className="sc-sh-lg flex flex-col gap-2.5 rounded-[26px] bg-card p-3">
@@ -68,8 +74,9 @@ export function EditDock({
           One line for each line that is sung.
         </PanelHead>
       )}
-      {!picked && score.sections.length > 0 && <p className="m-0 px-1.5 text-[13px] text-ink-3">Tap a bar, a line or a heading to change it. Hold and drag to move it.</p>}
-      {(!picked || picked.kind === 'section' || picked.kind === 'add') && (
+      {!picked && !isWritten && <BlankTools doc={doc} change={change} onChords={onChords} />}
+      {!picked && isWritten && <p className="m-0 px-1.5 text-[13px] text-ink-3">Tap a bar, a line or a heading to change it. Hold and drag to move it.</p>}
+      {isWritten && (!picked || picked.kind === 'section' || picked.kind === 'add') && (
         <SongMap score={score} now={now} picked={picked} actions={actions} onMove={(section, to) => session.change((d) => moveSection(d, section, to))} />
       )}
       {picked?.kind !== 'tapping' && (

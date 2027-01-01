@@ -46,12 +46,13 @@ import { useHeldPlace, WordsSection } from '@/features/score/WordsSection'
 import { resolveView, setPrefs, setSongPrefs, usePrefs, useSongPrefs, type ViewMode } from '@/features/session/prefs'
 import { ConcertDock } from '@/features/stage/ConcertDock'
 import { useWakeLock } from '@/features/stage/useWakeLock'
-import { ReadThrough } from '@/features/adding/ReadThrough'
+import { isEmpty, ReadThrough } from '@/features/adding/ReadThrough'
 import { stopTalking, useTalk, type Hands } from '@/features/talk/conversation'
 import { TalkButton, TalkPanel } from '@/features/talk/TalkPanel'
 import { ALL_SONGS, bandPath, eventPath, personPath, songInShow, songPath } from '@/lib/paths'
 import { docFromSong, insertBars, moveChord, placeLine, setMeter, setWords, songFromDoc, transposeDoc, wordsOfSection, type SongDoc } from './doc'
 import { respell } from './changes'
+import { BlankSheet } from './edit/BlankSheet'
 import { startDrag } from './edit/drag'
 import { EditDock } from './edit/EditDock'
 import { useDockHeight, useEditKeys, useHold, useInView } from './edit/hands'
@@ -356,6 +357,8 @@ function SongScreenBody({
   const at = lineSection >= 0 ? lineSection : score.sections.findIndex((s) => s.id === now.section)
   const dimmed = now.playing && !now.loose && !now.countIn && following && at >= 0
   const problem = editing.problem || triedSound.note
+  /** There is nothing to show in either view, and whoever is looking can change that. */
+  const unwritten = doc ? doc.sections.length === 0 : isMember && !onStage && isEmpty(saved)
 
   return (
     <div className="pr-[var(--sc-side)]">
@@ -563,61 +566,59 @@ function SongScreenBody({
 
         {!onStage && (
           <>
-            {!doc && <ReadThrough song={saved} isMember={isMember} talking={talking} onTalk={() => setTalking(true)} onDraft={() => void startEditing({ kind: 'review' })} />}
+            {!doc && <ReadThrough song={saved} isMember={isMember} talking={talking} onTalk={() => setTalking(true)} onDraft={() => void startEditing({ kind: 'review' })} onWrite={() => void startEditing()} />}
             {/* Comes along to the top of the screen, between the way back and the account. */}
-            <div className="pointer-events-none sticky top-2.5 z-30 mb-3 flex justify-center">
-              <Segmented
-                className="pointer-events-auto w-[13rem] max-sm:w-[11.5rem]"
-                value={view}
-                onChange={(nextView) => setPrefs({ view: nextView })}
-                options={[
-                  { value: 'singer', label: 'Lyrics' },
-                  { value: 'musician', label: 'Chords' },
-                ]}
-              />
-            </div>
-            <ScoreOptions view={view} hasWords={score.lines.length > 0} hasChart={score.bars > 0} editing={isEditing} />
+            {!unwritten && (
+              <div className="pointer-events-none sticky top-2.5 z-30 mb-3 flex justify-center">
+                <Segmented
+                  className="pointer-events-auto w-[13rem] max-sm:w-[11.5rem]"
+                  value={view}
+                  onChange={(nextView) => setPrefs({ view: nextView })}
+                  options={[
+                    { value: 'singer', label: 'Lyrics' },
+                    { value: 'musician', label: 'Chords' },
+                  ]}
+                />
+              </div>
+            )}
+            {!unwritten && <ScoreOptions view={view} hasWords={score.lines.length > 0} hasChart={score.bars > 0} editing={isEditing} />}
           </>
         )}
 
-        {view === 'singer' && score.lines.length === 0 && (
+        {unwritten && session && doc && <BlankSheet doc={doc} change={session.change.bind(session)} />}
+        {!unwritten && view === 'singer' && score.lines.length === 0 && (
           <div className="pb-8">
             <Empty>Nobody has added the words for this one yet.</Empty>
           </div>
         )}
-        <div {...holding} data-score onClick={letGo} className={cx('flex flex-col', view === 'singer' ? 'gap-9' : 'gap-3.5', now.playing && 'will-change-transform')}>
-          {score.sections.map((section, i) => {
-            const shared = {
-              section,
-              perBar: bpb,
-              now: now.section === section.id ? now : null,
-              line: i === lineSection ? now.line : null,
-              picked: picked && 'section' in picked ? picked : null,
-              marked: marks?.sections.get(section.id),
-              actions,
-            }
-            return view === 'singer' ? (
-              <WordsSection
-                key={section.id}
-                {...shared}
-                size={prefs.lyricSize}
-                chords={prefs.chordsInLyrics}
-                dim={!dimmed ? null : i < at ? 'past' : i > at ? 'ahead' : 'here'}
-              />
-            ) : (
-              <ChordsSection key={section.id} {...shared} words={prefs.lyricsInChords} />
-            )
-          })}
-        </div>
-
-        {view === 'musician' && score.bars === 0 && !doc && <Empty>Nobody has added chords for this one yet.</Empty>}
-        {doc && score.bars === 0 && (
-          <div className="pt-4">
-            <Button variant="solid" size="lg" onClick={() => setPicked({ kind: 'add', after: null })}>
-              Start the chart
-            </Button>
+        {!unwritten && (
+          <div {...holding} data-score onClick={letGo} className={cx('flex flex-col', view === 'singer' ? 'gap-9' : 'gap-3.5', now.playing && 'will-change-transform')}>
+            {score.sections.map((section, i) => {
+              const shared = {
+                section,
+                perBar: bpb,
+                now: now.section === section.id ? now : null,
+                line: i === lineSection ? now.line : null,
+                picked: picked && 'section' in picked ? picked : null,
+                marked: marks?.sections.get(section.id),
+                actions,
+              }
+              return view === 'singer' ? (
+                <WordsSection
+                  key={section.id}
+                  {...shared}
+                  size={prefs.lyricSize}
+                  chords={prefs.chordsInLyrics}
+                  dim={!dimmed ? null : i < at ? 'past' : i > at ? 'ahead' : 'here'}
+                />
+              ) : (
+                <ChordsSection key={section.id} {...shared} words={prefs.lyricsInChords} />
+              )
+            })}
           </div>
         )}
+
+        {!unwritten && view === 'musician' && score.bars === 0 && <Empty>Nobody has added chords for this one yet.</Empty>}
 
         {!onStage && <SongDetails song={song} item={item} memberId={memberId} change={session ? session.change.bind(session) : null} marks={marks} onDelete={() => remove(saved.id)} />}
       </Page>
@@ -657,6 +658,11 @@ function SongScreenBody({
                 picked={picked}
                 actions={actions}
                 hear={hear}
+                onChords={() => {
+                  // Its bars are only on screen there.
+                  setPrefs({ view: 'musician' })
+                  setPicked({ kind: 'add', after: null })
+                }}
                 onLeave={stopEditing}
               />
             ) : (

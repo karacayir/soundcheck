@@ -45,7 +45,7 @@ export function BandScreen() {
   const page = useSeen<BandPage>(remote ? `band:${band.slug}` : null, () => bandPage(remote!.bandId, userId))
   const people = page.value?.people ?? {}
   const isOwner = membership?.access === 'owner'
-  const toSong = (slug: string) => void navigate(songPath(band.slug, numbered(getContent().songs[slug]!)))
+  const toSong = (slug: string, write = false) => void navigate(songPath(band.slug, numbered(getContent().songs[slug]!)) + (write ? '?edit' : ''))
 
   const asked = params.get('tab') as Tab | null
   const tab: Tab = asked && TABS.includes(asked) ? asked : 'songs'

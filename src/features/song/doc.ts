@@ -5,6 +5,7 @@ import { barsFromString, chartFromSong, reduce, songPartsFromChart } from '@/fea
 import type { ChartBar, ChartDoc, ChartSectionDoc, Frac, Timing } from '@/features/music/chart-schema'
 import { accidentalFor, parseKey, transposeChord, transposeKey } from '@/features/music/transpose'
 import { readChord } from '@/features/music/chords'
+import { readSongText, wordsOfParts } from '@/features/music/song-text'
 import { joinStanzas, placeStanzas, splitStanzas, sungLines, tidy, type Stanza } from '@/features/music/words'
 import { Note } from 'tonal'
 
@@ -408,15 +409,23 @@ export function addSection(doc: SongDoc, label: string, after: string | null): {
   return { doc: { ...next, lyrics: stanzas.length ? reorderWords(next, stanzas) : doc.lyrics }, id }
 }
 
-/** The words are there and the chart is not: a section for every heading, each with room for chords. */
+/**
+ * The words are there and the chart is not: a section for every part of them,
+ * with the chords that were written over the words, or else with room for some.
+ */
 export function sectionsFromWords(doc: SongDoc): SongDoc {
-  return splitStanzas(doc.lyrics).reduce<SongDoc>((next, { heading, text }) => {
-    const label = heading ?? 'Verse'
-    // Room for a line in every two bars, in whole rows.
-    const bars = Math.max(4, Math.ceil(sungLines(text).length / 2) * 4)
-    const section = { id: freeId(next, label), label, repeat: 1, bars: Array.from({ length: bars }, () => ({ chords: [] })) }
-    return { ...next, sections: [...next.sections, section] }
-  }, doc)
+  const parts = readSongText(doc.lyrics, doc.meter)
+  // Only a tab, for instance. What somebody wrote does not vanish because of that.
+  if (!parts.length) return doc
+  return parts.reduce<SongDoc>(
+    (next, { label, lines, bars }) => {
+      // Room for a line in every two bars, in whole rows.
+      const room = Math.max(4, Math.ceil(lines.length / 2) * 4)
+      const section = { id: freeId(next, label), label, repeat: 1, bars: bars.length ? bars : Array.from({ length: room }, () => ({ chords: [] })) }
+      return { ...next, sections: [...next.sections, section] }
+    },
+    { ...doc, lyrics: wordsOfParts(parts) },
+  )
 }
 
 /** Once more right after it: chords, notes, words and all. */

@@ -89,13 +89,13 @@ test('what the band has comes from its own book, without asking anybody', async 
   expect(db.tables['songs']).toHaveLength(2)
 })
 
-test('a song that no shop knows is added empty', async ({ page, context }) => {
+test('a song that no shop knows can be written by hand', async ({ page, context }) => {
   const { db, asked } = await open(page, context)
   asked.knows = false
   await field(page).fill('Our Own Tune')
-  await page.getByRole('button', { name: 'Add “Our Own Tune” empty' }).click()
-  await expect(row(page, 'Our Own Tune').getByRole('status')).toContainText('it is empty')
-  expect(db.tables['songs']!.at(-1)).toMatchObject({ title: 'Our Own Tune', artist: null })
+  await page.getByRole('button', { name: 'Blank chart for “Our Own Tune”' }).click()
+  await expect(page.getByLabel('Words and chords')).toBeVisible()
+  await expect.poll(() => db.tables['songs']!.at(-1)).toMatchObject({ title: 'Our Own Tune', artist: null })
 })
 
 test('it can be taken back, also while it is still listening', async ({ page, context }) => {
