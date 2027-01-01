@@ -119,7 +119,7 @@ function Room() {
               ),
             }))}
           />
-          <div className="flex items-center gap-3 lg:ml-auto">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3 sm:gap-x-3 lg:ml-auto">
             <span className="sc-label">Key</span>
             <Stepper
               decreaseLabel="Down a semitone"

@@ -21,7 +21,7 @@ export function Found() {
         <Arrive>
           <OurBand />
         </Arrive>
-        <Arrive after={1} className="grid gap-4">
+        <Arrive after={1} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
           <Find />
           <Show />
         </Arrive>
@@ -165,13 +165,13 @@ const COMING = ['selin', 'wes', 'joss', 'priya']
 function Show() {
   return (
     <div className={cx(CARD, 'flex items-center gap-5')}>
-      <div inert className="@container w-[132px] shrink-0">
+      <div inert className="@container w-[116px] shrink-0 sm:w-[132px]">
         <EventPoster to="/" title="Live at the Cellar" date={nextSaturday()} photo={face('cellar')} className="!bg-sunk" />
       </div>
       <div className="min-w-0">
         <h3 className="m-0 text-[19px] leading-snug">Are you coming?</h3>
         <p className="m-0 mt-1.5 text-[15px] leading-relaxed text-pretty text-ink-2">Send the link. Friends open it and say if they will be there, and you see who.</p>
-        <div className="mt-3.5 flex items-center">
+        <div className="mt-3.5 flex flex-wrap items-center gap-y-2 pl-0.5">
           {COMING.map((name) => (
             <PersonPhoto key={name} instruments={['vocals']} photo={face(name)} size={32} className="-mr-2 outline-3 outline-card first:max-sm:hidden" />
           ))}

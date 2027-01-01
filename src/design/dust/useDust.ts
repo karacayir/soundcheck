@@ -15,7 +15,7 @@ export interface Frame {
 export function useDust(
   mode: Mode,
   frame: (now: number, canvas: HTMLCanvasElement) => Frame,
-  live?: () => boolean,
+  live?: () => boolean | 'slowly',
   /** Smaller than usual, for what is fine. */
   cell = CELL,
 ): RefObject<HTMLCanvasElement | null> {

@@ -1,15 +1,14 @@
 import { KeyRound, MoonStar, Music, Smartphone, Undo2, UserPlus, type LucideIcon } from 'lucide-react'
-import { useCallback, useRef, useState } from 'react'
-import { readable } from '@/design/dust/Atmosphere'
+import { useEffect, useRef, useState } from 'react'
+import { clearOf, readable } from '@/design/dust/Atmosphere'
 import { dustClock, reducedMotion } from '@/design/dust/clock'
-import { Gleam, KeepsGleaming } from '@/design/dust/Gleam'
 import { tempoHeat } from '@/design/dust/heat'
 import { useDust } from '@/design/dust/useDust'
-import { cx } from '@/design/primitives'
 import { useTapTempo } from '@/features/audio/TransportBar'
 import { tick } from '@/lib/haptic'
 import { Arrive } from './Arrive'
 import { useSeen } from './scroll'
+import { SONG } from './story'
 
 const THINGS: ReadonlyArray<{ icon: LucideIcon; title: string; body: string }> = [
   { icon: KeyRound, title: 'No passwords', body: 'You sign in with a code from your email. There is nothing to remember, and nothing to forget before a show.' },
@@ -47,101 +46,157 @@ export function SmallThings() {
   )
 }
 
-/** Before anybody has tapped, it shows how: about as fast as somebody taps a foot. */
-const WAITS_MS = 1250
+/** Where a tap is shown for, as a share of the card: below what it says, and above the number. */
+const HERE = [0.58, 0.52] as const
+/** Four beats, as somebody counts a band in, and four to let it sink in. */
+const COUNTS = 4
+const RESTS = 4
+/** So long a tap can be seen, in seconds. */
+const LASTS = 1.4
+
+interface Landed {
+  x: number
+  y: number
+  at: number
+  force: number
+}
 
 /**
- * Tap along with a song, and here is its tempo. The dust around the pad beats
- * until somebody taps, so that it is clear where. Then it goes on in the tempo
- * and the colour that they tapped: what the grain means everywhere in the app,
- * learned by hand.
+ * Tap along with a song, and here is its tempo. The cloud takes its colour and
+ * jumps with every tap: what the grain means everywhere in the app, learned by
+ * hand. Until somebody does, four beats twinkle where a finger would land.
  */
 function Tap() {
-  const [bpm, setBpm] = useState<number | null>(null)
-  const { tap, taps } = useTapTempo(setBpm)
-  const known = taps > 1 && bpm !== null
-  const [card, seen] = useSeen<HTMLDivElement>('-10% 0px')
+  const [bpm, setBpm] = useState(SONG.tempo!)
+  const { tap, untap } = useTapTempo(setBpm)
+  const [tried, setTried] = useState(false)
+  const [card, seen] = useSeen<HTMLDivElement>('-18% 0px')
 
-  const is = useRef({ heat: 0.86, hit: 0, at: 0, beats: 0 })
-  const last = useRef(0)
-  const latest = useRef({ bpm, known })
-  latest.current = { bpm, known }
-  const wanted = () => (latest.current.known ? tempoHeat(latest.current.bpm!) : 0.86)
-  const dust = useDust(
+  const is = useRef({ heat: tempoHeat(SONG.tempo), hit: 0, at: 0 })
+  const landed = useRef<Landed[]>([])
+  /** When the counting began, and how many have been shown since. */
+  const count = useRef({ from: 0, shown: 0 })
+  const latest = useRef({ bpm, tried, seen })
+  latest.current = { bpm, tried, seen }
+  /** What it was before the last tap, in case that was none. */
+  const before = useRef({ bpm, tried })
+
+  const land = (x: number, y: number, force: number, at: number) => {
+    landed.current = [...landed.current.slice(-3), { x, y, at, force }]
+    is.current.hit = Math.max(is.current.hit, force)
+  }
+
+  const says = useRef<HTMLSpanElement>(null)
+  const number = useRef<HTMLSpanElement>(null)
+  const cloud = useDust(
     'aura',
-    (now) => {
-      const cloud = is.current
-      const dt = Math.min(64, now - cloud.at)
-      cloud.at = now
-      cloud.heat += (wanted() - cloud.heat) * (reducedMotion() ? 1 : 1 - Math.exp(-dt / 260))
-      cloud.hit *= Math.exp(-dt / 300)
-      // It beats by itself, from the last tap on.
-      const beats = Math.floor((now - last.current) / (latest.current.known ? 60_000 / latest.current.bpm! : WAITS_MS))
-      if (beats !== cloud.beats && !reducedMotion()) {
-        cloud.beats = beats
-        if (beats > 0) cloud.hit = Math.max(cloud.hit, 0.62)
-      }
+    (now, canvas) => {
+      const own = is.current
+      const dt = Math.min(64, now - own.at)
+      own.at = now
+      own.heat += (tempoHeat(latest.current.bpm) - own.heat) * (reducedMotion() ? 1 : 1 - Math.exp(-dt / 260))
+      own.hit *= Math.exp(-dt / 260)
       return {
         uniforms: {
-          uHeat: cloud.heat,
+          uHeat: own.heat,
           uSpread: 0.35,
           // Blue is darker than orange, and has to be seen as well.
-          uDensity: 0.34 + 0.3 * (1 - cloud.heat) + 0.34 * cloud.hit,
-          uBlob: [0.5, 0.5, 0.56 + 0.12 * cloud.hit, 0.56 + 0.12 * cloud.hit],
+          uDensity: 0.42 + 0.14 * (1 - own.heat) + 0.4 * own.hit,
+          uBlob: [0.58, 0.56, 0.64 + 0.14 * own.hit, 0.5 + 0.12 * own.hit],
           uAhead: 0,
           uPointer: [0, 0, 0],
+          ...clearOf(canvas, [says.current, number.current]),
         },
       }
     },
-    () => seen,
+    () => is.current.hit > 0.01 || Math.abs(tempoHeat(latest.current.bpm) - is.current.heat) > 0.004,
   )
-  const hit = useCallback(() => {
+  const sparks = useDust(
+    'tap',
+    (now, canvas) => {
+      const [x, y] = [canvas.clientWidth * HERE[0], canvas.clientHeight * HERE[1]]
+      const { bpm, tried, seen } = latest.current
+      const still = reducedMotion()
+      if (!tried && seen && !still) {
+        const counting = count.current
+        if (!counting.from) Object.assign(counting, { from: now + 500, shown: 0 })
+        const beat = Math.floor(((now - counting.from) * bpm) / 60_000)
+        if (beat >= counting.shown) {
+          counting.shown = beat + 1
+          const inBar = beat % (COUNTS + RESTS)
+          // The first is the strongest, as in every bar.
+          if (inBar < COUNTS) land(x, y, inBar === 0 ? 0.8 : 0.6, now)
+        }
+      }
+      // Somebody who wants nothing to move sees where, and not when.
+      const shown: Landed[] = still && !tried ? [{ x, y, at: now - 260, force: 0.9 }] : landed.current
+      return {
+        uniforms: {
+          uHeat: is.current.heat,
+          uSpread: 0.3,
+          uDensity: 1,
+          // Without a colour, like the count-in of a song. The colour is in the cloud.
+          uMono: 1,
+          uTaps: Array.from({ length: 4 }, (_, i) => {
+            const one = shown[i]
+            return one && now - one.at < LASTS * 1000 ? [one.x, one.y, (now - one.at) / 1000, one.force] : [0, 0, 0, 0]
+          }).flat(),
+        },
+      }
+    },
+    () => (seen && !tried) || landed.current.some(({ at }) => performance.now() - at < LASTS * 1000),
+  )
+  useEffect(() => {
+    // Whoever comes back to it hears the count from one.
+    count.current.from = 0
+    if (seen) dustClock().wake()
+  }, [seen])
+
+  const hit = (x: number, y: number) => {
     tick()
-    is.current.hit = 1
-    is.current.beats = 0
-    last.current = performance.now()
+    before.current = { bpm, tried }
+    setTried(true)
+    land(x, y, 1, performance.now())
     tap()
     if (reducedMotion()) requestAnimationFrame(() => dustClock().show())
     else dustClock().wake()
-  }, [tap])
+  }
 
   return (
-    <div ref={card} className="relative flex h-full min-h-[420px] flex-col overflow-hidden rounded-2xl bg-card p-6 sm:p-7">
-      <h3 className="m-0 text-[19px] leading-snug">How fast is that song?</h3>
-      <p className="m-0 mt-1.5 max-w-[40ch] text-[15px] leading-relaxed text-pretty text-ink-2">Put one on and tap along. Nobody has to count, and the chart knows its tempo.</p>
-
-      <div className="relative m-auto size-[190px]">
-        {/* Around the pad and never behind what is read. */}
-        <canvas ref={dust} aria-hidden className="sc-dust absolute -inset-[70px] size-[330px]" />
-        <button
-          type="button"
-          // On the way down: a beat is when the finger lands.
-          onPointerDown={(event) => event.button === 0 && hit()}
-          onKeyDown={(event) => {
-            if ((event.key !== 'Enter' && event.key !== ' ') || event.repeat) return
-            event.preventDefault()
-            hit()
-          }}
-          aria-label={known ? `Tap here, on every beat. ${bpm} beats a minute` : 'Tap here, on every beat'}
-          className="absolute inset-0 grid touch-manipulation place-items-center rounded-full bg-sunk transition-[scale,background-color] duration-200 ease-[var(--ease-smooth)] select-none hover:bg-lift active:scale-[0.95] active:bg-lift active:duration-75"
-        >
-          <Says on={!known}>{taps === 1 ? 'And again' : 'Tap here'}</Says>
-          <Says on={known}>
-            <span className="sc-display sc-num text-[64px] leading-none">{bpm}</span>
-            <span className="mt-1 text-[14px] text-ink-2">beats a minute</span>
-          </Says>
-        </button>
-        <KeepsGleaming value={seen}>
-          <Gleam on={!known} round={95} />
-        </KeepsGleaming>
-      </div>
-
-      <p className="m-0 text-center text-[14px] leading-snug text-ink-3">Slow is blue, fast is orange.</p>
+    <div ref={card} className="h-full">
+      <button
+        type="button"
+        // On the way down: a beat is when the finger lands.
+        onPointerDown={(event) => {
+          if (event.button !== 0) return
+          const box = event.currentTarget.getBoundingClientRect()
+          hit(event.clientX - box.left, event.clientY - box.top)
+        }}
+        // It was the beginning of a scroll.
+        onPointerCancel={() => {
+          untap()
+          landed.current = []
+          setBpm(before.current.bpm)
+          setTried(before.current.tried)
+        }}
+        onKeyDown={(event) => {
+          if ((event.key !== 'Enter' && event.key !== ' ') || event.repeat) return
+          event.preventDefault()
+          const { clientWidth, clientHeight } = event.currentTarget
+          hit(clientWidth * HERE[0], clientHeight * HERE[1])
+        }}
+        aria-label={`Tap along with any song, anywhere here. ${bpm} beats a minute`}
+        className="relative flex h-full min-h-[340px] w-full touch-manipulation flex-col items-start overflow-hidden rounded-2xl bg-card p-6 text-left transition-transform duration-150 ease-[var(--ease-smooth)] select-none active:scale-[0.985] sm:p-7"
+      >
+        <canvas ref={cloud} aria-hidden className="sc-dust absolute inset-0 size-full" />
+        <canvas ref={sparks} aria-hidden className="sc-dust absolute inset-0 size-full" />
+        <span className="relative text-[19px] leading-snug font-medium tracking-[-0.022em]">Tap along with any song</span>
+        <span ref={says} className="relative mt-1.5 text-[15px] leading-relaxed text-pretty text-ink-2">Anywhere here, like a drummer, and you have its tempo.</span>
+        <span ref={number} className="relative mt-auto flex items-baseline gap-2">
+          <span className="sc-display sc-num text-[76px]">{bpm}</span>
+          <span className="text-[15px] text-ink-2">bpm</span>
+        </span>
+      </button>
     </div>
   )
-}
-
-/** One of the things that the pad can say. They take turns in the same place. */
-function Says({ on, children }: { on: boolean; children: React.ReactNode }) {
-  return <span className={cx('sc-tight col-start-1 row-start-1 flex flex-col items-center text-[19px] font-medium transition-opacity duration-300', !on && 'opacity-0')}>{children}</span>
 }

@@ -1,5 +1,6 @@
 import { GripVertical } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { readable } from '@/design/dust/Atmosphere'
 import { River, useRows } from '@/design/dust/River'
 import { tempoHeat } from '@/design/dust/heat'
 import { cx, Num } from '@/design/primitives'
@@ -49,7 +50,8 @@ function Night() {
   const seconds = night.reduce((sum, entry) => sum + (entry.kind === 'song' ? entry.seconds : entry.minutes * 60), 0)
   let number = 0
   return (
-    <div>
+    // The cloud of the page stays out of it. The only grain in here is the tempo.
+    <div ref={readable}>
       <div className="flex items-baseline justify-between gap-4 pb-3">
         <h3 className="m-0 text-[22px]">Running order</h3>
         <span className="text-[14px] text-ink-3">

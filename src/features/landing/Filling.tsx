@@ -107,7 +107,7 @@ export function Filling() {
   }
 
   return (
-    <div className="mx-auto grid max-w-[1080px] gap-y-8 px-5 pt-[4vh] sm:min-h-svh sm:grid-cols-[1fr_minmax(0,530px)] sm:items-center sm:gap-x-12 sm:py-20">
+    <div className="mx-auto grid max-w-[1080px] gap-y-8 px-5 sm:grid-cols-[1fr_minmax(0,530px)] sm:items-center sm:gap-x-12">
       <div ref={readable}>
         <h2 className="sc-display m-0 max-w-[12ch] text-[clamp(38px,6vw,76px)]">“Can we play this one?”</h2>
         <ol className="m-0 mt-5 grid list-none p-0 sm:mt-8 sm:gap-1">
