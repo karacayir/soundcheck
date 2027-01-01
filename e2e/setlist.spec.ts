@@ -28,7 +28,7 @@ test.describe('setlist', () => {
 
     // Whoever plays from a link, without an account, opens the app here.
     await page.goto('/')
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('on the stand')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('The whole band, on the same page.')
     await page.getByRole('link', { name: 'Back to your last setlist' }).click()
     await expect(page).toHaveURL(/\/funky-monkey\/february$/)
   })

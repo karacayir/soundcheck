@@ -269,6 +269,7 @@ The app says so in the settings. It only has to run again to add a name.
 | Playing | [`src/features/audio/arrange.ts`](src/features/audio/arrange.ts) | A song and a bar in, notes out. Pure, so it is tested without sound. |
 | Instruments | [`src/features/audio/sampler.ts`](src/features/audio/sampler.ts) | Plays the recordings in `public/samples/`. |
 | Mix | [`src/features/audio/desk.ts`](src/features/audio/desk.ts) | Faders, a small room, a limiter. |
+| The landing page | [`src/features/landing/`](src/features/landing/) | `story.ts`: the invented band, its song and its week. `scroll.ts`: what follows the scroll. `playheads.ts`: what the time is for everything on it. `tune.ts`: the band that visitors play with. |
 | Design tokens | [`src/design/tokens.css`](src/design/tokens.css) | The five inks, quiet dark surfaces. |
 | Dust | [`src/design/dust/`](src/design/dust/) | One shared WebGL renderer, the clock it runs on, and everything drawn with it. |
 | Type | [`src/design/fonts.css`](src/design/fonts.css) | Geist for words, Geist Mono for data. |
@@ -315,6 +316,23 @@ line along its foot. On a song, dust jumps along the bottom of the screen on eve
 left to right through the bar, colourless until the count-in is over, which
 makes the click readable from the corner of your eye. Below the chord that
 sounds, a thin line of it follows the beat, settles, and blows away.
+
+**Nothing on the landing page is a recording of the app. It is the app.** One song
+goes through the week of a band, from Tuesday's message to Saturday's stage, and what
+is on the screens is the song page, the chart editor, the setlist and the band engine
+themselves. So the page cannot show something that is no longer true, it is sharp at
+every size, and it weighs about 20 KB instead of a few videos. This works because
+charts and words do not ask the audio engine where the song is, but a
+[`Playhead`](src/features/audio/playhead.ts). On a song page that is the engine. Here it
+is also a silent loop, or the scroll. Nothing on the page calls a model or a search: the
+answers of the chat are written in advance, and it says so. Band, song and words are
+made up, so nobody's lyrics are shown to strangers.
+
+**The landing page scrolls like any other.** Nothing takes the scroll over. Three scenes
+stay on the screen while it goes past (`position: sticky`), and only what is drawn
+follows, a breath behind, so that the steps of a mouse wheel are not seen. For anybody
+who asked for less movement, and on a screen that is too low, nothing stays in place and
+everything is there at once.
 
 **There is one cloud, and it stays.** Every page says how warm its light is and where
 it comes from. Going to another one, the same grains drift there and take the new

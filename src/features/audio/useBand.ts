@@ -30,7 +30,7 @@ function loadMixer(): MixerState {
   }
 }
 
-function applyMixer({ levels, muted }: MixerState): void {
+export function applyMixer({ levels, muted }: MixerState): void {
   // Squared, so that the same move of the finger sounds like the same step everywhere.
   for (const fader of FADERS) engine.setLevel(fader, muted[fader] ? 0 : (levels[fader] / NORMAL) ** 2)
 }

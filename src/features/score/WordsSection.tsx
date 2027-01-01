@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { engine } from '@/features/audio/engine'
+import { usePlayhead } from '@/features/audio/playhead'
 import { cx } from '@/design/primitives'
 import type { ScoreChord, ScoreLine, ScoreSection } from '@/features/music/score'
 import { tidy } from '@/features/music/words'
@@ -135,6 +135,7 @@ const Line = memo(function Line({
   actions: ScoreActions
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  const head = usePlayhead()
   const { edit } = actions
   const above = chords && (line.after.length > 0 || line.words.some((word) => word.chord))
 
@@ -146,12 +147,12 @@ const Line = memo(function Line({
     let raf = 0
     const light = () => {
       // Waiting for play to begin here: all of it can be read.
-      const beat = engine.beat ?? (engine.playing ? -Infinity : Infinity)
+      const beat = head.beat ?? (head.playing ? -Infinity : Infinity)
       words.forEach((word, i) => word.toggleAttribute('data-sung', line.words[i]!.at <= beat + 0.3))
-      raf = engine.playing ? requestAnimationFrame(light) : 0
+      raf = head.playing ? requestAnimationFrame(light) : 0
     }
     light()
-    const leave = engine.subscribe(() => {
+    const leave = head.subscribe(() => {
       if (!raf) light()
     })
     return () => {
@@ -159,7 +160,7 @@ const Line = memo(function Line({
       cancelAnimationFrame(raf)
       words.forEach((word) => word.removeAttribute('data-sung'))
     }
-  }, [state, line])
+  }, [state, line, head])
 
   const chordOver = (chord: ScoreChord) => (
     <button

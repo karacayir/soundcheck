@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { engine } from '@/features/audio/engine'
+import { usePlayhead, type Playhead } from '@/features/audio/playhead'
 import { placeAt, type Score } from '@/features/music/score'
 
 /** Where the music is, as far as anything on screen has to know. */
@@ -24,11 +24,10 @@ const NOWHERE: Now = { playing: false, countIn: false, section: null, pass: 0, b
 /** Eyes have to be there before the voice. */
 const AHEAD_S = 0.22
 
-function read(score: Score): Now {
-  const { playing, position } = engine
-  const sounding = engine.beat
-  if (!playing && !engine.cue) return NOWHERE
-  const beat = sounding ?? engine.cue
+function read(score: Score, head: Playhead): Now {
+  const { playing, position, beat: sounding, cue } = head
+  if (!playing && !cue) return NOWHERE
+  const beat = sounding ?? cue
   const place = placeAt(score, beat)
   const early = beat + (position && sounding !== null ? AHEAD_S / position.spb : 0)
   const line = playing
@@ -50,32 +49,33 @@ function read(score: Score): Now {
 
 /** Follows the transport, and only says something when it reaches the next chord, bar or line. */
 export function useNow(score: Score): Now {
-  const [now, setNow] = useState<Now>(() => read(score))
+  const head = usePlayhead()
+  const [now, setNow] = useState<Now>(() => read(score, head))
 
   useEffect(() => {
     let raf = 0
     let told: Partial<Now> = {}
     const look = () => {
-      const next = read(score)
+      const next = read(score, head)
       // Asking React in every frame would keep it from anything that can wait, like another page.
       if ((Object.keys(next) as Array<keyof Now>).some((key) => next[key] !== told[key])) setNow((told = next))
     }
     const loop = () => {
-      engine.poll()
+      head.poll()
       look()
-      raf = engine.playing ? requestAnimationFrame(loop) : 0
+      raf = head.playing ? requestAnimationFrame(loop) : 0
     }
     const wake = () => {
       look()
-      if (engine.playing && !raf) raf = requestAnimationFrame(loop)
+      if (head.playing && !raf) raf = requestAnimationFrame(loop)
     }
     wake()
-    const leave = engine.subscribe(wake)
+    const leave = head.subscribe(wake)
     return () => {
       leave()
       cancelAnimationFrame(raf)
     }
-  }, [score])
+  }, [score, head])
 
   return now
 }

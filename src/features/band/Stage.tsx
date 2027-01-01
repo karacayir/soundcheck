@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useContent } from '@/content'
 import type { Member } from '@/content/types'
@@ -9,7 +10,7 @@ import type { Person } from '@/features/people/types'
 import { personPath } from '@/lib/paths'
 
 /** From the back of the stage to the front, which is nearer and therefore larger. */
-const ROWS: ReadonlyArray<{ depth: Depth; face: string; width: string }> = [
+export const ROWS: ReadonlyArray<{ depth: Depth; face: string; width: string }> = [
   { depth: 2, face: 'size-[60px] sm:size-[84px]', width: 'w-[84px] sm:w-[116px]' },
   { depth: 1, face: 'size-[70px] sm:size-[100px]', width: 'w-[92px] sm:w-[132px]' },
   { depth: 0, face: 'size-[82px] sm:size-[118px]', width: 'w-[102px] sm:w-[150px]' },
@@ -49,13 +50,7 @@ export function Stage({
   let i = 0
 
   return (
-    <div className="relative mx-auto max-w-[820px] px-3 pt-2 pb-14 max-sm:-mx-5 sm:px-6">
-      {/* The light comes from above, and ends at the edge of the stage. */}
-      <div aria-hidden className="absolute inset-x-0 bottom-0 h-full bg-[radial-gradient(50%_46%_at_50%_54%,var(--sc-sunk),transparent)] opacity-80" />
-      <svg aria-hidden viewBox="0 0 100 10" preserveAspectRatio="none" className="absolute inset-x-0 bottom-3 h-7 w-full text-ink/30 [mask-image:linear-gradient(to_right,transparent,#000_25%_75%,transparent)]">
-        <path d="M2 1 Q50 15 98 1" fill="none" stroke="currentColor" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-      </svg>
-
+    <Floor>
       <ul className="sc-cascade relative m-0 flex list-none flex-col gap-5 p-0 sm:gap-8" aria-label="Members">
         {ROWS.filter(({ depth }) => rows[depth].length || vacantAt(depth).length).map(({ depth, face, width }) => (
           <li key={depth} style={{ '--i': i++ * 3 } as React.CSSProperties}>
@@ -113,6 +108,19 @@ export function Stage({
           </li>
         ))}
       </ul>
+    </Floor>
+  )
+}
+
+export function Floor({ children }: { children: ReactNode }) {
+  return (
+    <div className="relative mx-auto max-w-[820px] px-3 pt-2 pb-14 max-sm:-mx-5 sm:px-6">
+      {/* The light comes from above, and ends at the edge of the stage. */}
+      <div aria-hidden className="absolute inset-x-0 bottom-0 h-full bg-[radial-gradient(50%_46%_at_50%_54%,var(--sc-sunk),transparent)] opacity-80" />
+      <svg aria-hidden viewBox="0 0 100 10" preserveAspectRatio="none" className="absolute inset-x-0 bottom-3 h-7 w-full text-ink/30 [mask-image:linear-gradient(to_right,transparent,#000_25%_75%,transparent)]">
+        <path d="M2 1 Q50 15 98 1" fill="none" stroke="currentColor" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+      </svg>
+      {children}
     </div>
   )
 }

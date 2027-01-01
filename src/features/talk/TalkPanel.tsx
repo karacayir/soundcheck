@@ -170,14 +170,19 @@ export function TalkPanel({
   )
 }
 
-function Bubble({ children }: { children: ReactNode }) {
+export function Bubble({ children }: { children: ReactNode }) {
   return <div className="max-w-[60ch] text-[15.5px] leading-relaxed whitespace-pre-wrap text-ink [animation:sc-fade_240ms]">{children}</div>
+}
+
+/** What somebody says themselves. */
+export function Mine({ children }: { children: ReactNode }) {
+  return <div className="ml-auto w-fit max-w-[85%] rounded-[20px] rounded-br-[6px] bg-sunk px-4 py-2.5 text-[15.5px] leading-snug whitespace-pre-wrap [animation:sc-fade_200ms]">{children}</div>
 }
 
 function Said({ message, last, doc, hands, onAgain }: { message: Message; last: boolean; doc: EditState['doc'] | null; hands: Hands; onAgain: () => void }) {
   const { from, text, changed, after, failed } = message
   if (from === 'person') {
-    return <div className="ml-auto max-w-[85%] rounded-[20px] rounded-br-[6px] bg-sunk px-4 py-2.5 text-[15.5px] leading-snug whitespace-pre-wrap [animation:sc-fade_200ms]">{text}</div>
+    return <Mine>{text}</Mine>
   }
   return (
     <div>
@@ -196,7 +201,7 @@ function Said({ message, last, doc, hands, onAgain }: { message: Message; last: 
   )
 }
 
-function Small({ onClick, className, children }: { onClick: () => void; className?: string; children: ReactNode }) {
+export function Small({ onClick, className, children }: { onClick: () => void; className?: string; children: ReactNode }) {
   return (
     <button
       type="button"
@@ -208,7 +213,7 @@ function Small({ onClick, className, children }: { onClick: () => void; classNam
   )
 }
 
-function Doing({ what }: { what: string }) {
+export function Doing({ what }: { what: string }) {
   return (
     <p role="status" className="sc-tight m-0 flex items-center gap-2.5 text-[14px] font-medium text-ink-3 [animation:sc-fade_300ms]">
       <span aria-hidden className="flex gap-1">

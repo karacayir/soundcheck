@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { createStore, useStore } from '@/lib/store'
 import { cx } from '../primitives'
-import { reducedMotion } from './clock'
+import { dustClock, reducedMotion } from './clock'
 import { CELL } from './gl'
 import { useDust } from './useDust'
 
@@ -23,6 +23,8 @@ export interface Air {
   wideBlob: Blob
   /** For a page that opens with nothing else: over the whole first screen. */
   tall: boolean
+  /** Does not go away with the scroll. For a long page that has other light further down. */
+  stays: boolean
 }
 
 const PAGE: Air = {
@@ -32,6 +34,7 @@ const PAGE: Air = {
   blob: [0.85, 0, 0.8, 0.62],
   wideBlob: [0.82, 0, 0.5, 0.85],
   tall: false,
+  stays: false,
 }
 const CLEAR: Air = { ...PAGE, density: 0 }
 
@@ -39,6 +42,10 @@ const air = createStore<Air>(CLEAR)
 
 /** Slow enough to be a drift, and over before anybody has read the title. */
 const SETTLES_MS = 480
+/** Over a page that is scrolled through, nobody should see it happen. */
+const STAYS_MS = 650
+/** Further than this, as a share of the screen, it does not go there over what somebody reads. It thins out, and gathers again in the other place. */
+const FAR = 0.2
 /** A new page stirs it up: the time that goes by in the cloud meanwhile, in seconds. */
 const GUST_S = 2.6
 const GUST_MS = 420
@@ -70,6 +77,11 @@ export function Atmosphere() {
     now.current.gust = 1
   }, [pathname])
 
+  useEffect(() => {
+    if (reducedMotion()) dustClock().show()
+    else dustClock().wake()
+  }, [wanted])
+
   const moving = () => {
     const { air: is, gust } = now.current
     const to = latest.current
@@ -85,16 +97,18 @@ export function Atmosphere() {
       const to = latest.current
       const wide = canvas.clientWidth > 640
       const place = wide ? to.wideBlob : to.blob
-      const k = reducedMotion() ? 1 : 1 - Math.exp(-dt / SETTLES_MS)
+      const k = reducedMotion() ? 1 : 1 - Math.exp(-dt / (to.stays ? STAYS_MS : SETTLES_MS))
       const near = (from: number, goal: number) => from + (goal - from) * k
       // Out of nothing it appears in its place, and does not fly in from the last one.
       const from = is.air.density < 0.01 ? place : is.air.blob
+      const far = k < 1 && to.stays && is.air.density >= 0.01 && Math.hypot(from[0] - place[0], from[1] - place[1]) > FAR
       is.air = {
         ...to,
-        heat: near(is.air.density < 0.01 ? to.heat : is.air.heat, to.heat),
+        heat: far ? is.air.heat : near(is.air.density < 0.01 ? to.heat : is.air.heat, to.heat),
         spread: near(is.air.spread, to.spread),
-        density: near(is.air.density, to.density),
-        blob: [near(from[0], place[0]), near(from[1], place[1]), near(from[2], place[2]), near(from[3], place[3])],
+        // Down to a little less than nothing, or it would never get there.
+        density: far ? Math.max(0, near(is.air.density, -0.05)) : near(is.air.density, to.density),
+        blob: far ? from : [near(from[0], place[0]), near(from[1], place[1]), near(from[2], place[2]), near(from[3], place[3])],
       }
       is.ahead += (is.gust * GUST_S * dt) / GUST_MS
       is.gust *= Math.exp(-dt / GUST_MS)
@@ -127,7 +141,7 @@ export function Atmosphere() {
     <canvas
       ref={ref}
       aria-hidden
-      className={cx(gone ? 'hidden' : 'sc-dust', 'absolute inset-x-0 top-0 -z-[1] w-full print:hidden', wanted.tall ? 'h-dvh' : 'h-[300px] sm:h-[440px]')}
+      className={cx(gone ? 'hidden' : 'sc-dust', wanted.stays ? 'fixed' : 'absolute', 'inset-x-0 top-0 -z-[1] w-full print:hidden', wanted.tall ? 'h-dvh' : 'h-[300px] sm:h-[440px]')}
     />
   )
 }

@@ -8,7 +8,7 @@ import { isNumber, OWN } from '../src/lib/paths.ts'
 
 /** The pictures in public/previews/, and what is written on each (see scripts/previews/). */
 export const CARDS = {
-  site: 'Everything the band needs, on the stand.',
+  site: 'The whole band, on the same page.',
   invite: 'You’re invited.',
   show: 'The whole set, in one link.',
   song: 'Words if you sing. The chart if you play.',
@@ -28,7 +28,7 @@ export type Ask = <Row>(table: string, query: Record<string, string>) => Promise
 /** For every address without a preview of its own, and whenever the database does not answer. */
 export const SITE: Preview = {
   title: 'Soundcheck',
-  description: 'The stage companion for bands: setlist, lyrics, charts, key and tempo.',
+  description: 'Every song your band plays, the way each of you reads it. With a band to practise with at home, and a page that moves by itself on stage.',
   card: 'site',
 }
 

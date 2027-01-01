@@ -46,6 +46,11 @@ class DustClock {
     this.raf = requestAnimationFrame(this.frame)
   }
 
+  /** Once, for somebody who wants nothing to move: what there is to see has changed. */
+  show(): void {
+    for (const drifter of this.drifters) drifter.draw(this.time, performance.now())
+  }
+
   private frame = (now: number): void => {
     const dt = Math.min(64, now - this.last)
     this.last = now

@@ -549,6 +549,54 @@
     color: var(--sc-ink);
   }
 
+  /* --- the landing page --- */
+
+  /* Comes up a little once it is scrolled to. `--after` is its place in line. */
+  .sc-come {
+    opacity: 0;
+    transform: translateY(26px);
+    transition:
+      opacity 900ms var(--ease-smooth),
+      transform 1100ms var(--ease-smooth);
+    transition-delay: calc(var(--after, 0) * 90ms);
+  }
+
+  .sc-come[data-here] {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* Settles out of the grain: each step has all the grains of the one before (see tiles.ts). */
+  [data-grain='none'] {
+    visibility: hidden;
+  }
+
+  [data-grain='25'] {
+    mask-image: var(--sc-dust-25);
+  }
+
+  [data-grain='50'] {
+    mask-image: var(--sc-dust-50);
+  }
+
+  [data-grain='75'] {
+    mask-image: var(--sc-dust-75);
+  }
+
+  /* Something with a screen: a frame that is a little lighter where the light comes from. */
+  .sc-device {
+    padding: var(--sc-frame, 6px);
+    border-radius: var(--sc-round, 40px);
+    background: linear-gradient(165deg, var(--sc-lift), var(--sc-sunk) 28%, var(--sc-card) 68%, var(--sc-sunk));
+    box-shadow:
+      0 50px 90px -30px rgb(0 0 0 / 0.9),
+      0 20px 40px -24px rgb(0 0 0 / 0.8);
+  }
+
+  .sc-device > * {
+    border-radius: calc(var(--sc-round, 40px) - var(--sc-frame, 6px));
+  }
+
   .sc-sh-lg {
     box-shadow: var(--sc-sh-lg);
   }
