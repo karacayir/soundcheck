@@ -6,7 +6,7 @@
  * through light and not as television static.
  */
 /** What is drawn. Each is a program of its own, because some machines work out every branch of a shader, used or not. */
-export type Mode = 'aura' | 'river' | 'beat'
+export type Mode = 'aura' | 'river' | 'beat' | 'edge'
 
 /** Used by both: the corners decide where a cloud is, the pixels what a grain looks like. */
 const COMMON = `
@@ -48,6 +48,7 @@ const CORNER: Record<Mode, string> = {
   aura: 'cloud(uv * uSize, uv)',
   river: 'vec2(0.0)',
   beat: 'vec2(fbm(vec2(uv.x * uSize.x / 90.0, (1.0 - uv.y) * 2.2 - uTime * 0.5)))',
+  edge: 'vec2(0.0)',
 }
 
 /** What is worked out for every pixel, by kind. */
@@ -81,6 +82,29 @@ vec4 colour(vec2 cell, vec2 uv) {
   float d = (1.0 - smoothstep(height * 0.1, height, up)) * uDensity;
   return grain(cell, d, uHeat + (n - 0.5) * uSpread * 2.0);
 }`,
+  // Around a box with round corners. Two places where it is brighter go around, one behind the other.
+  edge: `
+vec4 colour(vec2 cell, vec2 uv) {
+  float px = uEdge.z;
+  vec2 p = (cell + 0.5 - uSize * 0.5) * px;
+  vec2 box = uSize * 0.5 * px - uEdge.x;
+  float r = min(uEdge.y, min(box.x, box.y));
+  vec2 q = abs(p) - box + r;
+  float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+  // Most of it is the inside, where there is nothing.
+  if (d < -8.0) return vec4(0.0);
+  vec2 side = box - abs(p);
+  float s = side.y < side.x
+    ? (p.y > 0.0 ? box.x + p.x : 3.0 * box.x + 2.0 * box.y - p.x)
+    : (p.x > 0.0 ? 2.0 * box.x + box.y - p.y : 4.0 * box.x + 3.0 * box.y + p.y);
+  float at = s / (4.0 * (box.x + box.y));
+  float n = fbm(p / 34.0 + vec2(uTime * 0.16, -uTime * 0.11));
+  float bright = pow(0.5 + 0.5 * cos(6.2831853 * (2.0 * at - uEdge.w)), 3.0);
+  float here = smoothstep(0.0, 0.16, uDrawn.x * 1.16 - min(at, 1.0 - at) * 2.0);
+  float wide = d < 0.0 ? 1.0 : 0.9 + (0.9 + 2.8 * bright) * n + 9.0 * uDrawn.y;
+  float density = exp(-d * d / (wide * wide)) * (0.15 + 0.23 * n + 0.44 * bright);
+  return grain(cell, density * here * (1.0 - uDrawn.y) * uDensity, uHeat + (n - 0.5) * uSpread * 2.0);
+}`,
 }
 
 /**
@@ -96,6 +120,8 @@ varying vec2 vCloud;     // aura: how much dust, and how warm. beat: the noise
 uniform vec4 uBlob;      // centre, radii (fractions of the canvas)
 uniform vec3 uPointer;   // position in cells, strength
 uniform float uAhead;    // time that went by faster than on the clock
+uniform float uHush;     // how much it keeps away from words
+uniform vec4 uQuiet[6];  // where those are: left, top, right, bottom, in cells
 
 vec2 cloud(vec2 cell, vec2 uv) {
   vec2 p = cell / 285.0;
@@ -113,6 +139,12 @@ vec2 cloud(vec2 cell, vec2 uv) {
   float d = body * body * smoothstep(0.2, 0.66, n) * uDensity;
   d *= smoothstep(0.0, 0.18, 1.0 - uv.y);
   d *= 1.0 - near * 0.8;
+  if (uHush > 0.0) {
+    for (int i = 0; i < 6; i++) {
+      vec2 off = max(max(uQuiet[i].xy - cell, cell - uQuiet[i].zw), 0.0);
+      d *= 1.0 - uHush * (1.0 - smoothstep(6.0, 84.0, length(off)));
+    }
+  }
   return vec2(d, uHeat + (q.x - 0.5) * uSpread * 2.4);
 }
 
@@ -136,6 +168,8 @@ uniform vec4 uBeatAt;    // beat: where the last four landed, 0-1
 uniform vec4 uBeatForce; // beat: how much of each is left
 uniform float uProgress; // beat: how far through the song
 uniform float uMono;     // beat: 1 while counting in
+uniform vec4 uEdge;      // edge: room around the box, its corners, a cell in pixels, where it is brighter
+uniform vec2 uDrawn;     // edge: how much of it is there, and how much of it has blown away
 
 // Grains only ever take one of the three inks. Neighbours mix in the eye, so
 // blue into orange never turns to mud on the way.

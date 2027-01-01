@@ -1,15 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { cx, Num } from '@/design/primitives'
 import { PlayheadContext, type Playhead } from '@/features/audio/playhead'
-import { scoreOf, type Score, type ScoreSection } from '@/features/music/score'
+import { scoreOf, type Score } from '@/features/music/score'
 import { transposeKey } from '@/features/music/transpose'
 import { ChordsSection } from '@/features/score/ChordsSection'
 import { SongMap } from '@/features/score/SongMap'
-import type { Marked, ScoreActions } from '@/features/score/types'
+import type { ScoreActions } from '@/features/score/types'
 import { useNow } from '@/features/score/useNow'
 import { glide } from '@/features/score/walk'
 import { WordsSection } from '@/features/score/WordsSection'
-import type { Song } from '@/content/types'
 import { RESTING } from './playheads'
 import { useSeen } from './scroll'
 import { SONG, type Look } from './story'
@@ -71,7 +70,7 @@ const LINE_AT = { words: 0.36, bars: 0.3 }
 const GLIDE_S = 0.9
 
 /** A song the way one person reads it, moving along with the music by itself. */
-export function Sheet({ look, score, actions = UNTOUCHED, marked }: { look: Look; score: Score; actions?: ScoreActions; marked?: ((section: ScoreSection) => Marked) | undefined }) {
+export function Sheet({ look, score, actions = UNTOUCHED }: { look: Look; score: Score; actions?: ScoreActions }) {
   const { view, size = 30, chords = false, words = false, map = false } = look
   const now = useNow(score)
   const window_ = useRef<HTMLDivElement>(null)
@@ -134,7 +133,7 @@ export function Sheet({ look, score, actions = UNTOUCHED, marked }: { look: Look
               now: now.section === section.id ? now : null,
               line: i === lineSection ? now.line : null,
               picked: null,
-              marked: marked?.(section),
+              marked: null,
               actions,
             }
             return view === 'words' ? (
@@ -150,18 +149,18 @@ export function Sheet({ look, score, actions = UNTOUCHED, marked }: { look: Look
 }
 
 /** The same with its title, its key and its tempo, as it is on a device. */
-export function SongPage({ look, song = SONG, marked }: { look: Look; song?: Song; marked?: (section: ScoreSection) => Marked }) {
+export function SongPage({ look }: { look: Look }) {
   const { up = 0 } = look
-  const score = useMemo(() => scoreOf(song, up), [song, up])
+  const score = useMemo(() => scoreOf(SONG, up), [up])
   return (
     <div className="flex h-full flex-col px-7 pt-8">
       <div className="flex items-baseline gap-3 pb-4">
-        <h3 className="sc-tight m-0 min-w-0 flex-1 truncate text-[24px] leading-tight">{song.title}</h3>
-        <Num className={cx('text-[16px] font-semibold', up ? 'text-accent' : 'text-ink')}>{transposeKey(song.key, up)}</Num>
-        <Num className="text-[14px] text-ink-3">{song.tempo}</Num>
+        <h3 className="sc-tight m-0 min-w-0 flex-1 truncate text-[24px] leading-tight">{SONG.title}</h3>
+        <Num className={cx('text-[16px] font-semibold', up ? 'text-accent' : 'text-ink')}>{transposeKey(SONG.key, up)}</Num>
+        <Num className="text-[14px] text-ink-3">{SONG.tempo}</Num>
       </div>
       <div className="min-h-0 flex-1">
-        <Sheet look={look} score={score} marked={marked} />
+        <Sheet look={look} score={score} />
       </div>
     </div>
   )

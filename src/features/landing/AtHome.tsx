@@ -1,9 +1,9 @@
-import { Loader2 } from 'lucide-react'
+import { Loader2, Pause, Play } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { dustClock } from '@/design/dust/clock'
 import { riverSamples, tempoHeat } from '@/design/dust/heat'
 import { useDust } from '@/design/dust/useDust'
-import { cx, Segmented, Stepper } from '@/design/primitives'
+import { Button, cx, Segmented, Stepper } from '@/design/primitives'
 import { instrumentsOf } from '@/features/audio/arrange'
 import type { Channel } from '@/features/audio/desk'
 import { engine } from '@/features/audio/engine'
@@ -14,9 +14,8 @@ import { InstrumentIcon } from '@/features/people/InstrumentIcon'
 import { tick } from '@/lib/haptic'
 import { Facts, Telling } from './Arrive'
 import { InTime, Sheet } from './Device'
-import { HearButton } from './Hero'
 import { SONG } from './story'
-import { AS_WRITTEN, change, hear, loop, tune, useTune } from './tune'
+import { AS_WRITTEN, change, hear, hush, loop, tune, useInReach, useSounding, useTune } from './tune'
 
 const STYLES: readonly StyleId[] = ['disco', 'funk', 'rock', 'reggae']
 const SEATS: ReadonlyArray<{ channel: Channel; plays: string; label: string }> = [
@@ -28,10 +27,10 @@ const SEATS: ReadonlyArray<{ channel: Channel; plays: string; label: string }> =
 /** As far as it still sounds like the same instruments. */
 const FURTHEST = 6
 
-export function Thursday() {
+export function AtHome() {
   return (
     <div className="mx-auto max-w-[1080px] px-5">
-      <Telling when="Thursday, 22:10" title="Home alone, with the whole band.">
+      <Telling title="Home alone, with the whole band.">
         Every chart can be played. Drums, bass, guitar and keys play it from top to bottom, in your key and at your tempo. Take yourself out, and play along.
       </Telling>
       <Room />
@@ -105,7 +104,7 @@ function Room() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-4 bg-sunk/45 p-3 sm:p-5">
-          <HearButton>Play</HearButton>
+          <PlayButton />
           <Segmented
             className="w-full max-w-[380px] sm:w-[340px]"
             value={fetching ?? style}
@@ -152,6 +151,20 @@ function Room() {
         </div>
       </div>
     </InTime>
+  )
+}
+
+function PlayButton() {
+  const sounding = useSounding()
+  const on = sounding !== 'quiet'
+  const ref = useInReach()
+  return (
+    <Button ref={ref} size="lg" aria-busy={sounding === 'coming' || undefined} onClick={() => (on ? hush() : void hear())} className="!h-13 !gap-3 !pr-7 !pl-2 !text-[16.5px]">
+      <span aria-hidden className={cx('flex size-9 items-center justify-center rounded-full transition-colors duration-300', on ? 'bg-accent text-on-accent' : 'bg-ink text-bg', sounding === 'coming' && 'animate-pulse')}>
+        {on ? <Pause size={14} strokeWidth={0} fill="currentColor" /> : <Play size={14} strokeWidth={0} fill="currentColor" className="ml-0.5" />}
+      </span>
+      {on ? 'Stop' : 'Play'}
+    </Button>
   )
 }
 

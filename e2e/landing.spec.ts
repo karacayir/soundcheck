@@ -37,11 +37,12 @@ test('the whole week can be scrolled through, and nobody is asked for anything',
   page.on('request', (request) => asked.push(request.url()))
   page.on('pageerror', (error) => broken.push(error.message))
   await page.goto('/')
-  for (const id of ['the-week', 'tuesday', 'bring', 'wednesday', 'thursday', 'friday', 'saturday', 'concert', 'sunday', 'small-things', 'come-in']) {
+  for (const id of ['the-week', 'filling', 'bring', 'everybody', 'at-home', 'changes', 'the-night', 'found', 'small-things', 'come-in']) {
     await scrollTo(page, id)
     await expect(page.locator(`#${id}`).getByRole('heading').or(page.locator(`#${id} p`)).first()).toBeInViewport()
   }
-  // Nothing sticks out at the side.
+  // Nothing sticks out at the side, also not what the page would hide.
+  expect(await page.evaluate(() => [...document.querySelectorAll('main > section')].filter((el) => el.scrollWidth > el.clientWidth + 1 && el.id !== 'hello').map((el) => el.id))).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0)
   expect(broken).toEqual([])
   // No model, no search, no shop: only files of the app itself.
@@ -52,34 +53,36 @@ test('the whole week can be scrolled through, and nobody is asked for anything',
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
 })
 
-test.describe('what the scroll does', () => {
-  test('a title turns into a chart, and back', async ({ page }) => {
+test.describe('what happens by itself', () => {
+  test('a title turns into a chart as soon as somebody sees it, and a tap goes back to a step', async ({ page }) => {
+    test.slow()
     await page.goto('/')
-    const scene = page.locator('#tuesday')
+    const scene = page.locator('#filling')
     const step = scene.locator('[aria-current="step"]')
     const chord = scene.locator('[data-bar="verse-1:0"] > *').first()
-
-    await scrollTo(page, 'tuesday', 0.4)
+    await expect(chord).toHaveCSS('opacity', '0')
     await expect(step).toHaveText('Type the title.')
-    await expect(scene.getByText('two streets over', { exact: true }).first()).toBeVisible()
-    await expect(chord).toBeHidden()
 
-    await scrollTo(page, 'tuesday', 2.9)
-    await expect(step).toHaveText('Then a chord for every bar.')
-    await expect(chord).toBeVisible()
-    await expect(scene.getByText('not checked')).toBeVisible()
+    await scene.locator('ol').evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 90))
+    await expect(scene.getByText('two streets over', { exact: true }).first()).toBeVisible({ timeout: 10_000 })
+    await expect(step).toHaveText('Then a chord for every bar.', { timeout: 30_000 })
+    await expect(scene.getByText('not checked')).toHaveCSS('opacity', '1', { timeout: 30_000 })
+    await expect(chord).toHaveCSS('opacity', '1')
+    // And then it is played.
+    await expect(scene.locator('[data-now="bar"]').first()).toBeVisible()
 
-    await scrollTo(page, 'tuesday', 1.1)
+    await scene.getByRole('group', { name: 'Steps' }).getByRole('button', { name: 'The words come first.' }).click()
     await expect(step).toHaveText('The words come first.')
-    await expect(chord).toBeHidden()
+    await expect(chord).toHaveCSS('opacity', '0')
+    await expect(step).toHaveText('Then a chord for every bar.', { timeout: 30_000 })
   })
 
   test('everybody in the band has their own page of the song', async ({ page }) => {
     await page.goto('/')
-    const open = page.locator('#wednesday [data-on]')
-    await scrollTo(page, 'wednesday', 0.1)
+    const open = page.locator('#everybody [data-on]')
+    await scrollTo(page, 'everybody', 0.1)
     await expect(open).toHaveAttribute('data-page', 'vocals')
-    await scrollTo(page, 'wednesday', 2.5)
+    await scrollTo(page, 'everybody', 2.5)
     await expect(open).toHaveAttribute('data-page', 'keys')
 
     // Whoever taps a person is taken to their part of the scroll.
@@ -90,27 +93,21 @@ test.describe('what the scroll does', () => {
     await expect(open.locator('[data-bar="verse-1:0"]')).toContainText('E')
   })
 
-  test('on stage the words light up as they are scrolled past', async ({ page }) => {
-    await page.goto('/')
-    const line = page.locator('#concert [data-now="line"]')
-    await scrollTo(page, 'concert', 1.2)
-    await expect(line).toHaveCount(1)
-    const early = await line.textContent()
-    await page.evaluate(() => window.scrollBy(0, window.innerHeight * 1.6))
-    await expect(line).not.toHaveText(early!)
-    await expect(page.getByText('No connection')).toBeVisible()
-  })
-
   test('with less movement everything is there at once, and nothing holds the page', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/')
-    await page.locator('#tuesday').scrollIntoViewIfNeeded()
-    await expect(page.locator('#tuesday [data-bar="verse-1:0"] > *').first()).toBeVisible()
+    await page.locator('#filling').scrollIntoViewIfNeeded()
+    await expect(page.locator('#filling [data-bar="verse-1:0"] > *').first()).toBeVisible()
     for (const says of ['Type the title.', 'Then a chord for every bar.']) await expect(page.getByText(says)).toBeVisible()
     await page.getByRole('group', { name: 'Whose page' }).getByRole('button', { name: /Ruth/ }).click()
-    await expect(page.locator('#wednesday [data-on]')).toHaveAttribute('data-page', 'bass')
-    await expect(page.getByText('Scroll, and you are the one who plays.')).toHaveCount(0)
-    expect(await page.locator('#concert').evaluate((el) => el.querySelectorAll('.sticky').length)).toBe(0)
+    await expect(page.locator('#everybody [data-on]')).toHaveAttribute('data-page', 'bass')
+    expect(await page.locator('main').evaluate((el) => el.querySelectorAll('.sticky').length)).toBe(0)
+    // The conversation does not go by itself either. It shows what it is about.
+    const talk = page.locator('#changes [data-phase]')
+    await talk.scrollIntoViewIfNeeded()
+    await expect(talk).toHaveAttribute('data-phase', 'told')
+    await expect(talk.getByText('12 changes, not saved yet')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Pause the example' })).toHaveCount(0)
   })
 })
 
@@ -121,46 +118,60 @@ test.describe('what can be played with', () => {
 
   test('the band plays, all the way down the page, and stops', async ({ page }) => {
     await page.goto('/')
-    await page.getByRole('button', { name: 'Hear it play' }).click()
-    await expect(page.locator('#hello').getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
+    // Nothing makes a sound before somebody has seen what it is.
+    await expect(page.locator('#hello').getByRole('button', { name: /^(Hear it )?play$/i })).toHaveCount(0)
+    await scrollTo(page, 'at-home', 0.4)
+    const play = page.locator('#at-home').getByRole('button', { name: 'Play', exact: true })
+    await play.click()
+    await expect(page.locator('#at-home').getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
     const bar = page.getByRole('group', { name: 'Now playing' })
     // There is a button for it on the screen already.
     await expect(bar).toHaveCount(0)
-    await scrollTo(page, 'the-week', 0.5)
-    await expect(bar).toBeVisible()
 
-    await scrollTo(page, 'thursday', 0.4)
     const band = page.getByRole('group', { name: 'The band' })
     await band.getByRole('button', { name: 'Bass, playing', exact: true }).click()
     await expect(band.getByRole('button', { name: 'Bass, not playing' })).toHaveAttribute('aria-pressed', 'false')
-    await page.locator('#thursday').getByRole('tab', { name: 'Reggae' }).click()
-    await expect(page.locator('#thursday').getByRole('tab', { name: 'Reggae' })).toHaveAttribute('aria-selected', 'true')
+    await page.locator('#at-home').getByRole('tab', { name: 'Reggae' }).click()
+    await expect(page.locator('#at-home').getByRole('tab', { name: 'Reggae' })).toHaveAttribute('aria-selected', 'true')
     await page.getByRole('button', { name: 'Up a semitone' }).click()
-    await expect(page.locator('#thursday [data-bar="verse-1:0"]')).toContainText('E♭')
+    await expect(page.locator('#at-home [data-bar="verse-1:0"]')).toContainText('E♭')
 
-    await scrollTo(page, 'saturday')
+    await scrollTo(page, 'the-night')
+    await expect(bar).toBeVisible()
     await bar.getByRole('button', { name: 'Stop Two Streets Over' }).click()
     await expect(bar).toHaveCount(0)
     // None of it is kept for the songs of whoever this is.
     expect(await page.evaluate(() => localStorage.getItem('soundcheck:mixer:v2'))).toBeNull()
   })
 
-  test('the chart does what is said to it, and it can be saved', async ({ page }) => {
+  test('the chart does what is said to it, shows what it changed, and goes on', async ({ page }) => {
+    test.setTimeout(120_000)
     await page.goto('/')
-    await scrollTo(page, 'friday', 0.5)
-    const scene = page.locator('#friday')
-    await expect(scene.getByText('12 changes, not saved yet')).toBeVisible()
-    await expect(scene.locator('[data-bar="chorus-3:0"]')).toContainText('A♭')
-    await scene.getByRole('button', { name: 'Play the intro twice' }).click()
-    await expect(scene.getByText('13 changes, not saved yet')).toBeVisible()
-    await scene.getByRole('button', { name: 'Save' }).click()
-    await expect(scene.getByText(/not saved yet/)).toBeHidden()
-    await expect(scene.getByText('Saved. The whole band has it now.')).toBeVisible()
+    const talk = page.locator('#changes [data-phase]')
+    await expect(talk).toHaveAttribute('data-phase', 'typing')
+    await talk.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 120))
+    await expect(talk).toHaveAttribute('data-phase', 'told', { timeout: 40_000 })
+    await expect(talk.getByText('12 changes, not saved yet')).toBeVisible()
+    await expect(talk.locator('[data-bar="chorus-3:0"]')).toContainText('A♭')
+    await expect(talk.locator('[data-gleam="on"]')).toHaveCount(2)
+
+    // Whoever wants to read it can hold it.
+    await page.getByRole('button', { name: 'Pause the example' }).click()
+    await expect(talk).toHaveAttribute('data-phase', 'told')
+    await page.waitForTimeout(7000)
+    await expect(talk).toHaveAttribute('data-phase', 'told')
+    await page.getByRole('button', { name: 'Go on with the example' }).click()
+    await expect(talk).toHaveAttribute('data-phase', 'saved', { timeout: 20_000 })
+    await expect(talk.locator('[data-gleam]')).toHaveCount(0)
+
+    // The next thing is said to what was just saved.
+    await expect(talk).toHaveAttribute('data-turn', '1', { timeout: 20_000 })
+    await expect(talk.locator('[data-bar="chorus-3:0"]')).toContainText('A♭')
   })
 
   test('the keyboard gets to the band without every bar on the way', async ({ page }) => {
     await page.goto('/')
-    await scrollTo(page, 'thursday', 0.4)
+    await scrollTo(page, 'at-home', 0.4)
     await page.getByRole('button', { name: 'Skip the chart' }).focus()
     await page.keyboard.press('Enter')
     await page.keyboard.press('Tab')
@@ -181,7 +192,7 @@ test.describe('what can be played with', () => {
 
   test('the night can be put in another order', async ({ page }) => {
     await page.goto('/')
-    await scrollTo(page, 'saturday', 0.4)
+    await scrollTo(page, 'the-night', 0.4)
     const rows = page.getByRole('list', { name: 'Running order' }).getByRole('listitem')
     await expect(rows.first()).toContainText('Kettle On')
     await rows.first().focus()
@@ -202,13 +213,20 @@ test.describe('what can be played with', () => {
   test('a search finds what was asked for', async ({ page }) => {
     await page.goto('/')
     await page.getByRole('button', { name: 'a drummer in london' }).click()
-    await expect(page.locator('#sunday').getByText('Joss Ferreira')).toBeVisible()
-    await expect(page.locator('#sunday').getByText('Corner Brass')).toHaveCount(0)
+    await expect(page.locator('#found').getByText('Joss Ferreira')).toBeVisible()
+    await expect(page.locator('#found').getByText('Corner Brass')).toHaveCount(0)
+  })
+
+  test('the people on the page have faces, and the bands have logos', async ({ page }) => {
+    await page.goto('/')
+    await scrollTo(page, 'found', 0.4)
+    const pictures = page.locator('#found img')
+    await expect.poll(() => pictures.evaluateAll((all) => all.length >= 11 && all.every((img) => (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0))).toBe(true)
   })
 
   test('a tempo can be tapped', async ({ page }) => {
     await page.goto('/')
-    const pad = page.getByRole('button', { name: /^Tap the tempo/ })
+    const pad = page.getByRole('button', { name: /^Tap here/ })
     await pad.scrollIntoViewIfNeeded()
     // Compared with when they landed: a busy machine taps slower than it was told to.
     const tapped = await pad.evaluate(async (el) => {
@@ -222,6 +240,6 @@ test.describe('what can be played with', () => {
     })
     const shown = async () => Number(/\d+/.exec((await pad.getAttribute('aria-label'))!)![0])
     await expect.poll(async () => Math.abs((await shown()) - tapped)).toBeLessThan(3)
-    expect(await shown()).not.toBe(112)
+    await expect(pad).toContainText('beats a minute')
   })
 })

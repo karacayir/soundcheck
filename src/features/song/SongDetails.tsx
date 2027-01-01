@@ -2,6 +2,7 @@ import { ArrowDownLeft, ArrowUpRight, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useContent } from '@/content'
 import type { SetlistItem, Song } from '@/content/types'
+import { Gleam } from '@/design/dust/Gleam'
 import { Callout, Chip, SectionHead, cx } from '@/design/primitives'
 import { GrowingText } from '@/features/score/GrowingText'
 import type { Marks } from './changes'
@@ -86,7 +87,8 @@ export function SongDetails({
       {(song.notes || change) && (
         <section>
           <SectionHead title="Notes" />
-          <div className={cx('relative text-[15px] leading-relaxed whitespace-pre-wrap text-ink-2', change && 'sc-card p-4', marks?.was.notes !== undefined && 'sc-marked')}>
+          <div className={cx('relative text-[15px] leading-relaxed whitespace-pre-wrap text-ink-2', change && 'sc-card p-4')}>
+            <Gleam on={marks?.was.notes !== undefined} round={22} />
             {text('notes', 'Notes', 'Anything else the band should know', song.notes)}
           </div>
         </section>
@@ -136,7 +138,8 @@ function SongNote({ text, onChange }: { text: string; onChange: (text: string) =
 function TransitionCard({ icon, direction, changed, children }: { icon: 'in' | 'out'; direction: string; changed: boolean; children: ReactNode }) {
   const Icon = icon === 'in' ? ArrowDownLeft : ArrowUpRight
   return (
-    <div className={cx('sc-card relative p-4', changed && 'sc-marked')}>
+    <div className="sc-card relative p-4">
+      <Gleam on={changed} round={22} />
       <div className="sc-label mb-1.5 flex items-center gap-1.5">
         <Icon size={13} strokeWidth={2.25} /> {direction}
       </div>

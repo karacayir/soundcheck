@@ -3,21 +3,21 @@ import { useEffect, useState } from 'react'
 import { cx } from '@/design/primitives'
 import { EventPoster } from '@/features/band/EventPoster'
 import { Floor, ROWS } from '@/features/band/Stage'
-import { InstrumentIcon } from '@/features/people/InstrumentIcon'
 import { instrumentOf } from '@/features/people/instruments'
 import { playsLine } from '@/features/people/lists'
 import { BandPhoto, PersonPhoto } from '@/features/people/Portrait'
 import { Arrive, Telling } from './Arrive'
+import { face, LOGOS } from './people'
 import { useCalm, useSeen } from './scroll'
 import { BAND, nextSaturday, PLAYERS } from './story'
 
-export function Sunday() {
+export function Found() {
   return (
     <div className="mx-auto max-w-[1080px] px-5">
-      <Telling when="Sunday, 11:30" title="“Who was that band?”">
+      <Telling title="“Who was that band?”">
         Bands, musicians and shows all have a page of their own, with a short address to send around. So the audience finds you, and you find the drummer you need next time.
       </Telling>
-      <div className="mt-10 grid gap-4 sm:mt-14 lg:grid-cols-[1.35fr_1fr]">
+      <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-4 sm:mt-14 lg:grid-cols-[1.35fr_1fr]">
         <Arrive>
           <OurBand />
         </Arrive>
@@ -37,7 +37,7 @@ function OurBand() {
   return (
     <div className={cx(CARD, 'flex h-full flex-col overflow-hidden')}>
       <div className="flex items-center gap-4">
-        <BandPhoto name={BAND.name} size={60} className="!bg-lift" />
+        <BandPhoto name={BAND.name} photo={LOGOS[BAND.name]} size={64} className="!bg-lift" />
         <div className="min-w-0">
           <h3 className="m-0 text-[24px] leading-tight sm:text-[28px]">{BAND.name}</h3>
           <p className="m-0 mt-0.5 text-[14.5px] text-ink-3">{BAND.city}</p>
@@ -46,12 +46,12 @@ function OurBand() {
       <div className="my-auto pt-9">
         <Floor>
           <ul aria-label="Members" className="relative m-0 flex list-none flex-col gap-5 p-0 sm:gap-7">
-            {ROWS.map(({ depth, face, width }) => (
+            {ROWS.map(({ depth, face: size, width }) => (
               <li key={depth}>
                 <ul className="m-0 flex list-none flex-wrap items-start justify-center gap-x-1 p-0 sm:gap-x-3">
                   {PLAYERS.filter((player) => instrumentOf(player.plays).depth === depth).map((player) => (
                     <li key={player.name} className={cx('flex flex-col items-center text-center', width)}>
-                      <PersonPhoto instruments={[player.plays]} className={cx(face, '!bg-lift')} />
+                      <PersonPhoto instruments={[player.plays]} photo={face(player.name)} className={cx(size, '!bg-lift')} />
                       <span className="sc-tight mt-2 text-[14.5px] font-medium sm:text-[16px]">{player.name}</span>
                       <span className="text-[13px] text-ink-3">{instrumentOf(player.plays).label}</span>
                     </li>
@@ -130,7 +130,7 @@ function Find() {
             style={{ transitionDelay: found ? `${i * 70}ms` : '0ms' }}
             className={cx('flex h-[62px] items-center gap-3.5 px-1 transition-[opacity,transform] ease-[var(--ease-smooth)]', found ? 'duration-600' : 'translate-y-2 opacity-0 duration-150')}
           >
-            {hit.plays ? <PersonPhoto instruments={hit.plays} size={44} /> : <BandPhoto name={hit.name} size={44} />}
+            {hit.plays ? <PersonPhoto instruments={hit.plays} photo={face(hit.name.split(' ')[0]!)} size={46} /> : <BandPhoto name={hit.name} photo={LOGOS[hit.name]} size={46} />}
             <span className="min-w-0 flex-1">
               <span className="sc-tight block truncate text-[16px] leading-snug font-medium">{hit.name}</span>
               <span className="block truncate text-[13.5px] text-ink-3">{[hit.plays && playsLine(hit.plays), hit.about].filter(Boolean).join(' · ')}</span>
@@ -159,19 +159,24 @@ function Find() {
   )
 }
 
+const COMING = ['selin', 'wes', 'joss', 'priya']
+
 /** A show that is always next Saturday. */
 function Show() {
   return (
     <div className={cx(CARD, 'flex items-center gap-5')}>
       <div inert className="@container w-[132px] shrink-0">
-        <EventPoster to="/" title="Live at the Cellar" date={nextSaturday()} className="!bg-sunk" />
+        <EventPoster to="/" title="Live at the Cellar" date={nextSaturday()} photo={face('cellar')} className="!bg-sunk" />
       </div>
-      <div>
+      <div className="min-w-0">
         <h3 className="m-0 text-[19px] leading-snug">Are you coming?</h3>
         <p className="m-0 mt-1.5 text-[15px] leading-relaxed text-pretty text-ink-2">Send the link. Friends open it and say if they will be there, and you see who.</p>
-        <p className="sc-num m-0 mt-3 flex items-center gap-1.5 text-[13px] text-ink-3">
-          <InstrumentIcon id="vocals" size={15} /> /{BAND.address}/1207
-        </p>
+        <div className="mt-3.5 flex items-center">
+          {COMING.map((name) => (
+            <PersonPhoto key={name} instruments={['vocals']} photo={face(name)} size={32} className="-mr-2 outline-3 outline-card first:max-sm:hidden" />
+          ))}
+          <span className="sc-tight ml-4.5 text-[14px] font-medium whitespace-nowrap text-ink-2">41 are coming</span>
+        </div>
       </div>
     </div>
   )

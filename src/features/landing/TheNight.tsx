@@ -11,10 +11,10 @@ import { NIGHT, type Entry } from './story'
 
 const nameOf = (entry: Entry) => (entry.kind === 'song' ? entry.song : entry.title)
 
-export function Saturday() {
+export function TheNight() {
   return (
     <div className="mx-auto max-w-[1080px] px-5">
-      <Telling when="Saturday, 16:00" title="The night, in the right order.">
+      <Telling title="The night, in the right order.">
         Drag a song, and it is another evening. The grain along the edge is the tempo: blue is slow, orange is fast, and where it stops there is time for a drink.
       </Telling>
       <Arrive className="mt-10 sm:mt-14">
@@ -24,7 +24,7 @@ export function Saturday() {
         className="mt-12 sm:mt-16"
         items={[
           { title: 'For everybody, or only for you', body: 'Send the setlist as a link, or keep it in the band until the lights go on.' },
-          { title: 'Straight into the next one', body: 'Songs that run into each other say so, before the last chord of the first.' },
+          { title: 'Nobody turns the page', body: 'On stage the words and the chords move along by themselves, at the speed of the band.' },
           { title: 'On paper too', body: 'One button prints it large enough to read from the floor.' },
         ]}
       />

@@ -38,6 +38,29 @@ const PAGE: Air = {
 }
 const CLEAR: Air = { ...PAGE, density: 0 }
 
+/** What is read on a page where the cloud stays. It makes room for these, wherever they are scrolled to. */
+const words = new Set<HTMLElement>()
+/** As a `ref`, for a heading or a text that stands on the page itself and not on a card. */
+export function readable(el: HTMLElement | null) {
+  if (!el) return
+  words.add(el)
+  return () => void words.delete(el)
+}
+/** As many as the shader takes (see `uQuiet`). There are never more on one screen. */
+const MOST = 6
+const NOWHERE = [-9999, -9999, -9999, -9999] as const
+
+function quiet(canvas: HTMLCanvasElement): number[] {
+  const places: number[] = []
+  for (const el of words) {
+    const { left, top, right, bottom } = el.getBoundingClientRect()
+    if (bottom < -90 || top > canvas.clientHeight + 90 || places.length === MOST * 4) continue
+    places.push(left / CELL, top / CELL, right / CELL, bottom / CELL)
+  }
+  while (places.length < MOST * 4) places.push(...NOWHERE)
+  return places
+}
+
 const air = createStore<Air>(CLEAR)
 
 /** Slow enough to be a drift, and over before anybody has read the title. */
@@ -80,6 +103,21 @@ export function Atmosphere() {
   useEffect(() => {
     if (reducedMotion()) dustClock().show()
     else dustClock().wake()
+    if (!wanted.stays) return
+    // The words move, and the cloud does not. It has to know, also when it is the scrollbar that moves them.
+    let raf = 0
+    const onScroll = () => {
+      if (!reducedMotion()) return dustClock().wake()
+      raf ||= requestAnimationFrame(() => {
+        raf = 0
+        dustClock().show()
+      })
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      cancelAnimationFrame(raf)
+    }
   }, [wanted])
 
   const moving = () => {
@@ -120,6 +158,7 @@ export function Atmosphere() {
           uDensity: is.air.density,
           uBlob: is.air.blob,
           uAhead: is.ahead,
+          ...(to.stays && { uHush: 1, uQuiet: quiet(canvas) }),
           uPointer: [p.x, p.y, p.strength * Math.exp(-(at - p.at) / 700)],
         },
       }

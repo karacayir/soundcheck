@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { readable } from '@/design/dust/Atmosphere'
 import { cx } from '@/design/primitives'
 import { instrumentOf } from '@/features/people/instruments'
 import { PersonPhoto } from '@/features/people/Portrait'
@@ -10,7 +11,7 @@ import { PLAYERS } from './story'
 import { loop } from './tune'
 
 /** One song, and the page of everybody in the band, one after the other. */
-export function Wednesday() {
+export function Everybody() {
   const calm = useCalm()
   const [at, setAt] = useState(0)
   /** Who has been looked at. Their page stays, so that going back to it is instant. */
@@ -34,8 +35,7 @@ export function Wednesday() {
   return (
     <div ref={ref} className={cx(!calm && 'h-[360svh]')}>
       <div className={cx('mx-auto grid max-w-[1080px] content-center gap-y-5 px-5 sm:grid-cols-[1fr_minmax(0,330px)] sm:items-center sm:gap-x-16', !calm && 'sticky top-0 h-svh pt-14 max-sm:content-end max-sm:pb-7')}>
-        <div>
-          <p className="sc-num m-0 mb-4 text-[14px] font-medium text-ink-3 sm:text-[15px]">Wednesday, 08:15</p>
+        <div ref={readable}>
           <h2 className="sc-display m-0 text-[clamp(38px,5.4vw,66px)] text-balance">
             Same song. <br className="max-sm:hidden" />
             Everybody’s own page.

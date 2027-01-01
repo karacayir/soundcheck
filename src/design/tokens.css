@@ -305,45 +305,9 @@
     animation: sc-menu 140ms var(--ease-smooth);
   }
 
-  /* Changed, and not saved yet: a stroke of a highlighter that runs dry
-     towards the end. It is drawn once, when the change is made. Words get a
-     bar in the margin, as in printed music, so that they can still be read. */
-  .sc-marked {
-    isolation: isolate;
-  }
-
-  .sc-marked::before {
-    inset: var(--sc-mark, 3px);
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--sc-accent) 18%, transparent);
-  }
-
-  .sc-marked-line::before {
-    top: 3px;
-    bottom: 3px;
-    left: var(--sc-mark, -14px);
-    width: 9px;
-    background: var(--sc-accent);
-    opacity: 0.8;
-  }
-
-  .sc-marked::before,
-  .sc-marked-line::before {
-    content: '';
-    position: absolute;
-    z-index: -1;
-    pointer-events: none;
-    --sc-line-at: 55%;
-    animation: sc-mark 460ms var(--ease-smooth);
-    mask-image:
-      linear-gradient(to right, #000 var(--sc-line-at), transparent 0),
-      var(--sc-dust-75),
-      linear-gradient(to right, #000 calc(var(--sc-line-at) + 15%), transparent 0),
-      var(--sc-dust-50),
-      linear-gradient(to right, #000 calc(var(--sc-line-at) + 30%), transparent 0),
-      var(--sc-dust-25),
-      linear-gradient(to right, #000 calc(var(--sc-line-at) + 45%), transparent 0);
-    mask-composite: add, intersect, add, intersect, add, intersect, add;
+  /* A chord that was just changed: it comes up in orange, and then cools down. */
+  .sc-fresh {
+    animation: sc-fresh 1500ms var(--ease-smooth);
   }
 
   /* Things that can be held and carried. A long press must not select text or
@@ -566,21 +530,30 @@
     transform: none;
   }
 
-  /* Settles out of the grain: each step has all the grains of the one before (see tiles.ts). */
-  [data-grain='none'] {
-    visibility: hidden;
+  /* What comes in by itself, each at its moment. Chords come in orange and cool down. */
+  [data-part] {
+    opacity: 0;
+    transform: translateY(9px);
+    transition:
+      opacity 500ms ease-out,
+      transform 900ms var(--ease-smooth);
   }
 
-  [data-grain='25'] {
-    mask-image: var(--sc-dust-25);
+  [data-part='chord'] {
+    color: var(--sc-accent);
+    transition:
+      opacity 500ms ease-out,
+      transform 900ms var(--ease-smooth),
+      color 1600ms ease-in 300ms;
   }
 
-  [data-grain='50'] {
-    mask-image: var(--sc-dust-50);
+  [data-part][data-in] {
+    opacity: 1;
+    transform: none;
   }
 
-  [data-grain='75'] {
-    mask-image: var(--sc-dust-75);
+  [data-part='chord'][data-in] {
+    color: var(--sc-ink);
   }
 
   /* Something with a screen: a frame that is a little lighter where the light comes from. */
@@ -638,12 +611,6 @@
   padding-top: env(safe-area-inset-top, 0px);
 }
 
-@property --sc-line-at {
-  syntax: '<percentage>';
-  inherits: false;
-  initial-value: 100%;
-}
-
 @keyframes sc-step {
   from {
     opacity: 0;
@@ -671,9 +638,16 @@
   }
 }
 
-@keyframes sc-mark {
+@keyframes sc-fresh {
   from {
-    --sc-line-at: -45%;
+    opacity: 0;
+    transform: translateY(0.45em);
+    color: var(--sc-accent);
+  }
+  40% {
+    opacity: 1;
+    transform: none;
+    color: var(--sc-accent);
   }
 }
 

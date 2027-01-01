@@ -17,6 +17,8 @@ export class Loop implements Playhead {
     private beats: number,
     readonly cue: number,
     private bpm: () => number,
+    /** Where it begins, when it is only a part of the song. */
+    private from = 0,
   ) {
     this.at = cue
   }
@@ -34,9 +36,17 @@ export class Loop implements Playhead {
     const time = now()
     // Until the first beat is heard, it waits where it is.
     const heard = engine.playing ? (engine.beat ?? this.at) : null
-    this.at = heard ?? (this.at + ((time - this.read) * this.bpm()) / 60) % this.beats
+    // The band may have stopped outside of the part that goes round.
+    const into = this.at - this.from + ((time - this.read) * this.bpm()) / 60
+    this.at = heard ?? this.from + (((into % this.beats) + this.beats) % this.beats)
     this.read = time
     return this.at
+  }
+
+  /** From the top, for somebody who sees it for the first time. */
+  rewind(): void {
+    this.at = this.cue
+    this.read = now()
   }
 
   poll(): void {
@@ -45,29 +55,6 @@ export class Loop implements Playhead {
 
   subscribe(listener: () => void): () => void {
     return engine.subscribe(listener)
-  }
-}
-
-/** Moved by hand: how far somebody has scrolled is where the song is. */
-export class Hand implements Playhead {
-  readonly playing = true
-  readonly position = null
-  readonly cue = 0
-  private listeners = new Set<() => void>()
-
-  constructor(public beat: number) {}
-
-  move(beat: number): void {
-    if (beat === this.beat) return
-    this.beat = beat
-    for (const listener of this.listeners) listener()
-  }
-
-  poll(): void {}
-
-  subscribe(listener: () => void): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
   }
 }
 

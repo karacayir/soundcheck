@@ -1,49 +1,71 @@
 import { transposeChord } from '@/features/music/transpose'
-import { docFromSong, setChord, setRepeat, type SongDoc } from '@/features/song/doc'
+import { docFromSong, setRepeat, type SongDoc } from '@/features/song/doc'
 import { SONG } from './story'
 
 /**
- * What can be said to the chart on the landing page. In the app a model works
- * out what somebody means. Here nobody is asked: the answers are written down,
- * and only the changes are real, made by the same functions.
+ * The conversation on the landing page. In the app a model works out what
+ * somebody means. Here nobody is asked: the answers are written down, and only
+ * the changes are real, made by the same functions. The last request puts
+ * everything back, so it can go round without ever starting over.
  */
-export interface Request {
+export interface Turn {
   says: string
+  /** What it says while it is at it. */
+  doing: string
   answer: string
   /** The part of the song where it shows. */
   at: string
-  change: (doc: SongDoc) => SongDoc
+  before: SongDoc
+  /** One after the other, so that it can be followed. The last one is how it stays. */
+  steps: readonly SongDoc[]
 }
 
 export const WRITTEN = docFromSong(SONG)
 
-const CHORUSES = ['chorus-1', 'chorus-2', 'chorus-3']
-const chordAt = (doc: SongDoc, section: string, bar: number) => doc.sections.find((s) => s.id === section)?.bars[bar]?.chords[0]?.symbol
+const HALF_UP = ['chorus-3', 'outro']
+const up: SongDoc = {
+  ...WRITTEN,
+  sections: WRITTEN.sections.map((section) =>
+    HALF_UP.includes(section.id)
+      ? { ...section, bars: section.bars.map((bar) => ({ ...bar, chords: bar.chords.map((chord) => ({ ...chord, symbol: transposeChord(chord.symbol, 1, 'flat') })) })) }
+      : section,
+  ),
+}
+const twice = setRepeat(up, 'intro', 2)
 
-export const REQUESTS: readonly Request[] = [
-  {
-    says: 'Last chorus up a half step',
-    answer: 'Done. The last chorus is in E♭ minor now. I took the outro up with it, or everybody falls back down for the last four bars.',
-    at: 'chorus-3',
-    change: (doc) => ({
-      ...doc,
-      sections: doc.sections.map((section) =>
-        section.id === 'chorus-3' || section.id === 'outro'
-          ? { ...section, bars: section.bars.map((bar) => ({ ...bar, chords: bar.chords.map((chord) => ({ ...chord, symbol: transposeChord(chord.symbol, 1, 'flat') })) })) }
-          : section,
-      ),
+/** From one version to another, bar by bar, and then whatever else there is. */
+export function stepsBetween(before: SongDoc, after: SongDoc): SongDoc[] {
+  const steps: SongDoc[] = []
+  let doc = before
+  after.sections.forEach((section, s) =>
+    section.bars.forEach((bar, b) => {
+      if (JSON.stringify(doc.sections[s]?.bars[b]) === JSON.stringify(bar)) return
+      doc = { ...doc, sections: doc.sections.map((other, i) => (i === s ? { ...other, bars: other.bars.map((old, j) => (j === b ? bar : old)) } : other)) }
+      steps.push(doc)
     }),
-  },
-  {
-    says: 'Play the intro twice',
-    answer: 'The intro is eight bars now, so Ines has time to get to the microphone.',
+  )
+  return [...steps, after]
+}
+
+const turn = (before: SongDoc, after: SongDoc, rest: Pick<Turn, 'says' | 'doing' | 'answer' | 'at'>): Turn => ({ ...rest, before, steps: stepsBetween(before, after) })
+
+export const TURNS: readonly Turn[] = [
+  turn(WRITTEN, up, {
+    says: 'Last chorus up a half step',
+    doing: 'Moving the last chorus',
+    answer: 'Done. Gm7 is A♭m7 now, and so on. I took the outro up with it, or you would fall back down for the last four bars.',
+    at: 'chorus-3',
+  }),
+  turn(up, twice, {
+    says: 'And play the intro twice',
+    doing: 'Changing the intro',
+    answer: 'The intro goes round twice now. That is eight bars until the singing starts.',
     at: 'intro',
-    change: (doc) => setRepeat(doc, 'intro', 2),
-  },
-  {
-    says: 'End every chorus where it is, no A7',
-    answer: 'All three choruses stay on the chord of the bar before. It lands softer that way.',
-    at: 'chorus-1',
-    change: (doc) => CHORUSES.reduce((next, id) => setChord(next, id, 7, 0, chordAt(next, id, 6) ?? 'F'), doc),
-  },
+  }),
+  turn(twice, WRITTEN, {
+    says: 'Hm, put it all back',
+    doing: 'Putting it back',
+    answer: 'It is how you wrote it again. Try what you like, nothing gets lost.',
+    at: 'chorus-3',
+  }),
 ]

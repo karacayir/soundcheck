@@ -1,10 +1,12 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { usePlayhead } from '@/features/audio/playhead'
+import { Gleam } from '@/design/dust/Gleam'
 import { cx } from '@/design/primitives'
 import type { ScoreChord, ScoreLine, ScoreSection } from '@/features/music/score'
 import { tidy } from '@/features/music/words'
 import { ChordSymbol } from './ChordSymbol'
 import { GrowingText } from './GrowingText'
+import { wholeOf } from './marks'
 import { SectionHeading } from './SectionHeading'
 import { Trail } from './Trail'
 import type { Marked, Picked, ScoreActions } from './types'
@@ -41,13 +43,15 @@ export const WordsSection = memo(function WordsSection({
   actions: ScoreActions
 }) {
   const { edit } = actions
+  const whole = wholeOf(section, marked)
   const typing = picked?.kind === 'words' && picked.section === section.id ? picked : null
   const text = { fontSize: `${size}px`, lineHeight: 1.24 }
   // The start of the bar that sounds, to tell what is behind and what is ahead.
   const here = now ? section.from + (now.pass * section.bars.length + now.bar) * perBar : section.from
 
   return (
-    <section data-section={section.id}>
+    <section data-section={section.id} className="relative">
+      <Gleam on={!typing && (whole.lines || (chords && whole.bars))} round={20} out={6} />
       <SectionHeading section={section} now={now} picked={picked} marked={marked} actions={actions} className="-ml-2.5 pb-2.5" />
       {typing && edit ? (
         <Typing label={section.label} line={typing.line} words={edit.wordsOf(section.id)} onChange={(value) => edit.typeWords(section.id, value)} style={text} />
@@ -69,7 +73,7 @@ export const WordsSection = memo(function WordsSection({
               )
             }
             const state = item.line.id === line ? 'now' : dim !== 'here' ? dim : item.line.from <= here ? 'past' : 'ahead'
-            return <Line key={item.line.id} line={item.line} state={state} marked={state === 'now' && dim === null} changed={marked?.lines.has(item.line.index) ?? false} chords={chords} actions={actions} />
+            return <Line key={item.line.id} line={item.line} state={state} marked={state === 'now' && dim === null} changed={!whole.lines && (marked?.lines.has(item.line.index) ?? false)} chords={chords} actions={actions} />
           })}
           {edit && !section.lines.length && (
             <button
@@ -199,9 +203,11 @@ const Line = memo(function Line({
         state === 'past' && 'opacity-28',
         state === 'ahead' && 'opacity-50',
         state === 'now' && !marked && 'scale-[1.015]',
-        changed && 'sc-marked-line',
+        // As wide as its words, or the line around it goes around nothing.
+        changed && 'self-start',
       )}
     >
+      <Gleam on={changed} round={12} out={5} />
       {marked && <span aria-hidden className="absolute top-1 bottom-1 -left-3 w-[3px] rounded-full bg-accent" />}
       {line.words.map((word, i) => (
         <span key={i}>

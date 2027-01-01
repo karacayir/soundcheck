@@ -16,6 +16,8 @@ export function useDust(
   mode: Mode,
   frame: (now: number, canvas: HTMLCanvasElement) => Frame,
   live?: () => boolean,
+  /** Smaller than usual, for what is fine. */
+  cell = CELL,
 ): RefObject<HTMLCanvasElement | null> {
   const ref = useRef<HTMLCanvasElement>(null)
   const latest = useRef({ frame, live })
@@ -33,8 +35,8 @@ export function useDust(
     }
 
     const fit = () => {
-      const width = Math.round(canvas.clientWidth / CELL)
-      const height = Math.round(canvas.clientHeight / CELL)
+      const width = Math.round(canvas.clientWidth / cell)
+      const height = Math.round(canvas.clientHeight / cell)
       if (width === canvas.width && height === canvas.height) return
       canvas.width = width
       canvas.height = height
@@ -58,7 +60,7 @@ export function useDust(
       seen.disconnect()
       leave?.()
     }
-  }, [mode])
+  }, [mode, cell])
 
   return ref
 }

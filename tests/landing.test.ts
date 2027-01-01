@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { changesOf } from '../src/features/song/changes'
-import { Hand, Loop } from '../src/features/landing/playheads'
-import { REQUESTS, WRITTEN } from '../src/features/landing/requests'
+import type { SongDoc } from '../src/features/song/doc'
+import { Loop } from '../src/features/landing/playheads'
+import { TURNS, WRITTEN } from '../src/features/landing/requests'
 import { arriving, ease, passing, pinned } from '../src/features/landing/scroll'
 import { BEATS, NIGHT, nextSaturday, PLAYERS, playerOf, SCORE, SONG } from '../src/features/landing/story'
 import { instrumentOf } from '../src/features/people/instruments'
@@ -46,21 +47,30 @@ describe('the next show', () => {
   ])('on %s', (_, today, show) => expect(nextSaturday(new Date(today))).toBe(show))
 })
 
-describe('what can be said to the chart', () => {
-  it.each(REQUESTS.map((request) => [request.says, request] as const))('changes something where it says: %s', (_, request) => {
-    const after = request.change(WRITTEN)
-    expect(changesOf(WRITTEN, after).length).toBeGreaterThan(0)
-    expect(after.sections.find((section) => section.id === request.at)).not.toEqual(WRITTEN.sections.find((section) => section.id === request.at))
+describe('the conversation with the chart', () => {
+  it.each(TURNS.map((turn, i) => [turn.says, turn, TURNS[(i + 1) % TURNS.length]!] as const))('goes on from where it was: %s', (_, turn, next) => {
+    expect(turn.steps.at(-1)).toEqual(next.before)
+    expect(changesOf(turn.before, next.before).length).toBeGreaterThan(0)
   })
 
-  it('can be said in any order, and all of it stays', () => {
-    const forwards = REQUESTS.reduce((doc, { change }) => change(doc), WRITTEN)
-    const backwards = REQUESTS.reduceRight((doc, { change }) => change(doc), WRITTEN)
-    for (const doc of [forwards, backwards]) {
-      expect(doc.sections[0]!.repeat).toBe(2)
-      const last = doc.sections.find((section) => section.id === 'chorus-3')!
-      expect(last.bars.map((bar) => bar.chords[0]!.symbol)).toEqual(['Abm7', 'Db', 'Bbm7', 'Ebm7', 'Abm7', 'Db', 'Gb', 'Gb'])
-    }
+  it('ends where it began, so that nobody sees where it goes round', () => {
+    expect(TURNS[0]!.before).toEqual(WRITTEN)
+    expect(TURNS.at(-1)!.steps.at(-1)).toEqual(WRITTEN)
+  })
+
+  it.each(TURNS.map((turn) => [turn.says, turn] as const))('shows the part that changes: %s', (_, { at, before, steps }) => {
+    const part = (doc: SongDoc) => doc.sections.find((section) => section.id === at)
+    expect(part(steps.at(-1)!)).not.toEqual(part(before))
+  })
+
+  it('changes one bar at a time, and never one that it does not mean', () => {
+    const [up] = TURNS
+    const target = up!.steps.at(-1)!
+    const counts = up!.steps.map((doc) => changesOf(up!.before, doc).length)
+    expect(counts).toEqual([...counts].sort((a, b) => a - b))
+    for (const doc of up!.steps) expect(changesOf(doc, target).length).toBeLessThan(changesOf(up!.before, target).length)
+    const last = target.sections.find((section) => section.id === 'chorus-3')!
+    expect(last.bars.map((bar) => bar.chords[0]!.symbol)).toEqual(['Abm7', 'Db', 'Bbm7', 'Ebm7', 'Abm7', 'Db', 'Gb', 'Bb7'])
   })
 })
 
@@ -118,6 +128,17 @@ describe('the silent loop', () => {
     expect(loop.beat).toBeCloseTo(3)
   })
 
+  it('goes round in a part of the song, and begins that from the top', () => {
+    const loop = new Loop(64, 16, () => 120, 16)
+    expect(loop.beat).toBe(16)
+    time += 31_000
+    expect(loop.beat).toBeCloseTo(78)
+    time += 2000
+    expect(loop.beat).toBeCloseTo(18)
+    loop.rewind()
+    expect(loop.beat).toBe(16)
+  })
+
   it('stands still for somebody who wants less movement', () => {
     vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) })
     const loop = new Loop(224, 16, () => 120)
@@ -126,17 +147,3 @@ describe('the silent loop', () => {
   })
 })
 
-describe('the scroll as a playhead', () => {
-  it('says so once for every move, and not for standing still', () => {
-    const hand = new Hand(0)
-    const heard = vi.fn()
-    const leave = hand.subscribe(heard)
-    hand.move(3)
-    hand.move(3)
-    expect(hand.beat).toBe(3)
-    expect(heard).toHaveBeenCalledTimes(1)
-    leave()
-    hand.move(4)
-    expect(heard).toHaveBeenCalledTimes(1)
-  })
-})

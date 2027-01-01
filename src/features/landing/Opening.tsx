@@ -1,3 +1,4 @@
+import { readable } from '@/design/dust/Atmosphere'
 import { ease, passing, useCalm, useScroll } from './scroll'
 import { Arrive } from './Arrive'
 
@@ -16,15 +17,17 @@ export function Opening() {
     }
   })
   return (
-    <section className="mx-auto max-w-[1080px] px-5 pt-[16vh] pb-[14vh] sm:pt-[24vh] sm:pb-[20vh]">
-      <p ref={ref} className="sc-tight m-0 max-w-[24ch] text-[clamp(31px,5.3vw,60px)] leading-[1.14] font-medium tracking-[-0.035em]">
-        {KNOWN.map((word, i) => (
-          <span key={i}>{word} </span>
-        ))}
-      </p>
-      <Arrive className="mt-10 sm:mt-14">
-        <p className="sc-tight m-0 text-[19px] font-medium text-accent sm:text-[23px]">Here is the same week with Soundcheck.</p>
-      </Arrive>
-    </section>
+    <div className="mx-auto max-w-[1080px] px-5 pt-[16vh] pb-[14vh] sm:pt-[24vh] sm:pb-[20vh]">
+      <div ref={readable} className="w-fit">
+        <p ref={ref} className="sc-tight m-0 max-w-[24ch] text-[clamp(31px,5.3vw,60px)] leading-[1.14] font-medium tracking-[-0.035em]">
+          {KNOWN.map((word, i) => (
+            <span key={i}>{word} </span>
+          ))}
+        </p>
+        <Arrive className="mt-10 sm:mt-14">
+          <p className="sc-tight m-0 text-[19px] font-medium text-accent sm:text-[23px]">Here is the same week with Soundcheck.</p>
+        </Arrive>
+      </div>
+    </div>
   )
 }

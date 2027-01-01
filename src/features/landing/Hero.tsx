@@ -1,6 +1,7 @@
-import { ArrowRight, Pause, Play } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
+import { readable } from '@/design/dust/Atmosphere'
 import { Button, cx } from '@/design/primitives'
 import { useAccount } from '@/features/account/account'
 import { InstrumentIcon } from '@/features/people/InstrumentIcon'
@@ -8,7 +9,7 @@ import { lastSetlist } from '@/features/setlist/last'
 import { Device, InTime, SongPage } from './Device'
 import { ease, passing, ROOMY, useMedia, useScroll } from './scroll'
 import { playerOf, type Player } from './story'
-import { hear, hush, loop, useInReach, useSounding } from './tune'
+import { loop } from './tune'
 
 /** Who is let in has an account, or has to make one. Whoever is in already still has to say who they are. */
 export function Enter({ className }: { className?: string }) {
@@ -22,45 +23,26 @@ export function Enter({ className }: { className?: string }) {
   )
 }
 
-export function HearButton({ children, from, className }: { children: string; from?: number; className?: string }) {
-  const sounding = useSounding()
-  const on = sounding !== 'quiet'
-  const ref = useInReach()
-  return (
-    <Button
-      ref={ref}
-      size="lg"
-      aria-busy={sounding === 'coming' || undefined}
-      onClick={() => (on ? hush() : void hear(from))}
-      className={cx('!h-13 !gap-3 !pr-7 !pl-2 !text-[16.5px]', className)}
-    >
-      <span aria-hidden className={cx('flex size-9 items-center justify-center rounded-full transition-colors duration-300', on ? 'bg-accent text-on-accent' : 'bg-ink text-bg', sounding === 'coming' && 'animate-pulse')}>
-        {on ? <Pause size={14} strokeWidth={0} fill="currentColor" /> : <Play size={14} strokeWidth={0} fill="currentColor" className="ml-0.5" />}
-      </span>
-      {on ? 'Stop' : children}
-    </Button>
-  )
-}
-
 export function Hero() {
   const last = lastSetlist()
   return (
     <section className="sc-appear relative">
       <div className="mx-auto max-w-[1080px] px-5 pt-10 sm:pt-[7.5vh]">
-        <h1 className="sc-display m-0 max-w-[14ch] text-[clamp(54px,9.4vw,118px)] text-balance">The whole band, on the same page.</h1>
-        <p className="m-0 mt-6 max-w-[56ch] text-[17.5px] leading-relaxed text-pretty text-ink-2 sm:mt-7 sm:text-[19.5px]">
-          Every song your band plays, the way each of you reads it. With a band to practise with at home, and a page that moves by itself on stage.
-        </p>
-        <div className="mt-8 flex flex-wrap items-center gap-3">
-          <Enter />
-          <HearButton>Hear it play</HearButton>
-          {last && (
-            <Link to={last} className="sc-tight ml-2 text-[15.5px] font-medium text-ink-2 underline decoration-ink/25 underline-offset-4 transition-colors duration-150 hover:text-ink">
-              Back to your last setlist
-            </Link>
-          )}
+        <div ref={readable} className="w-fit">
+          <h1 className="sc-display m-0 max-w-[14ch] text-[clamp(54px,9.4vw,118px)] text-balance">The whole band, on the same page.</h1>
+          <p className="m-0 mt-6 max-w-[56ch] text-[17.5px] leading-relaxed text-pretty text-ink-2 sm:mt-7 sm:text-[19.5px]">
+            Every song your band plays, the way each of you reads it. With a band to practise with at home, and a page that moves by itself on stage.
+          </p>
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <Enter />
+            {last && (
+              <Link to={last} className="sc-tight ml-2 text-[15.5px] font-medium text-ink-2 underline decoration-ink/25 underline-offset-4 transition-colors duration-150 hover:text-ink">
+                Back to your last setlist
+              </Link>
+            )}
+          </div>
+          <p className="m-0 mt-5 max-w-[44ch] text-[15px] leading-snug text-pretty text-ink-2 sm:max-w-none">Invite only. Anybody who is here can let you in, and there is no password to remember.</p>
         </div>
-        <p className="m-0 mt-5 text-[14.5px] leading-snug text-ink-3">Invite only. Somebody in your band can let you in, or anybody else who is here.</p>
       </div>
       <Stands />
     </section>

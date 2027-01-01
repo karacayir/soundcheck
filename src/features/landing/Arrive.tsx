@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
+import { readable } from '@/design/dust/Atmosphere'
 import { cx } from '@/design/primitives'
 import { useSeen } from './scroll'
 
@@ -12,13 +13,14 @@ export function Arrive({ children, after = 0, className }: { children: ReactNode
   )
 }
 
-/** When it is in the week of the band, what happens, and what that looks like with the app. */
-export function Telling({ when, title, children, className }: { when: string; title: ReactNode; children?: ReactNode; className?: string }) {
+/** What happens in the week of the band, and what that looks like with the app. */
+export function Telling({ title, children, className }: { title: ReactNode; children?: ReactNode; className?: string }) {
   return (
     <Arrive className={className}>
-      <p className="sc-num m-0 mb-4 text-[14px] font-medium text-ink-3 sm:text-[15px]">{when}</p>
-      <h2 className="sc-display m-0 max-w-[15ch] text-balance text-[clamp(42px,8.2vw,88px)]">{title}</h2>
-      {children && <p className="m-0 mt-5 max-w-[50ch] text-[17px] leading-relaxed text-pretty text-ink-2 sm:mt-6 sm:text-[19px]">{children}</p>}
+      <div ref={readable} className="w-fit">
+        <h2 className="sc-display m-0 max-w-[15ch] text-balance text-[clamp(42px,8.2vw,88px)]">{title}</h2>
+        {children && <p className="m-0 mt-5 max-w-[50ch] text-[17px] leading-relaxed text-pretty text-ink-2 sm:mt-6 sm:text-[19px]">{children}</p>}
+      </div>
     </Arrive>
   )
 }
@@ -26,7 +28,7 @@ export function Telling({ when, title, children, className }: { when: string; ti
 /** A few things that are true as well, in a line each. */
 export function Facts({ items, className }: { items: Array<{ title: string; body: string }>; className?: string }) {
   return (
-    <ul className={cx('m-0 grid list-none gap-x-10 gap-y-7 p-0 sm:grid-cols-3', className)}>
+    <ul ref={readable} className={cx('m-0 grid list-none gap-x-10 gap-y-7 p-0 sm:grid-cols-3', className)}>
       {items.map(({ title, body }, i) => (
         <li key={title}>
           <Arrive after={i} className="sc-rule bg-top pt-5">

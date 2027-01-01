@@ -145,6 +145,7 @@ class DustRenderer {
     this.set(gl, program, 'uSize', [width, height])
     this.set(gl, program, 'uMono', 0)
     this.set(gl, program, 'uAhead', 0)
+    this.set(gl, program, 'uHush', 0)
     for (const [name, value] of Object.entries(uniforms)) this.set(gl, program, name, value)
     if (river) {
       const { TEXTURE_2D, RGBA, UNSIGNED_BYTE } = gl
