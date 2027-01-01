@@ -1,5 +1,5 @@
 import { CornerDownRight, GripVertical, Lock, Pencil, Plus, Printer } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { getContent, rolesInSong, useContent } from '@/content'
@@ -8,8 +8,8 @@ import type { SetlistEntry, SetlistItem } from '@/content/types'
 import { hush, say } from '@/app/note'
 import { ShareButton } from '@/app/ShareButton'
 import { Dot, Page, PageAir, PageHead, TopBar } from '@/app/Shell'
-import { River } from '@/design/dust/River'
-import { tempoHeat, type Stretch } from '@/design/dust/heat'
+import { River, useRows } from '@/design/dust/River'
+import { tempoHeat } from '@/design/dust/heat'
 import { Button, Chip, Empty, IconButton, Num, SectionHead, Stats, cx } from '@/design/primitives'
 import { Swipe } from '@/design/Swipe'
 import { useAccount } from '@/features/account/account'
@@ -76,7 +76,17 @@ export function SetlistScreen({ here: { concert, setlistOnly, path: base } }: { 
 
   const runtime = useMemo(() => runtimeOf(items), [items])
 
-  const river = useRowStretches(items, prefs.memberId)
+  const river = useRows(
+    useMemo(
+      () =>
+        items.map((item) => {
+          const song = item.kind === 'song' ? item : null
+          const sittingOut = song && prefs.memberId !== null && Object.keys(song.lineup).length > 0 && rolesInSong(song, prefs.memberId).length === 0
+          return { heat: song ? tempoHeat(song.song_.tempo) : null, presence: sittingOut ? 0.3 : 1 }
+        }),
+      [items, prefs.memberId],
+    ),
+  )
 
   const put = (setlist: SetlistEntry[], after: () => void) => {
     // In one go with letting go of the row, so that nothing jumps.
@@ -412,41 +422,4 @@ function BreakRow({ title, minutes }: { title: string; minutes?: number }) {
       {minutes && <span className="text-ink-3">{minutes} min</span>}
     </div>
   )
-}
-
-/** Where each row actually landed, since long titles wrap and rows differ. */
-function useRowStretches(items: SetlistItem[], memberId: string | null) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [river, setRiver] = useState<{ stretches: Stretch[]; length: number }>({
-    stretches: [],
-    length: 1,
-  })
-
-  useLayoutEffect(() => {
-    const list = ref.current
-    if (!list) return
-    const measure = () => {
-      const rows = [...list.querySelectorAll<HTMLElement>(':scope > [data-row]')]
-      setRiver({
-        length: list.offsetHeight,
-        stretches: rows.map((row, i) => {
-          const item = items[i]!
-          const song = item.kind === 'song' ? item.song_ : null
-          const sittingOut = memberId !== null && item.kind === 'song' && Object.keys(item.lineup).length > 0 && rolesInSong(item, memberId).length === 0
-          return {
-            from: row.offsetTop,
-            to: row.offsetTop + row.offsetHeight,
-            heat: song ? tempoHeat(song.tempo) : null,
-            presence: sittingOut ? 0.3 : 1,
-          }
-        }),
-      })
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(list)
-    return () => observer.disconnect()
-  }, [items, memberId])
-
-  return { ref, ...river }
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { dustClock, reducedMotion } from '@/design/dust/clock'
 import { rgb } from '@/design/palette'
-import { engine } from '@/features/audio/engine'
+import { usePlayhead } from '@/features/audio/playhead'
 
 /** Coarser than the cloud on a page: this one is read from a music stand. */
 const CELL = 1.5
@@ -45,6 +45,7 @@ export function Trail({ on, beats, className = 'inset-x-2 bottom-[3px]' }: { on:
 
 function Dust({ on, beats, className }: { on: boolean; beats: number; className: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const head = usePlayhead()
   const props = useRef({ on, beats, left: 0 })
   if (props.current.on && !on) props.current.left = performance.now()
   props.current = { ...props.current, on, beats }
@@ -63,7 +64,7 @@ function Dust({ on, beats, className }: { on: boolean; beats: number; className:
     const draw = (time: number, now: number) => {
       const { on, beats, left } = props.current
       const still = reducedMotion()
-      const beat = engine.beat
+      const beat = head.beat
       if (on && beat !== null) {
         const next = (beat % beats) / beats
         // Already in the next bar: this one stays full until the page has caught up.
@@ -110,7 +111,7 @@ function Dust({ on, beats, className }: { on: boolean; beats: number; className:
       leave()
       observer.disconnect()
     }
-  }, [])
+  }, [head])
 
   return <canvas ref={ref} aria-hidden data-trail style={{ height: HEIGHT * CELL }} className={`sc-dust absolute w-[calc(100%-1rem)] ${className}`} />
 }

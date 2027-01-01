@@ -176,7 +176,7 @@ function Strip({
 const LINK = 'underline underline-offset-2 hover:text-ink'
 
 /** Two of the instruments are free on the condition that their makers are named. */
-function Credits() {
+export function Credits() {
   return (
     <details className="text-[12.5px] leading-relaxed text-ink-3">
       <summary className="cursor-pointer select-none">Who recorded the instruments</summary>

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { cx } from '../primitives'
 import { riverSamples, type Stretch } from './heat'
 import { useDust } from './useDust'
@@ -36,4 +36,28 @@ export function River({
     river,
   }))
   return <canvas ref={ref} aria-hidden className={cx('sc-dust', className)} />
+}
+
+/** A river next to a list: each row, direct children with `data-row`, is as long as it turned out, since long titles wrap. */
+export function useRows(rows: ReadonlyArray<Pick<Stretch, 'heat' | 'presence'>>): { ref: RefObject<HTMLDivElement | null>; stretches: Stretch[]; length: number } {
+  const ref = useRef<HTMLDivElement>(null)
+  const [river, setRiver] = useState<{ stretches: Stretch[]; length: number }>({ stretches: [], length: 1 })
+
+  useLayoutEffect(() => {
+    const list = ref.current
+    if (!list) return
+    const measure = () => {
+      const boxes = [...list.querySelectorAll<HTMLElement>(':scope > [data-row]')]
+      setRiver({
+        length: list.offsetHeight,
+        stretches: boxes.flatMap((box, i) => (rows[i] ? [{ ...rows[i], from: box.offsetTop, to: box.offsetTop + box.offsetHeight }] : [])),
+      })
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(list)
+    return () => observer.disconnect()
+  }, [rows])
+
+  return { ref, ...river }
 }

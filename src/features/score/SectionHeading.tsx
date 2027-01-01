@@ -1,3 +1,4 @@
+import { Gleam } from '@/design/dust/Gleam'
 import { Chip, Num, cx } from '@/design/primitives'
 import type { ScoreSection } from '@/features/music/score'
 import type { Marked, Picked, ScoreActions } from './types'
@@ -32,9 +33,9 @@ export function SectionHeading({
         className={cx(
           'sc-tight relative flex h-8 items-center gap-2 rounded-full px-2.5 text-[18px] font-medium transition-colors',
           isPicked ? 'bg-ink text-bg' : live ? 'text-accent' : 'text-ink hover:bg-sunk',
-          marked?.heading && !isPicked && 'sc-marked [--sc-mark:1px_0px]',
         )}
       >
+        <Gleam on={!!marked?.heading && !isPicked} round={99} />
         {section.label || 'No name'}
         {section.repeat > 1 && (
           <span
@@ -50,7 +51,8 @@ export function SectionHeading({
       {section.bars.length > 0 && <Num className="text-[12px] text-ink-3">{section.bars.length === 1 ? '1 bar' : `${section.bars.length} bars`}</Num>}
       {section.cue && <span className="text-[13px] text-ink-2">{section.cue}</span>}
       {section.notes.map((note) => (
-        <Chip key={note.cue} tone="signal" className={cx('!h-auto !whitespace-normal py-1 !font-sans !text-[12.5px] leading-tight', marked?.cues.has(note.cue) && 'sc-marked relative [--sc-mark:0px]')}>
+        <Chip key={note.cue} tone="signal" className="relative !h-auto !whitespace-normal py-1 !font-sans !text-[12.5px] leading-tight">
+          <Gleam on={marked?.cues.has(note.cue) ?? false} round={99} />
           {note.text}
         </Chip>
       ))}

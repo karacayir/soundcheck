@@ -24,7 +24,7 @@ export default defineConfig({
       manifest: {
         name: 'Soundcheck',
         short_name: 'Soundcheck',
-        description: 'The stage companion for bands — setlist, lyrics, charts, key and tempo.',
+        description: 'Every song your band plays, the way each of you reads it. With a band to practise with at home, and a page that moves by itself on stage.',
         theme_color: PALETTE.night,
         background_color: PALETTE.night,
         display: 'standalone',

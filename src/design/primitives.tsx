@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ComponentProps, type PointerEvent, type ReactNode } from 'react'
 
 export function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ')
@@ -87,7 +87,7 @@ export function Stats({ items }: { items: Array<{ label: string; value: ReactNod
 
 /* --------------------------------------------------------------- buttons -- */
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+type ButtonProps = ComponentProps<'button'> & {
   variant?: 'solid' | 'soft' | 'quiet'
   size?: 'sm' | 'md' | 'lg'
   active?: boolean

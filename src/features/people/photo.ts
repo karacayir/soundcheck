@@ -110,7 +110,9 @@ export async function removePhoto(path: string | null | undefined): Promise<void
 }
 
 export function photoUrl(path: string, size: 'small' | 'large' = 'large'): string {
-  if (path.startsWith('data:')) return path
+  // One that was only just taken, or that comes with the app. Any other path is one that
+  // somebody saved, and it may not lead to another site.
+  if (path.startsWith('data:') || /^\/(assets|src)\//.test(path)) return path
   const { url } = backendFor(window.location.hostname)
   return `${url}/storage/v1/object/public/photos/${size === 'small' ? smallOf(path) : path}`
 }

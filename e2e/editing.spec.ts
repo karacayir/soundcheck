@@ -123,7 +123,7 @@ test('what is changed on the page is marked, and goes to the band when it is sav
   await save(page)
   expect(db.song).toMatchObject({ title: 'Better Title', tempo: 120, meter: '4/4' })
   expect(symbols(0)).toEqual(['G', 'G', 'G C', 'C/A'])
-  await expect(page.locator('.sc-marked')).toHaveCount(0)
+  await expect(page.locator('[data-gleam]')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Done', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Better Title')

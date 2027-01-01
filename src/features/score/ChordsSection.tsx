@@ -1,9 +1,11 @@
 import { Plus } from 'lucide-react'
-import { memo, useMemo, useSyncExternalStore } from 'react'
+import { memo, useMemo, useRef, useSyncExternalStore } from 'react'
+import { Gleam, Gleams } from '@/design/dust/Gleam'
 import { cx } from '@/design/primitives'
 import { isWordy, wordsUnder, type ScoreBar, type ScoreSection, type Under } from '@/features/music/score'
 import { ChordSymbol } from './ChordSymbol'
 import { SectionHeading } from './SectionHeading'
+import { runsOf, wholeOf } from './marks'
 import { Trail } from './Trail'
 import type { Marked, Picked, ScoreActions } from './types'
 import type { Now } from './useNow'
@@ -46,10 +48,12 @@ export const ChordsSection = memo(function ChordsSection({
   const { edit } = actions
   const rows = Math.ceil((bars.length + (edit && !section.locked ? 1 : 0)) / columns)
   const template = { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }
+  const whole = wholeOf(section, marked)
   const several = under.flat().filter((pass) => pass.length).length > under.length
 
   return (
-    <section data-section={section.id} className="sc-card pb-2.5">
+    <section data-section={section.id} className="sc-card relative pb-2.5">
+      <Gleam on={whole.bars || whole.lines} round={22} />
       <SectionHeading section={section} now={now} picked={picked} marked={marked} actions={actions} />
       {section.locked ? (
         <p className="m-0 px-5 pb-3 text-[13.5px] text-ink-3">{bars.length} bars, played as they were written.</p>
@@ -58,7 +62,8 @@ export const ChordsSection = memo(function ChordsSection({
           const notes = bars.slice(row * columns, (row + 1) * columns).flatMap((bar) => bar.notes.map((note) => ({ ...note, column: bar.index % columns })))
           return (
             <div key={row} data-row={`${row * columns} ${Math.min(bars.length, (row + 1) * columns)}`} className="px-2 pt-0.5">
-              <div className="grid" style={template}>
+              <div className="relative grid" style={template}>
+                <Gleams runs={marked && !whole.bars ? runsOf(marked.bars, row * columns, columns, picked?.kind === 'bars' && picked.section === section.id ? picked : null) : NONE} out={-2} />
                 {bars.slice(row * columns, (row + 1) * columns).map((bar) => (
                   <BarCell
                     key={bar.index}
@@ -96,8 +101,9 @@ export const ChordsSection = memo(function ChordsSection({
                       type="button"
                       onClick={() => actions.onBar(section.id, row * columns + note.column)}
                       style={{ gridColumn: `${note.column + 1} / ${(notes[i + 1]?.column ?? -1) > note.column ? notes[i + 1]!.column + 1 : -1}` }}
-                      className={cx('relative px-2.5 text-left text-[12.5px] leading-snug font-medium text-signal', marked?.cues.has(note.cue) && 'sc-marked [--sc-mark:-1px_4px]')}
+                      className="relative px-2.5 text-left text-[12.5px] leading-snug font-medium text-signal"
                     >
+                      <Gleam on={marked?.cues.has(note.cue) ?? false} round={10} out={1} />
                       {note.text}
                     </button>
                   ))}
@@ -121,7 +127,7 @@ export const ChordsSection = memo(function ChordsSection({
                           words={words}
                           number={several && i === 0 ? time + 1 : null}
                           active={words.line.id === line}
-                          changed={marked?.lines.has(words.line.index) ?? false}
+                          changed={!whole.lines && (marked?.lines.has(words.line.index) ?? false)}
                           picked={picked?.kind === 'line' && picked.section === words.line.owner && picked.line === words.line.index}
                           actions={actions}
                         />
@@ -136,6 +142,8 @@ export const ChordsSection = memo(function ChordsSection({
     </section>
   )
 })
+
+const NONE: [] = []
 
 const NARROW = '(max-width: 639px)'
 const isNarrow = () => window.matchMedia(NARROW).matches
@@ -170,9 +178,9 @@ function UnderWords({
       className={cx(
         'sc-hold relative rounded-xs px-2.5 text-left text-[13px] [overflow-wrap:anywhere] leading-[1.32] transition-colors duration-200 sm:text-[14.5px]',
         picked ? 'bg-ink py-0.5 font-medium text-bg' : active ? 'font-medium text-ink' : 'text-ink-3 hover:text-ink-2',
-        changed && !picked && 'sc-marked-line [--sc-mark:0px]',
       )}
     >
+      <Gleam on={changed && !picked} round={8} out={1} />
       {number !== null && <span className="sc-num mr-1.5 text-[10px] text-ink-3/70">{number}</span>}
       {text}
     </button>
@@ -203,6 +211,11 @@ function BarCell({
   const uneven = bar.chords.some((chord) => Math.abs(chord.beats - bar.chords[0]!.beats) > 0.01) || (bar.chords[0]?.beat ?? 0) > 0
   const size = bar.chords.length > 2 ? 'text-[14px] sm:text-[17px]' : bar.chords.length > 1 || uneven ? 'text-[16px] sm:text-[20px]' : 'text-[21px] sm:text-[23px]'
   const names = bar.chords.map((chord) => chord.symbol).join(' ')
+  // A chord that is changed settles in, and does not just stand there. One that was there before does not move.
+  const was = useRef({ names, changed, times: 0 })
+  if (was.current.names !== names) was.current.times = changed || was.current.changed ? was.current.times + 1 : 0
+  Object.assign(was.current, { names, changed })
+  const { times } = was.current
 
   return (
     <div
@@ -227,7 +240,6 @@ function BarCell({
         'sc-hold sc-bar relative z-10 flex min-h-[3.25rem] cursor-pointer items-center gap-1 rounded-md px-2.5 py-2.5 outline-offset-[-2px]',
         !last && !picked && 'sc-barline',
         picked ? 'bg-ink text-bg' : 'hover:bg-sunk/70',
-        changed && !picked && 'sc-marked',
       )}
     >
       {/* Where play begins, while it is not playing. */}
@@ -236,9 +248,9 @@ function BarCell({
       {bar.chords.length === 0 && <span className={cx('text-[15px]', picked ? 'opacity-40' : 'text-ink-3/40')}>·</span>}
       {bar.chords.map((chord, i) => (
         <span
-          key={i}
+          key={`${i} ${times}`}
           style={{ flexGrow: chord.beats, flexBasis: 0 }}
-          className="flex min-w-min items-baseline gap-[0.28em]"
+          className={cx('flex min-w-min items-baseline gap-[0.28em]', times > 0 && 'sc-fresh')}
           onPointerDown={edit ? (e) => edit.dragChord(e, section, bar.index, chord.beat, chord.symbol) : undefined}
         >
           {i === 0 && chord.beat > 0 && <Slashes beats={chord.beat} />}
