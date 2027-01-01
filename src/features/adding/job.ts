@@ -7,6 +7,7 @@ import { drafts } from '@/features/song/edit/session'
 import { same } from '@/features/song/merge'
 import { explain } from '@/lib/backend'
 import { ALL_SONGS } from '@/lib/paths'
+import { withoutSong } from '@/features/setlist/order'
 import { createStore, safeStorage, useStore } from '@/lib/store'
 import { api, ApiError } from './api'
 import { insertOnSetlist, insertSong, takeBack, updateAbout, updateSong, usualLineup, type Base } from './book'
@@ -190,6 +191,8 @@ function docOf(job: Job, { song, style, video }: Gathered): SongDoc {
 }
 
 const running = new Set<string>()
+/** What is on its way to the database right now. Never fails: that is for whoever sent it. */
+const storing = new Map<string, Promise<unknown>>()
 /** Somebody who is busy is not busy for long. After this it waits until the app is opened again. */
 const ONCE_MORE_MS = 30_000
 const MOST_TRIES = 4
@@ -206,8 +209,9 @@ async function run(key: string): Promise<void> {
   const missing = job.base ? (job.got?.failed ?? []) : null
   if (!missing) change(key, { state: 'working', problem: '' })
   try {
-    const storing = store(job)
-    storing.catch(() => {})
+    const stored = store(job)
+    const sent = stored.catch(() => {}).finally(() => storing.get(key) === sent && storing.delete(key))
+    storing.set(key, sent)
     // Without an artist or a video it is a song of their own, and nobody else can know anything about it.
     if (job.made && (job.wish.song.artist || job.wish.video)) {
       const found = job.wish.song.seconds && !job.wish.video ? job : await identify(job)
@@ -225,7 +229,7 @@ async function run(key: string): Promise<void> {
         if (now.song && song && !engine.playing) sketchSong(slug, songFromDoc(docOf(found, now), song), band)
       }
       const all = await gather(found.wish, helpers, draw)
-      await storing
+      await stored
       if (!alive()) return
       // Nothing better came of it, or somebody is changing the song this very moment.
       if (missing && (all.failed.length >= missing.length || drafts.get()[key])) return change(key, { state: 'partly', got: job.got })
@@ -242,7 +246,7 @@ async function run(key: string): Promise<void> {
       change(key, { got, state: 'partly', base })
       if (!missing) setTimeout(() => goOnWith(key), ONCE_MORE_MS)
     } else {
-      await storing
+      await stored
       change(key, { state: 'done' })
     }
   } catch (error) {
@@ -271,10 +275,14 @@ async function store(job: Job): Promise<void> {
     // From here on it can be passed on.
     patchSong(job.slug, { number }, job.band)
   }
-  if (job.concert !== ALL_SONGS) await insertOnSetlist(job.itemId, job.id, job.concert, job.band)
-  // Taken back while it was on its way.
   const key = keyOf(job.slug, job.band)
+  const wanted = () => job.concert !== ALL_SONGS && jobs.get()[key]?.concert === job.concert
+  const listed = wanted()
+  if (listed) await insertOnSetlist(job.itemId, job.id, job.concert, job.band)
+  // Taken back while it was on its way.
   if (!jobs.get()[key]) return takeBack(job.itemId, job.made ? job : null)
+  // Or only taken off the setlist.
+  if (listed && !wanted()) await takeBack(job.itemId, null)
   change(key, { stored: true })
 }
 
@@ -331,14 +339,67 @@ export async function undo(slug: string): Promise<void> {
   if (!job) return
   drop(key)
   patchContent((dataset) => {
-    const { [slug]: gone, ...songs } = dataset.songs
+    const { [slug]: _gone, ...songs } = dataset.songs
     return {
       ...dataset,
-      concerts: dataset.concerts.map((c) => (c.slug === job.concert ? { ...c, setlist: c.setlist.filter((e) => !(e.kind === 'song' && e.song === slug)) } : c)),
-      songs: job.made || !gone ? songs : dataset.songs,
+      // A song that is gone is on no setlist, wherever it was put since.
+      concerts: dataset.concerts.map((c) => (job.made || c.slug === job.concert ? { ...c, setlist: withoutSong(c.setlist, slug) } : c)),
+      songs: job.made ? songs : dataset.songs,
     }
   })
   if (job.stored) await takeBack(job.itemId, job.made ? job : null)
+}
+
+/* ------------------------------------ removed while it is being added -- */
+
+/**
+ * Off this setlist, but not out of the book: a new song goes on filling in
+ * there. False when this is not a song that is being added to this setlist.
+ */
+export function leaveSetlist(slug: string, concert: string, band: string): boolean {
+  const key = keyOf(slug, band)
+  if (jobs.get()[key]?.concert !== concert) return false
+  change(key, { concert: ALL_SONGS })
+  return true
+}
+
+export function returnToSetlist(slug: string, concert: string, band: string): void {
+  const key = keyOf(slug, band)
+  const job = jobs.get()[key]
+  if (job?.concert !== ALL_SONGS) return
+  change(key, { concert })
+  if (!job.stored) void run(key)
+}
+
+/** One that the band had before has nothing left to do once it is on no setlist. */
+export function doneAdding(slug: string, band: string): void {
+  const job = jobs.get()[keyOf(slug, band)]
+  if (job && !job.made && job.concert === ALL_SONGS) drop(keyOf(slug, band))
+}
+
+/** False: it did not get there yet. When it does, it goes onto its setlist by itself. */
+export async function isStored(slug: string, band: string): Promise<boolean> {
+  const key = keyOf(slug, band)
+  await storing.get(key)
+  return jobs.get()[key]?.stored ?? true
+}
+
+/** Nothing more is done about a song. Gives what was going on, for when it comes back. */
+export function stopAdding(slug: string, band: string): Job | null {
+  const key = keyOf(slug, band)
+  const job = jobs.get()[key]
+  drop(key)
+  return job ?? null
+}
+
+export async function goOnAdding(job: Job): Promise<void> {
+  const key = keyOf(job.slug, job.band)
+  jobs.set((all) => ({ ...all, [key]: job }))
+  if (job.state === 'done') return
+  // It can have arrived after it was stopped, and was taken back then.
+  await storing.get(key)
+  if (!job.stored && running.has(key)) await store(job)
+  void run(key)
 }
 
 /** Somebody looked through it. */

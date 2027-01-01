@@ -1,13 +1,17 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { useAccount } from '@/features/account/account'
-import { BAND_SLUG, forgetBand, nowAt, openBand, useContent } from '.'
+import { doneAsking, forgetBand, isUnasked, openBand, useContent, useUnasked } from '.'
 import { isStale, refreshContent } from './sync'
+
+/** Longer than this nobody waits for the database when there is something to show. */
+const PATIENCE_MS = 4000
 
 /** For a page below a band's address. What the device has of it is there at once. */
 export function useOpenBand(slug: string | undefined): 'here' | 'loading' | 'missing' {
   const { band } = useContent()
   const { userId } = useAccount()
   const [missing, setMissing] = useState<string | null>(null)
+  const unasked = useUnasked(slug)
 
   useLayoutEffect(() => {
     if (slug) openBand(slug)
@@ -18,23 +22,29 @@ export function useOpenBand(slug: string | undefined): 'here' | 'loading' | 'mis
     let gone = false
     // Again for another account: it may see other bands.
     const known = openBand(slug)
-    if (known && !isStale(slug)) return
+    const waits = isUnasked(slug)
+    if (known && !waits && !isStale(slug)) return
+    const timer = waits ? setTimeout(doneAsking, PATIENCE_MS) : undefined
     refreshContent(slug).then(
       (found) => {
-        if (!found && slug !== nowAt(BAND_SLUG)) forgetBand(slug)
+        clearTimeout(timer)
+        if (!found) forgetBand(slug)
         if (gone) return
-        if (found) {
-          openBand(slug)
-          setMissing(null)
-        } else setMissing(slug === nowAt(BAND_SLUG) ? null : slug)
+        if (found) openBand(slug)
+        setMissing(found ? null : slug)
       },
-      () => !gone && !known && setMissing(slug),
+      () => {
+        clearTimeout(timer)
+        if (waits) doneAsking()
+        if (!gone && !known) setMissing(slug)
+      },
     )
     return () => {
       gone = true
+      clearTimeout(timer)
     }
   }, [slug, userId])
 
-  if (slug && band.slug === slug) return 'here'
+  if (slug && band.slug === slug && !unasked) return 'here'
   return !slug || missing === slug ? 'missing' : 'loading'
 }

@@ -620,6 +620,62 @@ begin
   assert not exists (select 1 from public.find_number(n)), 'and one of a private band cannot';
   set local role authenticated;
 
+  -- a setlist that the band keeps to itself: the event stays, what is played there does not
+  perform set_config('request.jwt.claims', json_build_object('sub', editor_a, 'role', 'authenticated')::text, true);
+  update public.setlists set visibility = 'private' where id = list;
+  get diagnostics n = row_count;
+  assert n = 1, 'a member should make a setlist private';
+  select (select count(*) from public.setlist_items where setlist_id = list) + (select count(*) from public.setlists where id = list) into n;
+  assert n > 1, 'and still see it';
+  perform set_config('request.jwt.claims', json_build_object('sub', owner_a, 'role', 'authenticated')::text, true);
+  update public.bands set visibility = 'public' where id = a;
+  select number into n from public.setlists where id = list;
+  set local role anon;
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  assert exists (select 1 from public.events where id = gig and setlist_id = list), 'guests should still see the event';
+  assert not exists (select 1 from public.setlists where id = list), 'guests must not see a private setlist';
+  assert not exists (select 1 from public.setlist_items where setlist_id = list), 'nor what is on it';
+  assert not exists (select 1 from public.setlist_lineup where item_id = item), 'nor who plays it';
+  assert not exists (select 1 from public.find_number(n)), 'and its number leads nowhere';
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', newcomer, 'role', 'authenticated')::text, true);
+  assert not exists (select 1 from public.setlists where id = list), 'somebody of another band must not see it either';
+  assert not exists (select 1 from public.setlist_items where setlist_id = list), 'nor what is on it';
+  update public.setlists set visibility = 'public' where id = list;
+  get diagnostics n = row_count;
+  assert n = 0, 'and must not open it';
+  perform set_config('request.jwt.claims', json_build_object('sub', editor_a, 'role', 'authenticated')::text, true);
+  begin
+    update public.setlists set visibility = 'friends' where id = list;
+    assert false, 'there are two kinds';
+  exception when check_violation then null; end;
+  update public.setlists set visibility = 'public' where id = list;
+  select number into n from public.setlists where id = list;
+  set local role anon;
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  assert exists (select 1 from public.setlist_items where setlist_id = list), 'everybody sees it again once it is public';
+  assert exists (select 1 from public.find_number(n)), 'and finds it by its number';
+  set local role authenticated;
+
+  -- a song that is deleted: gone for guests, and put back with everything it was on. As in src/features/band/delete.ts
+  perform set_config('request.jwt.claims', json_build_object('sub', editor_a, 'role', 'authenticated')::text, true);
+  select slug into address from public.songs where id = song_a;
+  update public.songs set archived_at = now(), slug = address || '-gone' where id = song_a;
+  get diagnostics n = row_count;
+  assert n = 1, 'a member should delete a song';
+  set local role anon;
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  assert not exists (select 1 from public.songs where id = song_a), 'guests must not see a deleted song';
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', newcomer, 'role', 'authenticated')::text, true);
+  update public.songs set archived_at = null where id = song_a;
+  get diagnostics n = row_count;
+  assert n = 0, 'nobody else brings it back';
+  perform set_config('request.jwt.claims', json_build_object('sub', editor_a, 'role', 'authenticated')::text, true);
+  update public.songs set archived_at = null, slug = address where id = song_a;
+  select count(*) into n from public.setlist_items i join public.songs s on s.id = i.song_id where i.id = item and s.archived_at is null;
+  assert n = 1, 'a song that is put back is on its setlist again';
+
   -- an address that a band has invited may sign in, any other may not
   set local role anon;
   assert not public.is_address_invited('nobody@example.test'), 'an address nobody has invited';

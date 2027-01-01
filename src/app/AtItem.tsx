@@ -19,7 +19,8 @@ export function AtItem({ print = false }: { print?: boolean }) {
   const here = useMemo(() => whatIsAt(content, item, song), [content, item, song])
 
   if (!here) return <Lost key={pathname} />
-  const paper = print && !here.song
+  // There is nothing to print for somebody who may not see it. The event itself says why.
+  const paper = print && !here.song && !here.concert.setlistHidden
   const path = paper ? `${here.path}/print` : here.path
   return (
     <>

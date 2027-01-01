@@ -101,7 +101,9 @@ interface ShowRow {
   starts_at: string | null
   venue: string | null
   rsvp_open: boolean
+  setlist_id?: string | null
   bands: { name: string }
+  /** Null when there is none, and when the band keeps it to itself. */
   setlists: { setlist_items: { songs: { archived_at: string | null } | null }[] } | null
 }
 
@@ -115,7 +117,7 @@ const FOR_THE_BAND = 'Running order, lyrics and charts.'
 async function showPreview(which: Record<string, string>, ask: Ask): Promise<Preview | null> {
   const [show] = await ask<ShowRow>('events', {
     select:
-      'title,held_on,starts_at,venue,rsvp_open,bands!inner(name),setlists(setlist_items(songs(archived_at)))',
+      'title,held_on,starts_at,venue,rsvp_open,setlist_id,bands!inner(name),setlists(setlist_items(songs(archived_at)))',
     ...which,
     archived_at: 'is.null',
   })
@@ -123,12 +125,13 @@ async function showPreview(which: Record<string, string>, ask: Ask): Promise<Pre
 
   const when = [show.held_on && day(show.held_on), show.starts_at?.slice(0, 5)].filter(Boolean).join(', ')
   const facts = [when, show.venue, songsOf(show)].filter(Boolean)
+  // No running order is promised to somebody who will not see one.
+  const secret = Boolean(show.setlist_id) && !show.setlists
   return {
     title: `${show.title} · ${show.bands.name}`,
-    description: [facts.join(' · '), show.rsvp_open ? 'Are you coming?' : FOR_THE_BAND]
-      .filter(Boolean)
-      .join('. '),
-    card: show.rsvp_open ? 'invite' : 'show',
+    description:
+      [facts.join(' · '), show.rsvp_open ? 'Are you coming?' : secret ? '' : FOR_THE_BAND].filter(Boolean).join('. ') || `An event of ${show.bands.name}.`,
+    card: show.rsvp_open ? 'invite' : secret ? 'site' : 'show',
   }
 }
 

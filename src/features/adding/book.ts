@@ -5,6 +5,7 @@ import type { Json } from '@/lib/database.types'
 import { supabase } from '@/lib/backend'
 import { docFromRow, rowFromDoc, type SongDoc } from '@/features/song/doc'
 import { mergeDocs, same } from '@/features/song/merge'
+import { withTail } from './slug'
 import { UNCHECKED } from './unchecked'
 
 /** Writing a new song into the band's book, and onto a setlist. */
@@ -39,21 +40,27 @@ export async function insertSong({ id, slug, doc }: NewSong, band: string): Prom
   return data.number
 }
 
-/** At the end of the setlist of an event. Whoever plays the same thing in all of its songs is put down for this one too. */
-export async function insertOnSetlist(itemId: string, songId: string, event: string, ofBand: string): Promise<void> {
+/** Where the setlist of an event is. One that has none yet gets one. */
+export async function setlistOf(event: string, ofBand: string): Promise<string> {
   const db = await supabase()
-  const { remote, band, getConcert } = getContent(ofBand)
+  const { remote } = getContent(ofBand)
   const eventId = remote!.events[event]!
   const { data: found, error } = await db.from('events').select('setlist_id, title, slug').eq('id', eventId).single()
   if (error) throw error
-  let setlist = found.setlist_id
-  if (!setlist) {
-    setlist = crypto.randomUUID()
-    const made = await db.from('setlists').insert({ id: setlist, band_id: remote!.bandId, slug: `${found.slug}-${setlist.slice(0, 8)}`, title: found.title })
-    if (made.error) throw made.error
-    const linked = await db.from('events').update({ setlist_id: setlist }).eq('id', eventId)
-    if (linked.error) throw linked.error
-  }
+  if (found.setlist_id) return found.setlist_id
+  const setlist = crypto.randomUUID()
+  const made = await db.from('setlists').insert({ id: setlist, band_id: remote!.bandId, slug: withTail(found.slug, setlist.slice(0, 8)), title: found.title })
+  if (made.error) throw made.error
+  const linked = await db.from('events').update({ setlist_id: setlist }).eq('id', eventId)
+  if (linked.error) throw linked.error
+  return setlist
+}
+
+/** At the end of the setlist of an event. Whoever plays the same thing in all of its songs is put down for this one too. */
+export async function insertOnSetlist(itemId: string, songId: string, event: string, ofBand: string): Promise<void> {
+  const db = await supabase()
+  const { remote, getConcert } = getContent(ofBand)
+  const setlist = await setlistOf(event, ofBand)
   for (let tries = 0; ; tries++) {
     const last = await db.from('setlist_items').select('position').eq('setlist_id', setlist).order('position', { ascending: false }).limit(1)
     if (last.error) throw last.error
@@ -67,16 +74,22 @@ export async function insertOnSetlist(itemId: string, songId: string, event: str
     if (data) return
     if (tries === 3) throw error
   }
-  const usual = usualLineup(getConcert(event)?.setlist ?? [])
-  const { data: roles } = await db.from('band_roles').select('id, slug').eq('band_id', remote!.bandId)
-  const rows = Object.entries(usual).flatMap(([role, people]) => {
-    const role_id = roles?.find((r) => r.slug === role)?.id
-    return role_id && band.roles.some((r) => r.id === role)
-      ? people.map((member, position) => ({ item_id: itemId, role_id, member_id: remote!.members[member]!, band_id: remote!.bandId, position }))
-      : []
-  })
   // The song is on the list. Who plays it is only a guess, and can wait.
+  const rows = await lineupRows(itemId, usualLineup(getConcert(event)?.setlist ?? []), ofBand)
   if (rows.length) await db.from('setlist_lineup').insert(rows)
+}
+
+/** Who plays what in one song of a setlist, as the database wants it. */
+export async function lineupRows(item_id: string, lineup: Record<string, string[]>, ofBand: string) {
+  const { remote, band } = getContent(ofBand)
+  if (!Object.keys(lineup).length) return []
+  const { data: roles } = await (await supabase()).from('band_roles').select('id, slug').eq('band_id', remote!.bandId)
+  return Object.entries(lineup).flatMap(([role, people]) => {
+    const role_id = roles?.find((r) => r.slug === role)?.id
+    if (!role_id || !band.roles.some((r) => r.id === role)) return []
+    // Whoever has left the band since is not put down again.
+    return people.flatMap((member, position) => (remote!.members[member] ? [{ item_id, role_id, member_id: remote!.members[member], band_id: remote!.bandId, position }] : []))
+  })
 }
 
 type Entries = ReadonlyArray<{ kind: 'song'; song: string; lineup: Record<string, string[]> } | { kind: 'break' }>
@@ -146,6 +159,9 @@ export async function takeBack(itemId: string, made: { id: string; slug: string 
   const { error } = await db.from('setlist_items').delete().eq('id', itemId)
   if (error) throw error
   if (!made) return
-  const gone = await db.from('songs').update({ archived_at: new Date().toISOString(), slug: `${made.slug.slice(0, 50)}-${made.id.slice(0, 8)}` }).eq('id', made.id)
+  const gone = await db.from('songs').update(putAway(made)).eq('id', made.id)
   if (gone.error) throw gone.error
 }
+
+/** What makes a song disappear. It is still in the database, with its setlists and everything else, and its address is free for another one. */
+export const putAway = ({ id, slug }: { id: string; slug: string }) => ({ archived_at: new Date().toISOString(), slug: withTail(slug, id.slice(0, 8)) })

@@ -132,6 +132,19 @@ changes is marked like any other edit and waits for Save.
 **The running order is dragged.** Hold a song on the setlist, or drag it with a mouse;
 with a keyboard it is Alt and an arrow.
 
+**Songs are taken off the same way everywhere.** Push the song to the left: a little
+for a button, further and it goes at once. A mouse finds a cross at the end of the
+row, and a keyboard has Delete. Nobody is asked whether they are sure. It says what
+went, with an Undo that brings back the place, the lineup and the notes, also of
+several songs in a row. Off a setlist, a song is still one of the band's. In the band's
+songs the same movement deletes it, and only there, or at the end of the song's page
+with the pencil on. If it is still on a setlist, the app says which one and asks first.
+
+**A setlist is public or private.** That is in the event's menu, under the pencil. A
+private one is for the band: everybody else sees the event, its date and venue, and
+can say whether they are coming, but not what is played. A link preview does not say
+it either.
+
 **Concert mode** is for playing along with the band and not with the app. The
 page moves by itself in silence: it knows how long every part is, and waits
 where a chorus is played four times. Nobody plays exactly at the written tempo,
@@ -247,6 +260,8 @@ The app says so in the settings. It only has to run again to add a name.
 | Adding songs | [`src/features/adding/`](src/features/adding/) | `gather.ts` asks everybody at once, `compose.ts` makes a chart of what they say, `job.ts` keeps it going. See [`docs/ADDING.md`](docs/ADDING.md). |
 | The chat | [`src/features/talk/`](src/features/talk/) | `tools.ts`: everything it can do. `do.ts`: how that changes a song. `conversation.ts`: carries it out while the answer is still coming in. |
 | Running order | [`src/features/setlist/order.ts`](src/features/setlist/order.ts) | What moving a song changes, and the fewest numbers to store. `useReorder.ts`: the finger and the mouse. |
+| Taking away | [`src/design/Swipe.tsx`](src/design/Swipe.tsx) | The finger, the mouse and the keyboard. `setlist/remove.ts` and `band/delete.ts`: what goes, and how it comes back. `setlist/removing.ts`: what is said, and the Undo. |
+| Changes with one touch | [`src/content/changes.ts`](src/content/changes.ts) | On the screen at once, in the database a moment later, and back again if that fails. |
 | Transposition | [`src/features/music/transpose.ts`](src/features/music/transpose.ts) | Spells chords to the destination key's accidental. |
 | Transport | [`src/features/audio/engine.ts`](src/features/audio/engine.ts) | One AudioContext, one lookahead scheduler. |
 | Grooves | [`src/features/audio/grooves.ts`](src/features/audio/grooves.ts) | Per genre: its instruments, and a pattern for quiet and one for loud parts. |
@@ -358,7 +373,7 @@ npm run build   # → dist/
 ## Status
 
 Working today: invites, the welcome, profiles, Discover, following, bands and their
-pages, photos, songs of your own, setlist with per-song lineup, the "who are you" identity picker,
+pages, photos, songs of your own, public and private setlists with per-song lineup, the "who are you" identity picker,
 lyrics and chart views, transposition, tempo override and tap tempo, click with
 count-in, chord-driven backing band, offline/PWA, screen wake lock, concert mode,
 keyboard and pedal navigation, and a printable setlist.

@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, Plus } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useContent } from '@/content'
 import type { SetlistItem, Song } from '@/content/types'
@@ -16,6 +16,7 @@ export function SongDetails({
   memberId,
   change,
   marks,
+  onDelete,
 }: {
   song: Song
   item: Extract<SetlistItem, { kind: 'song' }>
@@ -24,6 +25,7 @@ export function SongDetails({
   change: Change | null
   /** What was changed and is not saved yet. */
   marks: Marks | null
+  onDelete: () => void
 }) {
   const cues = song.cues.map((cue, index) => ({ ...cue, index })).filter((cue) => !cue.at)
   const text = (field: 'transitionIn' | 'transitionOut' | 'notes', label: string, placeholder: string, value: string | undefined) =>
@@ -96,6 +98,16 @@ export function SongDetails({
           <SectionHead title="Who's on this">The lineup for this song at this show.</SectionHead>
           <Lineup item={item} memberId={memberId} />
         </section>
+      )}
+
+      {change && (
+        <button
+          type="button"
+          onClick={onDelete}
+          className="sc-tight flex h-11 items-center gap-2 self-start rounded-full px-4 text-[14.5px] font-medium text-ink-3 transition-colors duration-150 -ml-4 hover:bg-sunk hover:text-ink"
+        >
+          <Trash2 size={15} strokeWidth={2} /> Delete this song
+        </button>
       )}
     </div>
   )

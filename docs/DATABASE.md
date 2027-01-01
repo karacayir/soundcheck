@@ -19,6 +19,10 @@ A screen never waits for the network. It shows the copy kept on the device, or
 on a first visit the one bundled from `content/`, and replaces it when the
 database answers. Nothing is replaced while a song is playing.
 
+The bundled copy cannot know whether its setlist is private by now. So on a first
+visit the app asks the database first, for up to four seconds, and shows the bundled
+copy only if there is no answer.
+
 ## Who can do what
 
 Of a band:
@@ -27,6 +31,7 @@ Of a band:
 | --- | --- | --- | --- | --- |
 | Songs, lyrics, setlists, events, roster of a public band | read | read | read, edit | read, edit |
 | The same of a private band | no | no | read, edit | read, edit |
+| A private setlist of a public band: its songs and lineup | no | no | read, edit | read, edit |
 | Edit history | no | no | yes | yes |
 | RSVP to an event that is open for it | no | own answer | sees all answers | sees all answers |
 | Invite or remove people, band name, photo, visibility | no | no | no | yes |
@@ -39,7 +44,15 @@ Of a person:
 | Private profile, their own songs | no | no | read, follow | read, edit |
 | Date of birth, why they came | no | no | no | read, edit |
 
-New bands are private. Songs, setlists and events are archived, never deleted.
+New bands are private, new setlists are public. `setlists.visibility` only says who sees
+the running order. The event stays as open as the band is, and a song on a private
+setlist is still one of the band's songs, which anybody can read.
+
+Songs, setlists and events are archived, never deleted. Archiving a song in the app
+also gives its slug a tail, so that another one can have it. Its rows in
+`setlist_items` stay, and the app passes over them. To bring a song back, clear its
+`archived_at`. Taking a song off a setlist does delete its row there, and with it who
+plays it.
 Saving a song that somebody else changed meanwhile is refused.
 
 Songs are identified by a uuid. The slug is what the app and the copies on

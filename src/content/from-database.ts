@@ -77,7 +77,7 @@ export function datasetFromRows(rows: Rows, bandSlug: string): Dataset | null {
     .filter((e) => !e.archived_at)
     // Dated shows first, soonest at the top; undated ones after.
     .sort((a, b) => (a.held_on ?? '9999').localeCompare(b.held_on ?? '9999') || a.slug.localeCompare(b.slug))
-  const setlistNumber = new Map(mine(rows.setlists).map((l) => [l.id, l.number]))
+  const setlists = new Map(mine(rows.setlists).map((l) => [l.id, l]))
   const songs = mine(rows.songs).filter((s) => !s.archived_at)
   const lyrics = new Map(mine(rows.song_lyrics).map((l) => [l.song_id, l.body]))
 
@@ -100,6 +100,11 @@ export function datasetFromRows(rows: Rows, bandSlug: string): Dataset | null {
       if (role && member) (people[role] ??= []).push(member)
     }
     return compact({ kind: 'song', song, lineup: people, notes: item.notes, segue: item.segue })
+  }
+  const played = (setlist: string): SetlistEntry[] => {
+    const entries = items.filter((i) => i.setlist_id === setlist).map(entry)
+    // Nothing runs straight into a song that is not there any more.
+    return entries.flatMap((now, i) => (!now ? [] : now.kind === 'song' && now.segue && entries[i + 1] === null ? { ...now, segue: false } : now))
   }
 
   return {
@@ -125,11 +130,14 @@ export function datasetFromRows(rows: Rows, bandSlug: string): Dataset | null {
       })),
     }),
     songs: Object.fromEntries(songs.map((s) => [s.slug, songFromRow(s, lyrics.get(s.id))])),
-    concerts: events.map((e) =>
-      compact<Concert>({
+    concerts: events.map((e) => {
+      const setlist = e.setlist_id ? setlists.get(e.setlist_id) : undefined
+      return compact<Concert>({
         slug: e.slug,
         number: e.number,
-        setlistNumber: e.setlist_id && setlistNumber.get(e.setlist_id),
+        setlistNumber: setlist?.number,
+        setlistPrivate: setlist?.visibility === 'private' || null,
+        setlistHidden: (e.setlist_id !== null && !setlist) || null,
         title: e.title,
         date: e.held_on,
         startsAt: e.starts_at?.slice(0, 5),
@@ -138,12 +146,9 @@ export function datasetFromRows(rows: Rows, bandSlug: string): Dataset | null {
         notes: e.notes,
         rsvpOpen: e.rsvp_open || null,
         photo: e.photo,
-        setlist: items
-          .filter((i) => i.setlist_id === e.setlist_id)
-          .map(entry)
-          .filter((i) => i !== null),
-      }),
-    ),
+        setlist: e.setlist_id ? played(e.setlist_id) : [],
+      })
+    }),
     todos: [],
     remote: { bandId: band.id, members: ids(members), events: ids(events), songs: ids(songs) },
   }

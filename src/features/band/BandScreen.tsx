@@ -58,6 +58,8 @@ export function BandScreen() {
   const coming = concerts.filter((c) => !c.date || c.date >= day)
   const past = concerts.filter((c) => c.date && c.date < day).toReversed()
   const next = coming[0]
+  // What the band keeps to itself is nowhere to be seen for anybody else.
+  const setlists = [...coming, ...past].filter((c) => !c.setlistHidden)
 
   return (
     <>
@@ -110,7 +112,7 @@ export function BandScreen() {
           tabs={[
             { value: 'songs', label: 'Songs', count: book.length },
             { value: 'members', label: 'Members', count: band.members.length },
-            { value: 'setlists', label: 'Setlists', count: concerts.length },
+            { value: 'setlists', label: 'Setlists', count: setlists.length },
             { value: 'events', label: 'Events', count: coming.length },
           ]}
         />
@@ -129,6 +131,7 @@ export function BandScreen() {
               <SongList
                 of={band.slug}
                 canTake={Boolean(profile)}
+                canDelete={Boolean(membership)}
                 songs={book.map((song) => ({ id: remote?.songs[song.id], slug: song.id, number: song.number, title: song.title, artist: song.artist, key: song.key, tempo: song.tempo }))}
                 empty={<Empty>{membership ? 'No songs yet. Add one, and its chords and words come along.' : 'No songs yet.'}</Empty>}
               />
@@ -150,16 +153,16 @@ export function BandScreen() {
           )}
 
           {tab === 'setlists' &&
-            (concerts.length ? (
+            (setlists.length ? (
               <ul className="m-0 flex list-none flex-col gap-3 p-0">
-                {[...coming, ...past].map((concert) => (
+                {setlists.map((concert) => (
                   <li key={concert.slug}>
                     <SetlistCard concert={concert} />
                   </li>
                 ))}
               </ul>
             ) : (
-              <Empty>{membership ? 'Every event has a setlist of its own. Make an event, and put songs on it.' : 'No setlists yet.'}</Empty>
+              <Empty>{membership ? 'Every event has a setlist of its own. Make an event, and put songs on it.' : concerts.length ? 'The band keeps its setlists to itself.' : 'No setlists yet.'}</Empty>
             ))}
 
           {tab === 'events' && (
@@ -274,7 +277,14 @@ function SetlistCard({ concert }: { concert: Concert }) {
       <Link to={setlistPath(band.slug, concert)} className="flex items-center gap-4 p-5 pb-7">
         <span className="min-w-0 flex-1">
           <span className="sc-tight block text-[21px] leading-tight font-medium">{concert.title}</span>
-          <span className="mt-1 block text-[14px] text-ink-2">{facts.join(' · ')}</span>
+          <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-ink-2">
+            {facts.join(' · ')}
+            {concert.setlistPrivate && !band.isPrivate && (
+              <Chip>
+                <Lock size={11} strokeWidth={2.5} /> private
+              </Chip>
+            )}
+          </span>
           {first.length > 0 && <span className="mt-1 block truncate text-[13.5px] text-ink-3">{first.join(', ')}{count > first.length && '…'}</span>}
         </span>
         <ArrowRight size={18} strokeWidth={2} className="shrink-0 text-ink-3 transition-transform duration-200 ease-[var(--ease-smooth)] group-hover:translate-x-0.5" />
