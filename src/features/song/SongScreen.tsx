@@ -9,15 +9,16 @@ import {
   SlidersHorizontal,
   Spotlight,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams, type NavigateFunction } from 'react-router-dom'
 import { rolesInSong, useContent } from '@/content'
 import { numbered, setlistPath, type Here } from '@/content/at'
 import { clock } from '@/content/from-database'
-import type { SetlistItem } from '@/content/types'
+import type { SetlistItem, Song } from '@/content/types'
 import { ShareButton } from '@/app/ShareButton'
 import { Dot, Page, PageAir, TopBar } from '@/app/Shell'
 import { BeatGlow } from '@/design/dust/BeatGlow'
+import { Ember, Embers } from '@/design/dust/Embers'
 import { tempoHeat } from '@/design/dust/heat'
 import { PillSelect } from '@/design/form'
 import { Button, Chip, Empty, IconButton, Num, Segmented, Stepper, cx } from '@/design/primitives'
@@ -37,6 +38,7 @@ import { pickup, scoreOf } from '@/features/music/score'
 import { offsetLabel, transposeKey } from '@/features/music/transpose'
 import { ChordsSection } from '@/features/score/ChordsSection'
 import { GrowingText } from '@/features/score/GrowingText'
+import { Scar } from '@/features/score/Scar'
 import { SongMap } from '@/features/score/SongMap'
 import type { Picked, ScoreActions } from '@/features/score/types'
 import { useConcert } from '@/features/score/useConcert'
@@ -50,14 +52,17 @@ import { isEmpty, ReadThrough } from '@/features/adding/ReadThrough'
 import { stopTalking, useTalk, type Hands } from '@/features/talk/conversation'
 import { TalkButton, TalkPanel } from '@/features/talk/TalkPanel'
 import { ALL_SONGS, bandPath, eventPath, personPath, songInShow, songPath } from '@/lib/paths'
+import { useTyped } from '@/lib/useTyped'
 import { docFromSong, insertBars, moveChord, placeLine, setMeter, setWords, songFromDoc, transposeDoc, wordsOfSection, type SongDoc } from './doc'
-import { respell } from './changes'
+import { changesOf, marksOf, respell, type Where } from './changes'
 import { BlankSheet } from './edit/BlankSheet'
 import { startDrag } from './edit/drag'
 import { EditDock } from './edit/EditDock'
 import { useDockHeight, useEditKeys, useHold, useInView } from './edit/hands'
-import { count, show } from './edit/Review'
+import { bring, count, show } from './edit/Review'
 import { useSongEditing } from './edit/useSongEditing'
+import { same } from './merge'
+import { without } from './stories'
 import { SongDetails } from './SongDetails'
 import { COUNT_INS, useSongSound } from './sound'
 
@@ -130,13 +135,26 @@ function SongScreenBody({
    * their key, their tempo. While editing it is the band's.
    */
   const editing = useSongEditing(saved.id, isMember)
-  const { session, state, marks } = editing
+  const { session, state, stories } = editing
   const doc = state?.doc
-  const song = useMemo(() => (doc ? songFromDoc(doc, saved) : saved), [doc, saved])
+  /** Somebody has a look at how it was: all of it, or one section that was taken out. */
+  const [peeking, setPeeking] = useState<'all' | { section: string } | null>(null)
+  const shown = useMemo(() => {
+    if (!peeking || !state) return doc
+    const story = peeking !== 'all' && stories.find(({ where }) => where.kind === 'gone' && where.section === peeking.section)
+    return story ? without(state.doc, story) : state.stored
+  }, [peeking, state, doc, stories])
+  const marks = useMemo(() => {
+    if (!peeking || !state || !shown) return editing.marks
+    // With one section back in its place, everything else is still as different as it was.
+    return peeking === 'all' ? null : marksOf(changesOf(state.stored, shown), shown)
+  }, [peeking, state, shown, editing.marks])
+  const song = useMemo(() => (shown ? songFromDoc(shown, saved) : saved), [shown, saved])
+  const version = useVersion(shown, saved)
   const triedSound = useSongSound(saved)
   const talk = useTalk(saved.id)
   const keyOffset = doc ? 0 : songPrefs.keyOffset
-  const tempo = (doc ? doc.tempo : (songPrefs.tempo ?? song.tempo)) ?? 120
+  const tempo = (shown ? shown.tempo : (songPrefs.tempo ?? song.tempo)) ?? 120
   const sound = doc ? { style: song.style, countIn: song.countIn } : triedSound
 
   const myRoles = rolesInSong(item, memberId)
@@ -198,6 +216,7 @@ function SongScreenBody({
       doc: () => seen.current.editing.now() ?? docFromSong(seen.current.saved),
       session: () => seen.current.editing.start(),
       show,
+      bring,
     }),
     [],
   )
@@ -217,6 +236,17 @@ function SongScreenBody({
   const latest = useRef({ score, now, view, doc, picked, concertGo })
   latest.current = { score, now, view, doc, picked, concertGo }
   const isEditing = Boolean(session)
+  // A look at how it was ends with whatever they do next.
+  useEffect(() => setPeeking(null), [doc, session])
+  useEffect(() => {
+    if (!peeking) return
+    const end = (event: MouseEvent) => {
+      if (!(event.target as Element).closest('[data-dock], [data-talk], [data-gone]')) setPeeking(null)
+    }
+    window.addEventListener('click', end)
+    return () => window.removeEventListener('click', end)
+  }, [peeking])
+  const peek = useMemo(() => ({ on: peeking === 'all', set: (on: boolean) => setPeeking(on ? 'all' : null) }), [peeking])
   const actions = useMemo<ScoreActions>(() => {
     const change = session?.change.bind(session)
     const go = (beat: number) => {
@@ -326,6 +356,22 @@ function SongScreenBody({
     void startEditing()
   }, [params, setParams, isMember, startEditing])
 
+  /** One step back can be about something that nobody sees right now. */
+  const stepBack = (how: 'undo' | 'redo') => {
+    const before = session?.state.get().doc
+    session?.[how]()
+    const after = session?.state.get().doc
+    const [first] = before && after ? changesOf(before, after) : []
+    if (first) requestAnimationFrame(() => show(first.where, true))
+  }
+  /** Chords are not everywhere on the page with the words, and words not with the chords. */
+  const showChange = (where: Where) => {
+    setPeeking(null)
+    if (where.kind === 'bar' && view === 'singer' && !prefs.chordsInLyrics) setPrefs({ view: 'musician' })
+    if (where.kind === 'line' && view === 'musician' && !prefs.lyricsInChords) setPrefs({ view: 'singer' })
+    requestAnimationFrame(() => requestAnimationFrame(() => show(where)))
+  }
+
   useKeyboardNav({
     onPrev: () => goto(prev),
     onNext: () => goto(next),
@@ -338,11 +384,11 @@ function SongScreenBody({
     onTalk: isMember && !onStage && !isEditing ? () => setTalking(true) : undefined,
     pageScroll: view === 'singer',
   })
-  useEditKeys(session, picked, setPicked, score)
+  useEditKeys(session, picked, setPicked, score, stepBack)
 
   const dock = useRef<HTMLElement>(null)
   useDockHeight(dock)
-  useHeldPlace(`${view} ${isEditing} ${onStage}`)
+  useHeldPlace(`${view} ${isEditing} ${onStage} ${peeking !== null}`)
   useInView(isEditing ? picked : null)
 
   const holding = useHold(isMember && !isEditing && !onStage, (first) => void startEditing(first))
@@ -353,10 +399,17 @@ function SongScreenBody({
   const differs = !doc && written !== null && songPrefs.tempo !== null && songPrefs.tempo !== written
   const set = <K extends keyof SongDoc>(field: K, value: SongDoc[K]) => session?.change((d) => ({ ...d, [field]: value }), field)
   const was = (field: keyof SongDoc) => marks?.was[field]
+  const isOther = (field: keyof SongDoc) => was(field) !== undefined
   const lineSection = score.sections.findIndex((s) => s.lines.some((l) => l.id === now.line))
   const at = lineSection >= 0 ? lineSection : score.sections.findIndex((s) => s.id === now.section)
   const dimmed = now.playing && !now.loose && !now.countIn && following && at >= 0
   const problem = editing.problem || triedSound.note
+  /** Sections that were taken out, in the place where they were. */
+  const lookedAt = peeking && peeking !== 'all' ? peeking.section : null
+  const scarsAfter = (behind: string | null) =>
+    marks?.gone
+      .filter(({ after }) => after === behind)
+      .map(({ id, label }) => <Scar key={`gone ${id}`} id={id} label={label} back={false} onPeek={() => setPeeking({ section: id })} />)
   /** There is nothing to show in either view, and whoever is looking can change that. */
   const unwritten = doc ? doc.sections.length === 0 : isMember && !onStage && isEmpty(saved)
 
@@ -373,254 +426,281 @@ function SongScreenBody({
       {!onStage && <PageAir heat={tempoHeat(tempo)} spread={0.35} density={0.24} />}
 
       <Page className={cx('!pb-[calc(var(--sc-dock,8rem)+5rem+var(--sc-sheet,0px))]', onStage && 'pt-6')}>
-        <header className={cx(onStage ? 'pb-8' : 'pt-12 pb-5 sm:pt-16')}>
-          {!onStage && (
-            <div className="mb-2.5 flex flex-wrap items-center gap-2 font-mono text-[13px] font-medium tracking-[-0.02em] text-ink-3">
-              {/* A place in a list from A to Z says nothing. */}
-              {!alone && (
-                <Num>
-                  {item.number} of {total}
-                </Num>
-              )}
-              {doc ? (
-                <>
-                  {!alone && <Dot />}
-                  <input
-                    aria-label="Artist"
-                    placeholder="Artist"
-                    value={doc.artist}
-                    onChange={(e) => set('artist', e.target.value)}
-                    className={cx(IN_PLACE, was('artist') !== undefined && CHANGED)}
-                  />
-                  <Dot />
-                  <LengthInput seconds={doc.seconds} changed={was('seconds') !== undefined} onChange={(seconds) => set('seconds', seconds)} />
-                </>
-              ) : (
-                <>
-                  {song.artist && (
-                    // With several artists this takes a line of its own, and its dot goes along.
-                    <span>
-                      {!alone && <Dot />} {song.artist}
-                    </span>
-                  )}
-                  {song.duration && (
-                    <span>
-                      {(!alone || song.artist) && <Dot />} <Num>{song.duration}</Num>
-                    </span>
-                  )}
-                  <ShareButton what="song" path={songPath(band.slug, numbered(saved))} title={saved.title} className="-my-2.5 ml-auto" />
-                </>
+        <Embers on={isEditing} version={version} peeking={peeking !== null} still={`${view} ${keyOffset} ${onStage} ${prefs.lyricSize} ${prefs.chordsInLyrics} ${prefs.lyricsInChords}`}>
+          <header inert={peeking !== null} className={cx(onStage ? 'pb-8' : 'pt-12 pb-5 sm:pt-16')}>
+            {!onStage && (
+              <div className="mb-2.5 flex flex-wrap items-center gap-2 font-mono text-[13px] font-medium tracking-[-0.02em] text-ink-3">
+                {/* A place in a list from A to Z says nothing. */}
+                {!alone && (
+                  <Num>
+                    {item.number} of {total}
+                  </Num>
+                )}
+                {doc ? (
+                  <>
+                    {!alone && <Dot />}
+                    <Ember text={shown!.artist} changed={isOther('artist')} along>
+                      <input
+                        aria-label="Artist"
+                        placeholder="Artist"
+                        value={shown!.artist}
+                        onChange={(e) => set('artist', e.target.value)}
+                        className={cx(IN_PLACE, isOther('artist') && CHANGED)}
+                      />
+                    </Ember>
+                    <Dot />
+                    <LengthInput seconds={shown!.seconds} changed={isOther('seconds')} onChange={(seconds) => set('seconds', seconds)} />
+                  </>
+                ) : (
+                  <>
+                    {song.artist && (
+                      // With several artists this takes a line of its own, and its dot goes along.
+                      <span>
+                        {!alone && <Dot />} {song.artist}
+                      </span>
+                    )}
+                    {song.duration && (
+                      <span>
+                        {(!alone || song.artist) && <Dot />} <Num>{song.duration}</Num>
+                      </span>
+                    )}
+                    <ShareButton what="song" path={songPath(band.slug, numbered(saved))} title={saved.title} className="-my-2.5 ml-auto" />
+                  </>
+                )}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className={cx('sc-display m-0 text-[clamp(38px,7.6vw,68px)]', doc && 'w-full')}>
+                <Ember text={song.title} changed={isOther('title')} words className={cx('transition-colors duration-500', doc ? '!block' : '!inline')}>
+                  {doc ? <TitleInput title={song.title} onChange={(title) => set('title', title)} /> : song.title}
+                </Ember>
+              </h1>
+              {isOther('title') && <span className="sc-label -mt-1.5 w-full !text-accent">was {was('title')}</span>}
+              {myRoles.length > 0 && !doc && (
+                <Chip tone="accent">
+                  You:{' '}
+                  {myRoles
+                    .map((r) => band.roles.find((role) => role.id === r)?.label ?? r)
+                    .join(' + ')}
+                </Chip>
               )}
             </div>
-          )}
 
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className={cx('sc-display m-0 text-[clamp(38px,7.6vw,68px)]', doc && 'w-full')}>
-              {doc ? <TitleInput title={doc.title} onChange={(title) => set('title', title)} /> : song.title}
-            </h1>
-            {was('title') !== undefined && <span className="sc-label -mt-1.5 w-full !text-accent">was {was('title')}</span>}
-            {myRoles.length > 0 && !doc && (
-              <Chip tone="accent">
-                You:{' '}
-                {myRoles
-                  .map((r) => band.roles.find((role) => role.id === r)?.label ?? r)
-                  .join(' + ')}
-              </Chip>
-            )}
-          </div>
+            {!onStage && (
+              <>
+                <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-4">
+                  <div>
+                    <FieldLabel was={was('key')}>Key</FieldLabel>
+                    {session && doc ? (
+                      <Stepper
+                        decreaseLabel="Down a semitone"
+                        increaseLabel="Up a semitone"
+                        valueLabel="Pick the key"
+                        onValue={() => setPicked({ kind: 'key' })}
+                        canDecrease={doc.key !== null}
+                        canIncrease={doc.key !== null}
+                        onDecrease={() => session.change((d) => respell(transposeDoc(d, -1), session.state.get().stored), 'key')}
+                        onIncrease={() => session.change((d) => respell(transposeDoc(d, 1), session.state.get().stored), 'key')}
+                        highlight={isOther('key')}
+                        value={<Ember text={shown!.key ?? 'Pick'} changed={isOther('key')} atOnce />}
+                      />
+                    ) : (
+                      <Stepper
+                        decreaseLabel="Down a semitone"
+                        increaseLabel="Up a semitone"
+                        highlight={transposed}
+                        canDecrease={keyOffset > -11}
+                        canIncrease={keyOffset < 11}
+                        onDecrease={() => setSongPrefs(song.id, { keyOffset: keyOffset - 1 })}
+                        onIncrease={() => setSongPrefs(song.id, { keyOffset: keyOffset + 1 })}
+                        onReset={transposed ? () => setSongPrefs(song.id, { keyOffset: 0 }) : undefined}
+                        value={<Ember text={transposedKey ?? song.key ?? '—'} changed={transposed} atOnce />}
+                      />
+                    )}
+                  </div>
 
-          {!onStage && (
-            <>
-              <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-4">
-                <div>
-                  <FieldLabel was={was('key')}>Key</FieldLabel>
+                  <div>
+                    <FieldLabel was={was('tempo')}>Tempo</FieldLabel>
+                    <TempoControl
+                      tempo={tempo}
+                      empty={shown ? shown.tempo === null : written === null && songPrefs.tempo === null}
+                      differs={differs || isOther('tempo')}
+                      onChange={(bpm) => (doc ? set('tempo', bpm) : setSongPrefs(song.id, { tempo: bpm }))}
+                      onReset={differs ? () => setSongPrefs(song.id, { tempo: null }) : undefined}
+                    />
+                  </div>
+
                   {session && doc ? (
-                    <Stepper
-                      decreaseLabel="Down a semitone"
-                      increaseLabel="Up a semitone"
-                      valueLabel="Pick the key"
-                      onValue={() => setPicked({ kind: 'key' })}
-                      canDecrease={doc.key !== null}
-                      canIncrease={doc.key !== null}
-                      onDecrease={() => session.change((d) => respell(transposeDoc(d, -1), session.state.get().stored), 'key')}
-                      onIncrease={() => session.change((d) => respell(transposeDoc(d, 1), session.state.get().stored), 'key')}
-                      highlight={was('key') !== undefined}
-                      value={doc.key ?? 'Pick'}
-                    />
+                    <>
+                      <label>
+                        <FieldLabel was={was('meter')}>Time</FieldLabel>
+                        <Ember text={shown!.meter} changed={isOther('meter')} atOnce>
+                          <PillSelect aria-label="Time" highlight={isOther('meter')} value={shown!.meter} onChange={(e) => session.change((d) => setMeter(d, e.target.value))}>
+                            {[...new Set([shown!.meter, ...METERS])].map((meter) => (
+                              <option key={meter}>{meter}</option>
+                            ))}
+                          </PillSelect>
+                        </Ember>
+                      </label>
+                      <label>
+                        <FieldLabel was={FEELS.find(([feel]) => feel === was('feel'))?.[1]}>Feel</FieldLabel>
+                        <Ember text={shown!.feel} changed={isOther('feel')} atOnce>
+                          <PillSelect aria-label="Feel" highlight={isOther('feel')} value={shown!.feel} onChange={(e) => set('feel', e.target.value)}>
+                            {FEELS.map(([feel, label]) => (
+                              <option key={feel} value={feel}>
+                                {label}
+                              </option>
+                            ))}
+                          </PillSelect>
+                        </Ember>
+                      </label>
+                    </>
                   ) : (
-                    <Stepper
-                      decreaseLabel="Down a semitone"
-                      increaseLabel="Up a semitone"
-                      highlight={transposed}
-                      canDecrease={keyOffset > -11}
-                      canIncrease={keyOffset < 11}
-                      onDecrease={() => setSongPrefs(song.id, { keyOffset: keyOffset - 1 })}
-                      onIncrease={() => setSongPrefs(song.id, { keyOffset: keyOffset + 1 })}
-                      onReset={transposed ? () => setSongPrefs(song.id, { keyOffset: 0 }) : undefined}
-                      value={transposedKey ?? song.key ?? '—'}
-                    />
+                    <div>
+                      <div className="sc-label mb-1.5">Time</div>
+                      <div className="sc-num flex h-10 items-center text-[16px] font-semibold">{song.meter}</div>
+                    </div>
                   )}
-                </div>
 
-                <div>
-                  <FieldLabel was={was('tempo')}>Tempo</FieldLabel>
-                  <TempoControl
-                    tempo={tempo}
-                    empty={doc ? doc.tempo === null : written === null && songPrefs.tempo === null}
-                    differs={differs || was('tempo') !== undefined}
-                    onChange={(bpm) => (doc ? set('tempo', bpm) : setSongPrefs(song.id, { tempo: bpm }))}
-                    onReset={differs ? () => setSongPrefs(song.id, { tempo: null }) : undefined}
-                  />
-                </div>
-
-                {session && doc ? (
-                  <>
-                    <label>
-                      <FieldLabel was={was('meter')}>Time</FieldLabel>
-                      <PillSelect aria-label="Time" highlight={was('meter') !== undefined} value={doc.meter} onChange={(e) => session.change((d) => setMeter(d, e.target.value))}>
-                        {[...new Set([doc.meter, ...METERS])].map((meter) => (
-                          <option key={meter}>{meter}</option>
+                  <label>
+                    <FieldLabel was={was('style') && GROOVES[was('style') as keyof typeof GROOVES]?.label}>Groove</FieldLabel>
+                    <Ember text={sound.style} changed={isOther('style')} atOnce>
+                      <PillSelect
+                        aria-label="Groove"
+                        value={sound.style}
+                        highlight={doc ? isOther('style') : triedSound.onlyHere.style}
+                        onChange={(e) => (doc ? set('style', e.target.value) : triedSound.change({ style: e.target.value }))}
+                      >
+                        {STYLE_IDS.map((id) => (
+                          <option key={id} value={id}>
+                            {GROOVES[id].label}
+                          </option>
                         ))}
                       </PillSelect>
-                    </label>
-                    <label>
-                      <FieldLabel was={FEELS.find(([feel]) => feel === was('feel'))?.[1]}>Feel</FieldLabel>
-                      <PillSelect aria-label="Feel" highlight={was('feel') !== undefined} value={doc.feel} onChange={(e) => set('feel', e.target.value)}>
-                        {FEELS.map(([feel, label]) => (
-                          <option key={feel} value={feel}>
+                    </Ember>
+                  </label>
+
+                  <label>
+                    <FieldLabel was={was('countIn') && COUNT_INS[Number(was('countIn'))]}>Count-in</FieldLabel>
+                    <Ember text={String(sound.countIn)} changed={isOther('countIn')} atOnce>
+                      <PillSelect
+                        aria-label="Count-in"
+                        value={sound.countIn}
+                        highlight={doc ? isOther('countIn') : triedSound.onlyHere.countIn}
+                        onChange={(e) => (doc ? set('countIn', Number(e.target.value)) : triedSound.change({ countIn: Number(e.target.value) }))}
+                      >
+                        {COUNT_INS.map((label, bars) => (
+                          <option key={bars} value={bars}>
                             {label}
                           </option>
                         ))}
                       </PillSelect>
-                    </label>
-                  </>
-                ) : (
-                  <div>
-                    <div className="sc-label mb-1.5">Time</div>
-                    <div className="sc-num flex h-10 items-center text-[16px] font-semibold">{song.meter}</div>
-                  </div>
+                    </Ember>
+                  </label>
+                </div>
+
+                {doc && (
+                  <p className="mt-3 text-[13px] font-medium text-signal">
+                    You are changing the song for the whole band. They see it when you save.
+                    {songPrefs.keyOffset !== 0 && song.key ? ` This is in ${song.key}, and you read it in ${transposedKey} again when you are done.` : ''}
+                  </p>
                 )}
-
-                <label>
-                  <FieldLabel was={was('style') && GROOVES[was('style') as keyof typeof GROOVES]?.label}>Groove</FieldLabel>
-                  <PillSelect
-                    aria-label="Groove"
-                    value={sound.style}
-                    highlight={doc ? was('style') !== undefined : triedSound.onlyHere.style}
-                    onChange={(e) => (doc ? set('style', e.target.value) : triedSound.change({ style: e.target.value }))}
+                {transposed && (
+                  <p className="sc-num mt-3 text-[13px] font-medium text-accent">
+                    {song.key} → {transposedKey} ({offsetLabel(keyOffset)})
+                  </p>
+                )}
+                {!doc && stories.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void startEditing({ kind: 'review' })}
+                    className="sc-tight mt-3.5 flex h-9 items-center gap-2 rounded-full bg-accent-soft px-3.5 text-[13.5px] font-medium text-accent transition-colors hover:bg-accent hover:text-on-accent"
                   >
-                    {STYLE_IDS.map((id) => (
-                      <option key={id} value={id}>
-                        {GROOVES[id].label}
-                      </option>
-                    ))}
-                  </PillSelect>
-                </label>
+                    <Pencil size={13} strokeWidth={2.25} />
+                    {editing.waiting ? `${count(stories.length)} of yours, saved as soon as there is a connection` : `${count(stories.length)} of yours, not saved yet`}
+                  </button>
+                )}
+                {problem && !doc && (
+                  <p role="status" className="mt-3 text-[13px] font-medium text-ink-2">
+                    {problem}
+                  </p>
+                )}
+              </>
+            )}
+          </header>
 
-                <label>
-                  <FieldLabel was={was('countIn') && COUNT_INS[Number(was('countIn'))]}>Count-in</FieldLabel>
-                  <PillSelect
-                    aria-label="Count-in"
-                    value={sound.countIn}
-                    highlight={doc ? was('countIn') !== undefined : triedSound.onlyHere.countIn}
-                    onChange={(e) => (doc ? set('countIn', Number(e.target.value)) : triedSound.change({ countIn: Number(e.target.value) }))}
-                  >
-                    {COUNT_INS.map((label, bars) => (
-                      <option key={bars} value={bars}>
-                        {label}
-                      </option>
-                    ))}
-                  </PillSelect>
-                </label>
-              </div>
-
-              {doc && (
-                <p className="mt-3 text-[13px] font-medium text-signal">
-                  You are changing the song for the whole band. They see it when you save.
-                  {songPrefs.keyOffset !== 0 && song.key ? ` This is in ${song.key}, and you read it in ${transposedKey} again when you are done.` : ''}
-                </p>
+          {!onStage && (
+            <>
+              {!doc && <ReadThrough song={saved} isMember={isMember} talking={talking} onTalk={() => setTalking(true)} onDraft={() => void startEditing({ kind: 'review' })} onWrite={() => void startEditing()} />}
+              {/* Comes along to the top of the screen, between the way back and the account. */}
+              {!unwritten && (
+                <div className="pointer-events-none sticky top-2.5 z-30 mb-3 flex justify-center">
+                  <Segmented
+                    className="pointer-events-auto w-[13rem] max-sm:w-[11.5rem]"
+                    value={view}
+                    onChange={(nextView) => setPrefs({ view: nextView })}
+                    options={[
+                      { value: 'singer', label: 'Lyrics' },
+                      { value: 'musician', label: 'Chords' },
+                    ]}
+                  />
+                </div>
               )}
-              {transposed && (
-                <p className="sc-num mt-3 text-[13px] font-medium text-accent">
-                  {song.key} → {transposedKey} ({offsetLabel(keyOffset)})
-                </p>
-              )}
-              {!doc && editing.changes.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => void startEditing({ kind: 'review' })}
-                  className="sc-tight mt-3.5 flex h-9 items-center gap-2 rounded-full bg-accent-soft px-3.5 text-[13.5px] font-medium text-accent transition-colors hover:bg-accent hover:text-on-accent"
-                >
-                  <Pencil size={13} strokeWidth={2.25} />
-                  {editing.waiting ? `${count(editing.changes.length)} of yours, saved as soon as there is a connection` : `${count(editing.changes.length)} of yours, not saved yet`}
-                </button>
-              )}
-              {problem && !doc && (
-                <p role="status" className="mt-3 text-[13px] font-medium text-ink-2">
-                  {problem}
-                </p>
-              )}
+              {!unwritten && <ScoreOptions view={view} hasWords={score.lines.length > 0} hasChart={score.bars > 0} editing={isEditing} />}
             </>
           )}
-        </header>
 
-        {!onStage && (
-          <>
-            {!doc && <ReadThrough song={saved} isMember={isMember} talking={talking} onTalk={() => setTalking(true)} onDraft={() => void startEditing({ kind: 'review' })} onWrite={() => void startEditing()} />}
-            {/* Comes along to the top of the screen, between the way back and the account. */}
-            {!unwritten && (
-              <div className="pointer-events-none sticky top-2.5 z-30 mb-3 flex justify-center">
-                <Segmented
-                  className="pointer-events-auto w-[13rem] max-sm:w-[11.5rem]"
-                  value={view}
-                  onChange={(nextView) => setPrefs({ view: nextView })}
-                  options={[
-                    { value: 'singer', label: 'Lyrics' },
-                    { value: 'musician', label: 'Chords' },
-                  ]}
-                />
-              </div>
-            )}
-            {!unwritten && <ScoreOptions view={view} hasWords={score.lines.length > 0} hasChart={score.bars > 0} editing={isEditing} />}
-          </>
-        )}
+          {unwritten && session && doc && <BlankSheet doc={doc} change={session.change.bind(session)} />}
+          {!unwritten && view === 'singer' && score.lines.length === 0 && (
+            <div className="pb-8">
+              <Empty>Nobody has added the words for this one yet.</Empty>
+            </div>
+          )}
+          {!unwritten && (
+            <div {...holding} data-score onClick={letGo} className={cx('flex flex-col', view === 'singer' ? 'gap-9' : 'gap-3.5', now.playing && 'will-change-transform')}>
+              {scarsAfter(null)}
+              {score.sections.map((section, i) => {
+                const shared = {
+                  section,
+                  perBar: bpb,
+                  now: now.section === section.id ? now : null,
+                  line: i === lineSection ? now.line : null,
+                  picked: picked && 'section' in picked ? picked : null,
+                  marks,
+                  actions,
+                }
+                const Section = view === 'singer' ? (
+                  <WordsSection
+                    {...shared}
+                    size={prefs.lyricSize}
+                    chords={prefs.chordsInLyrics}
+                    dim={!dimmed ? null : i < at ? 'past' : i > at ? 'ahead' : 'here'}
+                  />
+                ) : (
+                  <ChordsSection {...shared} words={prefs.lyricsInChords} />
+                )
+                return (
+                  <Fragment key={section.id}>
+                    {/* Shown again for a moment, right below the place where it was. */}
+                    {lookedAt === section.id && <Scar id={section.id} label={section.label} back onPeek={() => setPeeking(null)} />}
+                    {/* What is on the page does not change while somebody only has a look at it. */}
+                    <div inert={peeking !== null}>{Section}</div>
+                    {scarsAfter(section.id)}
+                  </Fragment>
+                )
+              })}
+            </div>
+          )}
 
-        {unwritten && session && doc && <BlankSheet doc={doc} change={session.change.bind(session)} />}
-        {!unwritten && view === 'singer' && score.lines.length === 0 && (
-          <div className="pb-8">
-            <Empty>Nobody has added the words for this one yet.</Empty>
-          </div>
-        )}
-        {!unwritten && (
-          <div {...holding} data-score onClick={letGo} className={cx('flex flex-col', view === 'singer' ? 'gap-9' : 'gap-3.5', now.playing && 'will-change-transform')}>
-            {score.sections.map((section, i) => {
-              const shared = {
-                section,
-                perBar: bpb,
-                now: now.section === section.id ? now : null,
-                line: i === lineSection ? now.line : null,
-                picked: picked && 'section' in picked ? picked : null,
-                marked: marks?.sections.get(section.id),
-                actions,
-              }
-              return view === 'singer' ? (
-                <WordsSection
-                  key={section.id}
-                  {...shared}
-                  size={prefs.lyricSize}
-                  chords={prefs.chordsInLyrics}
-                  dim={!dimmed ? null : i < at ? 'past' : i > at ? 'ahead' : 'here'}
-                />
-              ) : (
-                <ChordsSection key={section.id} {...shared} words={prefs.lyricsInChords} />
-              )
-            })}
-          </div>
-        )}
+          {!unwritten && view === 'musician' && score.bars === 0 && <Empty>Nobody has added chords for this one yet.</Empty>}
 
-        {!unwritten && view === 'musician' && score.bars === 0 && <Empty>Nobody has added chords for this one yet.</Empty>}
-
-        {!onStage && <SongDetails song={song} item={item} memberId={memberId} change={session ? session.change.bind(session) : null} marks={marks} onDelete={() => remove(saved.id)} />}
+          {!onStage && (
+            <div inert={peeking !== null}>
+              <SongDetails song={song} item={item} memberId={memberId} change={session ? session.change.bind(session) : null} marks={marks} onDelete={() => remove(saved.id)} />
+            </div>
+          )}
+        </Embers>
       </Page>
 
       <nav ref={dock} data-dock className="safe-b pointer-events-none fixed inset-x-0 bottom-[var(--sc-keyboard,0px)] z-40">
@@ -658,6 +738,9 @@ function SongScreenBody({
                 picked={picked}
                 actions={actions}
                 hear={hear}
+                peek={peek}
+                onShow={showChange}
+                onBack={stepBack}
                 onChords={() => {
                   // Its bars are only on screen there.
                   setPrefs({ view: 'musician' })
@@ -711,7 +794,7 @@ function SongScreenBody({
                         title="Edit song (E)"
                       >
                         <Pencil size={15} strokeWidth={2.25} />
-                        {editing.changes.length > 0 && <span aria-hidden className="absolute top-0.5 right-0.5 size-2 rounded-full bg-accent" />}
+                        {stories.length > 0 && <span aria-hidden className="absolute top-0.5 right-0.5 size-2 rounded-full bg-accent" />}
                       </IconButton>
                     )}
 
@@ -738,7 +821,7 @@ function SongScreenBody({
 
       {question}
       {talking && isMember && !onStage && (
-        <TalkPanel song={saved} hands={hands} state={state} changes={editing.changes} onSave={() => void saveFromChat()} onClose={() => setTalking(false)} />
+        <TalkPanel song={saved} hands={hands} state={state} stories={stories} peek={peek} onSave={() => void saveFromChat()} onClose={() => setTalking(false)} />
       )}
       <SoundSheet open={soundOpen} onClose={() => setSoundOpen(false)} />
       <AudioWarning />
@@ -761,6 +844,14 @@ const IN_PLACE =
 
 const CHANGED = '!bg-accent-soft !text-accent'
 
+/** Counts up with every version of the song that is shown. The same one in another object is none. */
+function useVersion(doc: SongDoc | undefined, saved: Song): number {
+  const is = useMemo(() => doc ?? docFromSong(saved), [doc, saved])
+  const last = useRef({ doc: is, number: 0 })
+  if (last.current.doc !== is) last.current = { doc: is, number: last.current.number + (same(last.current.doc, is) ? 0 : 1) }
+  return last.current.number
+}
+
 /** While editing: what it was, as long as it is not saved. */
 function FieldLabel({ was, children }: { was?: string | undefined; children: React.ReactNode }) {
   return (
@@ -772,8 +863,7 @@ function FieldLabel({ was, children }: { was?: string | undefined; children: Rea
 }
 
 function TitleInput({ title, onChange }: { title: string; onChange: (title: string) => void }) {
-  const [typed, setTyped] = useState(title)
-  useEffect(() => setTyped(title), [title])
+  const [typed, setTyped] = useTyped(title)
   return (
     <GrowingText
       oneLine
@@ -791,26 +881,27 @@ function TitleInput({ title, onChange }: { title: string; onChange: (title: stri
 
 /** `3:45`. Anything else is not taken, and what was there comes back. */
 function LengthInput({ seconds, changed, onChange }: { seconds: number | null; changed: boolean; onChange: (seconds: number | null) => void }) {
-  const [typed, setTyped] = useState(clock(seconds) ?? '')
-  useEffect(() => setTyped(clock(seconds) ?? ''), [seconds])
+  const [typed, setTyped] = useTyped(clock(seconds) ?? '')
   return (
-    <input
-      aria-label="Length"
-      placeholder="3:45"
-      inputMode="numeric"
-      value={typed}
-      onChange={(e) => setTyped(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur()
-      }}
-      onBlur={() => {
-        const match = typed.trim().match(/^(\d{1,2})[:.](\d{2})$/)
-        if (!typed.trim()) onChange(null)
-        else if (match && Number(match[2]) < 60) onChange(Number(match[1]) * 60 + Number(match[2]))
-        else setTyped(clock(seconds) ?? '')
-      }}
-      className={cx(IN_PLACE, 'w-[4.6rem]', changed && CHANGED)}
-    />
+    <Ember text={clock(seconds) ?? ''} changed={changed} along>
+      <input
+        aria-label="Length"
+        placeholder="3:45"
+        inputMode="numeric"
+        value={typed}
+        onChange={(e) => setTyped(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+        }}
+        onBlur={() => {
+          const match = typed.trim().match(/^(\d{1,2})[:.](\d{2})$/)
+          if (!typed.trim()) onChange(null)
+          else if (match && Number(match[2]) < 60) onChange(Number(match[1]) * 60 + Number(match[2]))
+          else setTyped(clock(seconds) ?? '')
+        }}
+        className={cx(IN_PLACE, 'w-[4.6rem]', changed && CHANGED)}
+      />
+    </Ember>
   )
 }
 
@@ -881,7 +972,7 @@ function TempoControl({
       onDecrease={() => onChange(tempo - 1)}
       onIncrease={() => onChange(tempo + 1)}
       {...(onReset ? { onReset } : {})}
-      value={empty ? '—' : tempo}
+      value={<Ember text={empty ? '—' : String(tempo)} changed={differs} atOnce />}
       trailing={
         <button
           type="button"

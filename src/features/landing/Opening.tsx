@@ -13,7 +13,10 @@ export function Opening() {
     const words = ref.current?.children ?? []
     for (let i = 0; i < words.length; i++) {
       // A few at a time, so that the light has a soft edge.
-      ;(words[i] as HTMLElement).style.opacity = String(0.16 + 0.84 * Math.min(1, Math.max(0, (lit - i) / 6)))
+      const light = (0.16 + 0.84 * Math.min(1, Math.max(0, (lit - i) / 6))).toFixed(2)
+      // Most of them are as they were, and the browser has nothing to do for those.
+      const { style } = words[i] as HTMLElement
+      if (style.opacity !== String(Number(light))) style.opacity = light
     }
   })
   return (

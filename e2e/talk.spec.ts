@@ -122,8 +122,12 @@ test('on a wide screen it sits next to the song, and can take more room', async 
   const narrow = await width()
   await chat(page).getByRole('button', { name: 'Larger' }).click()
   await expect.poll(width).toBeGreaterThan(narrow + 150)
-  const song = (await page.locator('[data-section]').first().boundingBox())!
-  await expect.poll(async () => (await chat(page).boundingBox())!.x).toBeGreaterThan(song.x + song.width - 1)
+  // The song makes room while the chat grows, so both are looked at together until they have found their places.
+  const between = async () => {
+    const song = (await page.locator('[data-section]').first().boundingBox())!
+    return (await chat(page).boundingBox())!.x - (song.x + song.width)
+  }
+  await expect.poll(between).toBeGreaterThan(-1)
   // The keys of the page are letters here.
   await tell('e a / c', [{ say: 'Fine.' }])
   await expect(chat(page).getByText('Fine.')).toBeVisible()

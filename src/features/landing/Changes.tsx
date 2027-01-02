@@ -1,18 +1,20 @@
 import { ArrowUp, Check, Pause, Play } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { reducedMotion } from '@/design/dust/clock'
-import { KeepsGleaming } from '@/design/dust/Gleam'
+import { Embers } from '@/design/dust/Embers'
 import { cx, IconButton } from '@/design/primitives'
 import { scoreOf } from '@/features/music/score'
 import { ChordsSection } from '@/features/score/ChordsSection'
 import { changesOf, marksOf } from '@/features/song/changes'
 import { songFromDoc } from '@/features/song/doc'
 import { count } from '@/features/song/edit/Review'
+import { sentence, storiesOf } from '@/features/song/stories'
 import { Bubble, Doing, Mine } from '@/features/talk/TalkPanel'
+import { useMedia } from '@/lib/useMedia'
 import { Arrive, Facts, Telling } from './Arrive'
 import { Fit, UNTOUCHED } from './Device'
 import { TURNS, type Turn } from './requests'
-import { ROOMY, useCalm, useMedia, useSeen } from './scroll'
+import { ROOMY, useCalm, useSeen } from './scroll'
 import { SONG } from './story'
 
 export function Changes() {
@@ -101,10 +103,12 @@ function Talk() {
   const after = steps.at(-1)!
   const doc = has('told') ? after : phase === 'changing' && tick > 0 ? steps[tick - 1]! : before
   const score = useMemo(() => scoreOf(songFromDoc(doc, SONG)), [doc])
-  // Around all that is going to change, from the moment that it begins. The line does not grow with every bar.
-  const changes = useMemo(() => changesOf(before, after), [before, after])
-  const marked = has('changing') && !has('saved')
-  const marks = useMemo(() => marksOf(marked ? changes : []), [changes, marked])
+  // Each bar from the moment that it is another one, until all of it is saved.
+  const marks = useMemo(() => (has('saved') ? null : marksOf(changesOf(before, doc), doc)), [before, doc, phase])
+  const told = useMemo(() => {
+    const stories = storiesOf(changesOf(before, after), after)
+    return stories.length === 1 ? sentence(stories[0]!) : `${count(stories.length)}, not saved yet`
+  }, [before, after])
 
   // The chart goes to where it happens, and stays there until it happens somewhere else.
   const room = useRef<HTMLDivElement>(null)
@@ -127,7 +131,7 @@ function Talk() {
     <div ref={ref} className="relative">
       <div
         role="img"
-        aria-label={`An example. Somebody writes “${TURNS[0]!.says}” to the chart. The chords of the last chorus change one after the other, and a line around them shows what is new. The app says: “${TURNS[0]!.answer}” Then it is saved for the whole band.`}
+        aria-label={`An example. Somebody writes “${TURNS[0]!.says}” to the chart. The chords of the last chorus fall into grains one after the other, and become the new ones, in orange. The app says: “${TURNS[0]!.answer}” Then it is saved for the whole band.`}
         data-turn={turn}
         data-phase={phase}
         className="grid overflow-hidden rounded-2xl bg-card lg:grid-cols-[1fr_400px]"
@@ -135,11 +139,11 @@ function Talk() {
         <Fit across={roomy ? 600 : 400} className="h-[290px] bg-night/60 [--sc-card:#0c0e17] sm:h-[560px]">
           <div ref={room} className="h-full overflow-clip [mask-image:linear-gradient(to_bottom,transparent,#000_26px,#000_88%,transparent)]">
             <div ref={sheet} className="flex flex-col gap-3 px-5 pt-8 pb-10 transition-transform duration-1400 ease-in-out">
-              <KeepsGleaming value={running}>
+              <Embers on={running} version={doc} within={room} className="flex flex-col gap-3">
                 {score.sections.map((section) => (
-                  <ChordsSection key={section.id} section={section} perBar={score.perBar} words now={null} line={null} picked={null} marked={marks.sections.get(section.id)} actions={UNTOUCHED} />
+                  <ChordsSection key={section.id} section={section} perBar={score.perBar} words now={null} line={null} picked={null} marks={marks} actions={UNTOUCHED} />
                 ))}
-              </KeepsGleaming>
+              </Embers>
             </div>
           </div>
         </Fit>
@@ -174,7 +178,7 @@ function Talk() {
                           <Bubble>{answer}</Bubble>
                         </Said>
                         {/* A part of the conversation, and not something on top of it. So it never covers what was said. */}
-                        <Asks asks={now && asks} pressed={phase === 'saving'} changes={changes.length} />
+                        <Asks asks={now && asks} pressed={phase === 'saving'} told={told} />
                       </>
                     )}
                   </div>
@@ -211,11 +215,11 @@ function Talk() {
 }
 
 /** What is not saved yet, and then that it is. */
-function Asks({ asks, pressed, changes }: { asks: boolean; pressed: boolean; changes: number }) {
+function Asks({ asks, pressed, told }: { asks: boolean; pressed: boolean; told: string }) {
   return (
     <div className="-mx-2 grid pb-3 [animation:sc-fade_600ms_ease-out] sm:-mx-3">
       <div className={cx('col-start-1 row-start-1 flex h-11 items-center gap-2 rounded-full bg-accent-soft pr-1.5 pl-4 transition-opacity duration-500', !asks && 'opacity-0')}>
-        <span className="sc-tight min-w-0 flex-1 truncate text-[13.5px] font-medium text-accent">{count(changes)}, not saved yet</span>
+        <span className="sc-tight min-w-0 flex-1 truncate text-[13.5px] font-medium text-accent">{told}</span>
         <span className={cx('sc-tight flex h-8 items-center rounded-full bg-accent px-3.5 text-[13px] font-medium text-on-accent transition-[scale,opacity] duration-200', pressed && 'scale-90 opacity-80')}>Save</span>
       </div>
       <p className={cx('sc-tight col-start-1 row-start-1 m-0 flex h-11 items-center gap-2 px-2 text-[13.5px] font-medium text-ink-2 transition-opacity duration-500 sm:px-3', asks && 'opacity-0')}>

@@ -3,9 +3,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import type { Song } from '@/content/types'
 import { Button, cx, IconButton } from '@/design/primitives'
 import { useFilling, Progress } from '@/features/adding/Filling'
-import type { Change } from '@/features/song/changes'
+import { Before, type Peek } from '@/features/song/edit/Before'
 import { count } from '@/features/song/edit/Review'
 import type { EditSession, EditState } from '@/features/song/edit/session'
+import { sentence, type Story } from '@/features/song/stories'
 import { say, sayAgain, stopTalking, useTalk, type Hands, type Message } from './conversation'
 import { ideasFor, openingOf } from './opening'
 
@@ -43,14 +44,17 @@ export function TalkPanel({
   song,
   hands,
   state,
-  changes,
+  stories,
+  peek,
   onSave,
   onClose,
 }: {
   song: Song
   hands: Hands
   state: EditState | null
-  changes: Change[]
+  /** What was changed and is not saved yet. */
+  stories: Story[]
+  peek: Peek
   onSave: () => void
   onClose: () => void
 }) {
@@ -69,7 +73,7 @@ export function TalkPanel({
   useLayoutEffect(() => {
     const el = list.current
     if (el && stay.current) el.scrollTop = el.scrollHeight
-  }, [talk, filling, changes.length])
+  }, [talk, filling, stories.length])
 
   const send = useCallback(
     (text: string) => {
@@ -155,11 +159,13 @@ export function TalkPanel({
       </div>
 
       {/* Next to the page, its own controls say the same. */}
-      {changes.length > 0 && !(isWide && state) && (
-        <div className="mx-3 mb-2 flex items-center gap-2 rounded-full bg-accent-soft py-1 pr-1 pl-4 [animation:sc-fade_240ms]">
+      {stories.length > 0 && !(isWide && state) && (
+        <div className="mx-3 mb-2 flex items-center gap-1.5 rounded-full bg-accent-soft py-1 pr-1 pl-4 [animation:sc-fade_240ms]">
           <span role="status" className="sc-tight min-w-0 flex-1 truncate text-[13.5px] font-medium text-accent">
-            {state?.status === 'saving' ? 'Saving…' : state?.status === 'waiting' ? 'Saved as soon as there is a connection' : `${count(changes.length)}, not saved yet`}
+            {state?.status === 'saving' ? 'Saving…' : state?.status === 'waiting' ? 'Saved as soon as there is a connection' : peek.on ? 'As it was' : stories.length === 1 ? sentence(stories[0]!) : `${count(stories.length)}, not saved yet`}
           </span>
+          {/* Only while the page shows them: a look at how it was is a look at the page. */}
+          {state && <Before peek={peek} className="!h-8 !px-3" />}
           <Button size="sm" variant="solid" disabled={state?.status === 'saving' || state?.status === 'waiting'} onClick={onSave}>
             Save
           </Button>

@@ -13,16 +13,29 @@ import { align, between, runs, same } from './merge'
 export type Where =
   | { kind: 'field'; field: keyof SongDoc }
   | { kind: 'section'; section: string }
+  /** Where a section was, behind this one. Null: at the beginning. */
+  | { kind: 'gone'; section: string; behind: string | null }
   | { kind: 'bar'; section: string; bar: number }
   | { kind: 'line'; section: string; line: number }
   | { kind: 'note'; cue: number; section?: string | undefined; bar?: number | undefined }
 
 export interface Change {
   id: string
+  /** `along`: another key, and all chords with it. */
+  kind: 'field' | 'along' | 'order' | 'new' | 'gone' | 'name' | 'times' | 'cue' | 'bar' | 'line' | 'timing' | 'note' | 'rest'
   where: Where
   what: string
   before: string
   after: string
+  /** The chords of a bar, or the words of a line. Null if there was none, or is none now. */
+  was?: string[] | null
+  is?: string[] | null
+  /** Which bar or line it is. Of one that was taken out: which one it was, and before which one of now. */
+  place?: number
+  gap?: number
+  /** All sections that are somewhere else, or all lines that are. */
+  moved?: string[]
+  lines?: number[]
   /** Takes back this one and leaves the others. For the document it was found in. */
   undo: (doc: SongDoc) => SongDoc
 }
@@ -89,6 +102,20 @@ function barText(bars: ChartBar[], at: number, meter: string): string {
   return chords.map(({ symbol, beat }) => (even || beat === 0 ? symbol : `${symbol} on ${Math.floor(beat) + 1}`)).join(even ? ' ' : ', ') || 'empty'
 }
 
+const symbolsOf = (bars: ChartBar[], at: number) => (bars[at]!.simile ? resolved(bars, at) : bars[at]!.chords).map((chord) => chord.symbol)
+
+/** What is somewhere else now. Of two that changed places it is the one that came later: the other one did not go anywhere. */
+function movedIn(before: string[], after: string[]): string[] {
+  const at = after.map((id) => before.indexOf(id))
+  const early = (run: number[]) => run.reduce((sum, n) => sum + at[n]!, 0)
+  const better = (a: number[], b: number[]) => (b.length > a.length || (b.length === a.length && early(b) < early(a)) ? b : a)
+  // The longest run that kept its order stays. All others moved around it.
+  const best: number[][] = []
+  at.forEach((place, i) => best.push([...best.filter((run) => at[run.at(-1)!]! < place).reduce(better, []), i]))
+  const stays = new Set(best.reduce(better, []))
+  return after.filter((_, i) => !stays.has(i))
+}
+
 /* ---------------------------------------------------------------- all of them -- */
 
 /** What is different, one entry for each thing that somebody did, as they would say it. */
@@ -116,6 +143,7 @@ export function changesOf(before: SongDoc, after: SongDoc): Change[] {
     if (same(before[field], after[field])) continue
     out.push({
       id: field,
+      kind: field === 'key' && along ? 'along' : 'field',
       where: { kind: 'field', field },
       what: field === 'key' && along ? 'Key, with all chords' : what,
       before: show(field, before),
@@ -132,11 +160,12 @@ export function changesOf(before: SongDoc, after: SongDoc): Change[] {
   const [oldWords, newWords] = [wordsBySection(base), wordsBySection(after)]
 
   const order = (doc: SongDoc) => doc.sections.map((s) => s.id).filter((id) => olds.has(id) && news.has(id))
-  const still = new Set(align(order(before), order(after)).map(([i]) => order(before)[i]))
-  const moved = order(after).filter((id) => !still.has(id))
+  const moved = movedIn(order(before), order(after))
   if (moved.length) {
     out.push({
       id: 'order',
+      kind: 'order',
+      moved,
       where: { kind: 'section', section: moved[0]! },
       what: moved.map(labelOf).join(', '),
       before: '',
@@ -156,15 +185,15 @@ export function changesOf(before: SongDoc, after: SongDoc): Change[] {
     const old = olds.get(id)
     const where = { kind: 'section', section: id } as const
     if (!old) {
-      out.push({ id: `${id} new`, where, what: labelOf(id), before: '', after: 'new', undo: (doc) => removeSection(doc, id) })
+      out.push({ id: `${id} new`, kind: 'new', where, what: labelOf(id), before: '', after: 'new', undo: (doc) => removeSection(doc, id) })
       continue
     }
     const put = (patch: Partial<typeof old>) => (doc: SongDoc) => ({ ...doc, sections: doc.sections.map((s) => (s.id === id ? { ...s, ...patch } : s)) })
-    if (old.label !== section.label) out.push({ id: `${id} name`, where, what: 'Name', before: old.label, after: section.label, undo: (doc) => renameSection(doc, id, old.label) })
-    if (old.repeat !== section.repeat) out.push({ id: `${id} times`, where, what: labelOf(id), before: `×${old.repeat}`, after: `×${section.repeat}`, undo: put({ repeat: old.repeat }) })
+    if (old.label !== section.label) out.push({ id: `${id} name`, kind: 'name', where, what: 'Name', before: old.label, after: section.label, undo: (doc) => renameSection(doc, id, old.label) })
+    if (old.repeat !== section.repeat) out.push({ id: `${id} times`, kind: 'times', where, what: labelOf(id), before: `×${old.repeat}`, after: `×${section.repeat}`, undo: put({ repeat: old.repeat }) })
     if ((old.cue ?? '') !== (section.cue ?? '')) {
       out.push({
-        id: `${id} cue`, where, what: `${labelOf(id)}, how to play it`, before: old.cue ?? '', after: section.cue ?? '',
+        id: `${id} cue`, kind: 'cue', where, what: `${labelOf(id)}, how to play it`, before: old.cue ?? '', after: section.cue ?? '',
         undo: (doc) => ({ ...doc, sections: doc.sections.map(({ cue: _cue, ...s }) => (s.id !== id ? { ...s, ...(_cue === undefined ? {} : { cue: _cue }) } : { ...s, ...(old.cue ? { cue: old.cue } : {}) })) }),
       })
     }
@@ -187,7 +216,8 @@ export function changesOf(before: SongDoc, after: SongDoc): Change[] {
       bars({ ...doc, sections: doc.sections.map((s) => (s.id === id ? { ...s, bars: s.bars.map((bar, n) => (n === b ? was(a, s.bars, b) : bar)) } : s)) })
     for (const [a, b] of rewritten(old.bars, section.bars)) {
       out.push({
-        id: `${id} bar ${b}`, where: { kind: 'bar', section: id, bar: b }, what: `${labelOf(id)}, bar ${b + 1}`,
+        id: `${id} bar ${b}`, kind: 'bar', where: { kind: 'bar', section: id, bar: b }, what: `${labelOf(id)}, bar ${b + 1}`,
+        was: symbolsOf(old.bars, a), is: symbolsOf(section.bars, b), place: b,
         before: barText(old.bars, a, base.meter), after: barText(section.bars, b, after.meter), undo: swap(a, b),
       })
     }
@@ -195,18 +225,19 @@ export function changesOf(before: SongDoc, after: SongDoc): Change[] {
       for (let i = 0; i < Math.max(run.gone, run.come); i++) {
         const [a, b] = [run.a + i, run.b + i]
         const what = `${labelOf(id)}, bar ${(i < run.come ? b : a) + 1}`
-        const text = { before: i < run.gone ? barText(old.bars, a, base.meter) : '', after: i < run.come ? barText(section.bars, b, after.meter) : 'taken out' }
+        const chords = { was: i < run.gone ? symbolsOf(old.bars, a) : null, is: i < run.come ? symbolsOf(section.bars, b) : null }
+        const text = { ...chords, before: i < run.gone ? barText(old.bars, a, base.meter) : '', after: i < run.come ? barText(section.bars, b, after.meter) : 'taken out' }
         if (i < run.come && i < run.gone) {
           out.push({
-            id: `${id} bar ${b}`, where: { kind: 'bar', section: id, bar: b }, what, ...text,
+            id: `${id} bar ${b}`, kind: 'bar', where: { kind: 'bar', section: id, bar: b }, what, ...text, place: b,
             undo: swap(a, b),
           })
         } else if (i < run.come) {
-          out.push({ id: `${id} bar ${b}`, where: { kind: 'bar', section: id, bar: b }, what, ...text, before: 'new', undo: (doc) => bars(deleteBars(doc, { section: id, from: b, to: b })) })
+          out.push({ id: `${id} bar ${b}`, kind: 'bar', where: { kind: 'bar', section: id, bar: b }, what, ...text, before: 'new', place: b, undo: (doc) => bars(deleteBars(doc, { section: id, from: b, to: b })) })
         } else {
           const to = run.b + run.come
           out.push({
-            id: `${id} gone ${a}`, where, what, ...text,
+            id: `${id} gone ${a}`, kind: 'bar', where, what, ...text, gap: to, place: a,
             undo: (doc) => {
               const next = bars(insertBars(doc, id, to, [was(a, doc.sections.find((s) => s.id === id)?.bars ?? [], to)]))
               // Its notes went with it.
@@ -225,6 +256,10 @@ export function changesOf(before: SongDoc, after: SongDoc): Change[] {
         const line = run.b + Math.min(i, run.come)
         out.push({
           id: `${id} line ${run.a + i} ${run.b + i}`,
+          kind: 'line',
+          was: before === null ? null : [before],
+          is: after === null ? null : [after],
+          ...(after === null ? { gap: line, place: run.a + i } : { place: line }),
           where: after === null ? where : { kind: 'line', section: id, line },
           what: `Words of ${labelOf(id)}`,
           before: before ?? '',
@@ -236,7 +271,8 @@ export function changesOf(before: SongDoc, after: SongDoc): Change[] {
     // Words that changed bring their beats with them.
     if (same(a, b) && old.bars.length === section.bars.length && !same(base.timing[id] ?? [], after.timing[id] ?? [])) {
       out.push({
-        id: `${id} timing`, where, what: `Words of ${labelOf(id)}`, before: '', after: 'begin on other beats',
+        id: `${id} timing`, kind: 'timing', where, what: `Words of ${labelOf(id)}`, before: '', after: 'begin on other beats',
+        lines: b.flatMap((_, i) => (same(base.timing[id]?.[i], after.timing[id]?.[i]) ? [] : [i])),
         undo: (doc) => {
           const { [id]: _now, ...timing } = doc.timing
           return { ...doc, timing: base.timing[id] ? { ...timing, [id]: base.timing[id] } : timing }
@@ -249,7 +285,9 @@ export function changesOf(before: SongDoc, after: SongDoc): Change[] {
     if (news.has(section.id)) continue
     out.push({
       id: `${section.id} gone`,
-      where: { kind: 'section', section: base.sections[i - 1]?.id ?? after.sections[0]?.id ?? '' },
+      kind: 'gone',
+      // Those before it can be gone as well.
+      where: { kind: 'gone', section: section.id, behind: base.sections.slice(0, i).findLast((s) => news.has(s.id))?.id ?? null },
       what: section.label,
       before: '',
       after: 'taken out',
@@ -268,7 +306,7 @@ export function changesOf(before: SongDoc, after: SongDoc): Change[] {
 
   out.push(...notes(base, after, labelOf))
   // Something that none of these say. It must not be impossible to save, or to take back.
-  return out.length ? out : [{ id: 'rest', where: { kind: 'field', field: 'lyrics' }, what: 'Words', before: '', after: 'changed', undo: () => before }]
+  return out.length ? out : [{ id: 'rest', kind: 'rest', where: { kind: 'field', field: 'lyrics' }, what: 'Words', before: '', after: 'changed', undo: () => before }]
 }
 
 /** Lines that are sung, counted without the empty ones between them. */
@@ -314,6 +352,9 @@ function notes(base: SongDoc, after: SongDoc, labelOf: (id: string | undefined) 
       const index = is?.index ?? after.cues.length
       out.push({
         id: `note ${run.a + i} ${run.b + i}`,
+        kind: 'note',
+        was: was && [was.text],
+        is: is && [is.cue.text],
         where: is ? { kind: 'note', cue: index, section: at, bar } : at ? { kind: 'section', section: at } : { kind: 'field', field: 'cues' },
         what: at ? `Note on ${labelOf(at)}${bar === undefined ? '' : `, bar ${bar + 1}`}` : 'Note for the song',
         before: was?.text ?? '',
@@ -334,11 +375,17 @@ function runsToPlaces(a: ChartBar[], b: ChartBar[]): Array<[number, number]> {
 /* ---------------------------------------------------------------- on the page -- */
 
 export interface SectionMarks {
+  /** What it is called, or where it stands. */
   heading: boolean
-  bars: Set<number>
+  times: boolean
+  cue: boolean
+  /** Which of the chords in each bar. */
+  bars: Map<number, readonly boolean[]>
   lines: Set<number>
   /** Notes, by their place in the list. */
   cues: Set<number>
+  /** Something was taken out before this bar, before this line, or from the notes. */
+  gaps: { bars: Set<number>; lines: Set<number>; cues: boolean }
 }
 
 export interface Marks {
@@ -347,20 +394,50 @@ export interface Marks {
   sections: Map<string, SectionMarks>
   /** Notes for the whole song. */
   cues: Set<number>
+  /** Sections that are not there any more, and which one they came after. */
+  gone: Array<{ id: string; label: string; after: string | null }>
 }
 
-export function marksOf(changes: Change[]): Marks {
-  const marks: Marks = { was: {}, sections: new Map(), cues: new Set() }
+/** Where all of that is on the page. `after` is the song that it is found in. */
+export function marksOf(changes: Change[], after: SongDoc): Marks {
+  const marks: Marks = { was: {}, sections: new Map(), cues: new Set(), gone: [] }
   const of = (id: string) => {
-    if (!marks.sections.has(id)) marks.sections.set(id, { heading: false, bars: new Set(), lines: new Set(), cues: new Set() })
+    if (!marks.sections.has(id)) marks.sections.set(id, { heading: false, times: false, cue: false, bars: new Map(), lines: new Set(), cues: new Set(), gaps: { bars: new Set(), lines: new Set(), cues: false } })
     return marks.sections.get(id)!
   }
-  for (const { where, before } of changes) {
+  /** Every bar where a chord is written. An empty one is not another one in another key. */
+  const allBars = (section: SongDoc['sections'][number], where = (_symbols: string[]) => true) => {
+    section.bars.forEach((_, i) => {
+      const symbols = symbolsOf(section.bars, i)
+      if (where(symbols)) of(section.id).bars.set(i, symbols.map(() => true))
+    })
+  }
+  const words = wordsBySection(after)
+  for (const { kind, where, what, before, gap, moved, lines, was, is } of changes) {
     if (where.kind === 'field') marks.was[where.field] = before || 'nothing'
-    if (where.kind === 'section') of(where.section).heading = true
-    if (where.kind === 'bar') of(where.section).bars.add(where.bar)
+    if (where.kind === 'bar') {
+      // `F G` that became `F Am`: only the second one is another. The same ones on other beats are all somewhere else.
+      const other = (is ?? []).map((symbol, i) => was?.length !== is?.length || symbol !== was?.[i])
+      of(where.section).bars.set(where.bar, other.some(Boolean) ? other : other.map(() => true))
+    }
     if (where.kind === 'line') of(where.section).lines.add(where.line)
     if (where.kind === 'note') (where.section ? of(where.section) : marks).cues.add(where.cue)
+    if (kind === 'along') for (const section of after.sections) allBars(section, (symbols) => symbols.some((symbol) => /^[A-G]/.test(symbol)))
+    if (kind === 'order') for (const section of moved!) of(section).heading = true
+    if (where.kind === 'gone') marks.gone.push({ id: where.section, label: what, after: where.behind })
+    if (where.kind !== 'section') continue
+    const section = of(where.section)
+    if (kind === 'name' || kind === 'new') section.heading = true
+    if (kind === 'times') section.times = true
+    if (kind === 'cue') section.cue = true
+    if (kind === 'bar') section.gaps.bars.add(gap!)
+    if (kind === 'line') section.gaps.lines.add(gap!)
+    if (kind === 'note') section.gaps.cues = true
+    for (const line of lines ?? []) section.lines.add(line)
+    if (kind === 'new') {
+      allBars(after.sections.find((s) => s.id === where.section)!)
+      sungLines(words.get(where.section) ?? '').forEach((_, i) => section.lines.add(i))
+    }
   }
   return marks
 }

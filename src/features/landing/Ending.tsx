@@ -1,12 +1,14 @@
 import { ArrowUp } from 'lucide-react'
 import { readable } from '@/design/dust/Atmosphere'
+import { Patch } from '@/design/dust/Patch'
 import { Credits } from '@/features/audio/SoundSheet'
 import { Arrive } from './Arrive'
 import { Enter } from './Hero'
 
 export function Ending() {
   return (
-    <div className="mx-auto flex min-h-[92svh] max-w-[1080px] flex-col px-5 pt-(--sc-apart)">
+    <div className="relative mx-auto flex min-h-[92svh] max-w-[1080px] flex-col px-5 pt-(--sc-apart)">
+      <Patch heat={0.66} spread={1} density={0.34} blob={[0.55, 0.5, 0.8, 0.46]} className="bottom-[90px] h-[300px]" />
       <Arrive>
         <div ref={readable} className="w-fit">
           <h2 className="sc-display m-0 max-w-[13ch] text-[clamp(50px,10.4vw,124px)]">

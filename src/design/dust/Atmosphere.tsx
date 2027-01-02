@@ -18,14 +18,12 @@ export interface Air {
   /** How far the colour wanders either side of `heat`. */
   spread: number
   density: number
-  /** Used instead of `density` on screens wider than a phone. */
-  wideDensity?: number
   blob: Blob
   /** Used instead of `blob` on screens wider than a phone. */
   wideBlob: Blob
   /** For a page that opens with nothing else: over the whole first screen. */
   tall: boolean
-  /** Does not go away with the scroll. For a long page that has other light further down. */
+  /** Does not go away with the scroll. For a long page that has other light further down, on a large screen. */
   stays: boolean
 }
 
@@ -83,42 +81,49 @@ function linesOf(el: HTMLElement): Box[] {
 
 /** As many as the shader takes (see `uQuiet`). There are hardly ever more on one screen. */
 const MOST = 28
-/** From here on there is room beside a text, and the cloud keeps away from all of it. On a phone a text is as wide as the screen, and it goes around the lines. */
-const WIDE = 640
+/** From here on a screen has room beside what is read on it. */
+export const WIDE = 640
+/** Small, or held in a hand and scrolled with a finger: there no cloud stands still behind a page that moves. See `Patch`. */
+export const IN_HAND = '(max-width: 639px), ((hover: none) and (pointer: coarse))'
+/** On a small screen the same dust is more of it. So there is less, and it takes up less room. */
+const SMALL = { density: 0.75, size: 0.84 }
 const NOWHERE = [-9999, -9999, -9999, -9999] as const
+const full = (places: number[]) => {
+  while (places.length < MOST * 4) places.push(...NOWHERE)
+  return places.slice(0, MOST * 4)
+}
 
-function quiet(canvas: HTMLCanvasElement): number[] {
+/** What the cloud that stays keeps away from right now. There is room beside a text, so it is all of it. */
+function quiet(screen: number): number[] {
   const places: number[] = []
-  const screen = canvas.clientHeight
-  for (const [el, known] of words) {
+  for (const el of words.keys()) {
     const { left, top, right, bottom } = el.getBoundingClientRect()
-    if (bottom < -90 || top > screen + 90) continue
-    if (canvas.clientWidth > WIDE) {
-      if (places.length < MOST * 4) places.push(left / CELL, top / CELL, right / CELL, bottom / CELL)
-      continue
-    }
-    const lines = known ?? linesOf(el)
-    if (!known) words.set(el, lines)
-    for (const line of lines) {
-      if (top + line[3] < -40 || top + line[1] > screen + 40 || places.length >= MOST * 4) continue
-      places.push((left + line[0]) / CELL, (top + line[1]) / CELL, (left + line[2]) / CELL, (top + line[3]) / CELL)
+    if (bottom > -90 && top < screen + 90) places.push(left / CELL, top / CELL, right / CELL, bottom / CELL)
+  }
+  return full(places)
+}
+
+/** Line by line, and from the corner of the canvas: where a text is as wide as the screen, dust goes around its lines. */
+function around(canvas: HTMLCanvasElement, els: Iterable<HTMLElement | null>): number[] {
+  const box = canvas.getBoundingClientRect()
+  const places: number[] = []
+  for (const el of els) {
+    if (!el) continue
+    const own = el.getBoundingClientRect()
+    if (own.bottom < box.top - 60 || own.top > box.bottom + 60) continue
+    const lines = words.get(el) ?? linesOf(el)
+    if (words.has(el)) words.set(el, lines)
+    const [x, y] = [own.left - box.left, own.top - box.top]
+    for (const [left, top, right, bottom] of lines) {
+      if (y + bottom > -60 && y + top < box.height + 60) places.push((x + left) / CELL, (y + top) / CELL, (x + right) / CELL, (y + bottom) / CELL)
     }
   }
-  while (places.length < MOST * 4) places.push(...NOWHERE)
-  return places
+  return full(places)
 }
-
-/** The same for a cloud of its own, in a card: it flows around the lines of these. */
-export function clearOf(canvas: HTMLCanvasElement, texts: ReadonlyArray<HTMLElement | null>): { uHush: readonly number[]; uQuiet: number[] } {
-  const box = canvas.getBoundingClientRect()
-  const places = texts.flatMap((el) => {
-    if (!el) return []
-    const { left, top } = el.getBoundingClientRect()
-    return linesOf(el).flatMap(([l, t, r, b]) => [(left + l - box.left) / CELL, (top + t - box.top) / CELL, (left + r - box.left) / CELL, (top + b - box.top) / CELL])
-  })
-  while (places.length < MOST * 4) places.push(...NOWHERE)
-  return { uHush: [0, 24], uQuiet: places.slice(0, MOST * 4) }
-}
+/** For a cloud that belongs to a place on the page: what is read there. */
+export const quietIn = (canvas: HTMLCanvasElement): number[] => around(canvas, words.keys())
+/** For a cloud of its own, in a card: it flows around the lines of these. */
+export const clearOf = (canvas: HTMLCanvasElement, texts: ReadonlyArray<HTMLElement | null>): { uHush: readonly number[]; uQuiet: number[] } => ({ uHush: [0, 24], uQuiet: around(canvas, texts) })
 
 /** Where a song is, for a cloud that breathes with it. */
 export interface Pulse {
@@ -139,9 +144,11 @@ export function usePulse(source: () => Pulse | null): void {
     }
   }, [source])
 }
+/** Everybody in the room can hear it, and not only see it. */
+export const sounding = (): boolean => (pulse?.()?.strength ?? 0) >= 1
 /** How long a beat can be seen, in seconds. */
 const BEAT_LASTS = 0.3
-function beating(): number {
+export function beating(): number {
   const now = reducedMotion() ? null : pulse?.()
   if (!now) return 0
   const first = Math.floor(now.beat) % 4 === 0
@@ -209,11 +216,19 @@ export function Atmosphere() {
     }
   }, [wanted])
 
+  /** How much of it there should be, and where, on a screen of this width. */
+  const goal = (canvas: HTMLCanvasElement | null) => {
+    const to = latest.current
+    const [cx, cy, across, down] = to.blob
+    return (canvas?.clientWidth ?? 0) > WIDE
+      ? { density: to.density, place: to.wideBlob }
+      : { density: to.density * SMALL.density, place: [cx, cy, across * SMALL.size, down * SMALL.size] as const }
+  }
   const moving = () => {
     const { air: is, gust } = now.current
     const to = latest.current
     // Where it stays it is never quite still, also when nobody touches anything.
-    return gust > 0.01 || Math.abs(is.heat - to.heat) > 0.004 || (!to.stays && Math.abs(is.density - to.density) > 0.002) || (to.stays === true && 'slowly')
+    return gust > 0.01 || Math.abs(is.heat - to.heat) > 0.004 || (!to.stays && Math.abs(is.density - goal(ref.current).density) > 0.002) || (to.stays === true && 'slowly')
   }
 
   const ref = useDust(
@@ -223,9 +238,7 @@ export function Atmosphere() {
       const dt = Math.min(250, at - is.at)
       is.at = at
       const to = latest.current
-      const wide = canvas.clientWidth > WIDE
-      const place = wide ? to.wideBlob : to.blob
-      const density = (wide ? to.wideDensity : undefined) ?? to.density
+      const { density, place } = goal(canvas)
       const k = reducedMotion() ? 1 : 1 - Math.exp(-dt / (to.stays ? STAYS_MS : SETTLES_MS))
       const near = (from: number, goal: number) => from + (goal - from) * k
       // Out of nothing it appears in its place, and does not fly in from the last one.
@@ -251,7 +264,7 @@ export function Atmosphere() {
           uDensity: is.air.density * (1 + 0.34 * beat),
           uBlob: [x, y, rx * (1 + 0.07 * beat), ry * (1 + 0.07 * beat)],
           uAhead: is.ahead,
-          ...(to.stays && { uHush: wide ? [6, 84] : [3, 46], uQuiet: quiet(canvas) }),
+          ...(to.stays && { uHush: [6, 84], uQuiet: quiet(canvas.clientHeight) }),
           uPointer: [p.x, p.y, p.strength * Math.exp(-(at - p.at) / 700)],
         },
       }
@@ -273,7 +286,7 @@ export function Atmosphere() {
     <canvas
       ref={ref}
       aria-hidden
-      className={cx(gone ? 'hidden' : 'sc-dust', wanted.stays ? 'fixed' : 'absolute', 'inset-x-0 top-0 -z-[1] w-full print:hidden', wanted.tall ? 'h-dvh' : 'h-[300px] sm:h-[440px]')}
+      className={cx(gone ? 'hidden' : 'sc-dust', wanted.stays ? 'fixed' : 'absolute', 'inset-x-0 top-0 -z-[1] w-full print:hidden', wanted.tall ? 'h-lvh' : 'h-[300px] sm:h-[440px]')}
     />
   )
 }

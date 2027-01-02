@@ -3,7 +3,7 @@ import type { Song } from '@/content/types'
 import { api, ApiError } from '@/features/adding/api'
 import { whenFilled } from '@/features/adding/job'
 import { videoIn } from '@/features/adding/search'
-import { changesOf, type Where } from '@/features/song/changes'
+import { changesOf, type Change, type Where } from '@/features/song/changes'
 import type { SongDoc } from '@/features/song/doc'
 import type { EditSession } from '@/features/song/edit/session'
 import { createStore, useStore } from '@/lib/store'
@@ -39,7 +39,10 @@ export interface Hands {
   doc: () => SongDoc
   /** Starts editing, unless somebody is at it already. Null when that does not work. */
   session: () => Promise<EditSession | null>
-  show: (where: Where) => void
+  /** Brings the place of a change on screen, if it can not be seen. */
+  show: (where: Where, away?: boolean) => void
+  /** Goes to where something is about to happen, and is there when it is done. */
+  bring: (where: Where) => Promise<void>
 }
 
 const NOTHING: Talk = { messages: [], doing: null }
@@ -150,20 +153,39 @@ async function carry(slug: string, call: AskedFor, hands: Hands, step: string, s
   if (call.name === 'listen' || call.name === 'look_up') return ask(slug, call, hands, signal)
   const session = await hands.session()
   if (!session) return 'It did not work: the song cannot be changed right now. There may be no connection.'
-  const before = hands.doc()
+  let before = hands.doc()
   if (call.name === 'undo') {
     for (let n = Math.min(20, Math.max(1, Number(call.arguments['steps']) || 1)); n > 0; n--) session.undo()
     return hands.doc() === before ? 'There was nothing to take back.' : 'Done.'
   }
   if (!canDo(call.name)) return 'It did not work: the app cannot do that.'
-  const done = carryOut(session.state.get().doc, call)
+  let done = carryOut(session.state.get().doc, call)
   if ('problem' in done) return `It did not work: ${done.problem}`
-  session.change(() => done.doc, step, true)
   const [first] = changesOf(before, done.doc)
   if (!first) return 'It was like that already.'
-  // Once the page has drawn it.
-  requestAnimationFrame(() => requestAnimationFrame(() => hands.show(first.where)))
+  // First to the place, and then it happens: they see what becomes of what.
+  await hands.bring(whereNow(first, done.doc))
+  if (signal.aborted) return 'They stopped you.'
+  // On the way there they may have changed something themselves.
+  const now = session.state.get().doc
+  if (now !== before) {
+    before = now
+    done = carryOut(now, call)
+    if ('problem' in done) return `It did not work: ${done.problem}`
+  }
+  const { doc } = done
+  session.change(() => doc, step, true)
+  // Something new is only there once the page has drawn it, and it may have gone somewhere else.
+  requestAnimationFrame(() => requestAnimationFrame(() => hands.show(first.where, true)))
   return done.said
+}
+
+/** Where a change is going to be seen, while it has not happened yet. */
+function whereNow({ kind, where }: Change, after: SongDoc): Where {
+  if (where.kind === 'gone') return { kind: 'section', section: where.section }
+  if (kind !== 'new' || where.kind !== 'section') return where
+  const behind = after.sections[after.sections.findIndex((s) => s.id === where.section) - 1]
+  return behind ? { kind: 'section', section: behind.id } : where
 }
 
 /** Questions that take somebody with ears, or the web. */

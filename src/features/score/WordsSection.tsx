@@ -1,15 +1,16 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { usePlayhead } from '@/features/audio/playhead'
-import { Gleam } from '@/design/dust/Gleam'
+import { Ember, Seam, useEmber } from '@/design/dust/Embers'
 import { cx } from '@/design/primitives'
 import type { ScoreChord, ScoreLine, ScoreSection } from '@/features/music/score'
 import { tidy } from '@/features/music/words'
 import { ChordSymbol } from './ChordSymbol'
+import type { Marks } from '@/features/song/changes'
 import { GrowingText } from './GrowingText'
-import { wholeOf } from './marks'
+import { useNames } from './identity'
 import { SectionHeading } from './SectionHeading'
 import { Trail } from './Trail'
-import type { Marked, Picked, ScoreActions } from './types'
+import type { Picked, ScoreActions } from './types'
 import type { Now } from './useNow'
 
 /**
@@ -27,7 +28,7 @@ export const WordsSection = memo(function WordsSection({
   line,
   dim,
   picked,
-  marked,
+  marks,
   actions,
 }: {
   section: ScoreSection
@@ -39,20 +40,21 @@ export const WordsSection = memo(function WordsSection({
   /** The music is going by: what is not sung now steps back. */
   dim: 'past' | 'here' | 'ahead' | null
   picked: Picked | null
-  marked: Marked
+  /** What was changed in the song and is not saved yet. */
+  marks: Marks | null
   actions: ScoreActions
 }) {
   const { edit } = actions
-  const whole = wholeOf(section, marked)
+  const marked = marks?.sections.get(section.id)
+  const names = useNames(section.lines.map((line) => line.text))
   const typing = picked?.kind === 'words' && picked.section === section.id ? picked : null
   const text = { fontSize: `${size}px`, lineHeight: 1.24 }
   // The start of the bar that sounds, to tell what is behind and what is ahead.
   const here = now ? section.from + (now.pass * section.bars.length + now.bar) * perBar : section.from
 
   return (
-    <section data-section={section.id} className="relative">
-      <Gleam on={!typing && (whole.lines || (chords && whole.bars))} round={20} out={6} />
-      <SectionHeading section={section} now={now} picked={picked} marked={marked} actions={actions} className="-ml-2.5 pb-2.5" />
+    <section data-section={section.id} data-slides={`words ${section.id}`} className="relative">
+      <SectionHeading section={section} now={now} picked={picked} marks={marks} actions={actions} className="-ml-2.5 pb-2.5" />
       {typing && edit ? (
         <Typing label={section.label} line={typing.line} words={edit.wordsOf(section.id)} onChange={(value) => edit.typeWords(section.id, value)} style={text} />
       ) : (
@@ -67,14 +69,24 @@ export const WordsSection = memo(function WordsSection({
                   from={item.from}
                   to={item.to}
                   now={now}
+                  marks={marks}
                   dim={dim !== null && dim !== 'here'}
                   actions={actions}
                 />
               )
             }
             const state = item.line.id === line ? 'now' : dim !== 'here' ? dim : item.line.from <= here ? 'past' : 'ahead'
-            return <Line key={item.line.id} line={item.line} state={state} marked={state === 'now' && dim === null} changed={!whole.lines && (marked?.lines.has(item.line.index) ?? false)} chords={chords} actions={actions} />
+            const name = names[section.lines.indexOf(item.line)]!
+            const { owner, index } = item.line
+            const own = marks?.sections.get(owner)
+            return (
+              <Fragment key={name}>
+                {own?.gaps.lines.has(index) && <Seam className="w-28" />}
+                <Line name={`${section.id} line ${name}`} line={item.line} state={state} marked={state === 'now' && dim === null} changed={own?.lines.has(index) ?? false} chords={chords} marks={chords ? marks : null} actions={actions} />
+              </Fragment>
+            )
           })}
+          {marked?.gaps.lines.has(section.lines.filter((line) => line.owner === section.id).length) && <Seam className="w-28" />}
           {edit && !section.lines.length && (
             <button
               type="button"
@@ -123,22 +135,27 @@ function Typing({
 }
 
 const Line = memo(function Line({
+  name,
   line,
   state,
   marked,
   changed,
   chords,
+  marks,
   actions,
 }: {
+  /** To find it again in another place. */
+  name: string
   line: ScoreLine
   state: 'past' | 'now' | 'ahead' | null
   /** Nothing else steps back, so this is what tells it apart. */
   marked: boolean
   changed: boolean
   chords: boolean
+  marks: Marks | null
   actions: ScoreActions
 }) {
-  const ref = useRef<HTMLDivElement>(null)
+  const ref = useEmber<HTMLDivElement>(line.text, { id: name, changed, words: true })
   const head = usePlayhead()
   const { edit } = actions
   const above = chords && (line.after.length > 0 || line.words.some((word) => word.chord))
@@ -166,6 +183,10 @@ const Line = memo(function Line({
     }
   }, [state, line, head])
 
+  // Chords are orange here. As soon as one of them is changed, that is the only one.
+  const some = marks !== null && [...marks.sections.values()].some(({ bars }) => bars.size > 0)
+  const isOther = ({ section, bar }: ScoreChord) => marks?.sections.get(section)?.bars.has(bar) ?? false
+
   const chordOver = (chord: ScoreChord) => (
     <button
       type="button"
@@ -175,9 +196,12 @@ const Line = memo(function Line({
         e.stopPropagation()
         actions.onChord(chord)
       }}
-      className="sc-num block text-[0.44em] leading-none font-semibold whitespace-nowrap text-accent/85 select-none"
+      data-apart
+      className={cx('sc-num block text-[0.44em] leading-none font-semibold whitespace-nowrap transition-colors duration-500 select-none', some && !isOther(chord) ? 'text-ink-3' : 'text-accent/85')}
     >
-      <ChordSymbol symbol={chord.symbol} muted="opacity-65" />
+      <Ember text={chord.symbol} changed={isOther(chord)} along className="!inline">
+        <ChordSymbol symbol={chord.symbol} muted="opacity-65" />
+      </Ember>
     </button>
   )
 
@@ -189,6 +213,8 @@ const Line = memo(function Line({
       // The chords stand between the words, and would be read out among them.
       aria-label={line.text}
       data-line={line.id}
+      data-item={name}
+      data-ember={changed || undefined}
       data-line-index={line.index}
       data-from={line.from}
       data-to={line.to}
@@ -203,11 +229,9 @@ const Line = memo(function Line({
         state === 'past' && 'opacity-28',
         state === 'ahead' && 'opacity-50',
         state === 'now' && !marked && 'scale-[1.015]',
-        // As wide as its words, or the line around it goes around nothing.
-        changed && 'self-start',
+        changed && 'text-accent',
       )}
     >
-      <Gleam on={changed} round={12} out={5} />
       {marked && <span aria-hidden className="absolute top-1 bottom-1 -left-3 w-[3px] rounded-full bg-accent" />}
       {line.words.map((word, i) => (
         <span key={i}>
@@ -231,6 +255,7 @@ function Rest({
   from,
   to,
   now,
+  marks,
   dim,
   actions,
 }: {
@@ -239,6 +264,7 @@ function Rest({
   from: number
   to: number
   now: Now | null
+  marks: Marks | null
   dim: boolean
   actions: ScoreActions
 }) {
@@ -269,7 +295,9 @@ function Rest({
             >
               <Trail on={current && !now!.countIn} beats={perBar} className="inset-x-2 bottom-[2px]" />
               {bar.chords.map((chord, c) => (
-                <ChordSymbol key={c} symbol={chord.symbol} muted="opacity-65" className="sc-tight font-semibold whitespace-nowrap" />
+                <Ember key={c} text={chord.symbol} changed={marks?.sections.get(section.id)?.bars.get(bar.index)?.[c]} along>
+                  <ChordSymbol symbol={chord.symbol} muted="opacity-65" className="sc-tight font-semibold whitespace-nowrap" />
+                </Ember>
               ))}
             </button>
           )

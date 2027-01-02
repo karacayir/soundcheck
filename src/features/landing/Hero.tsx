@@ -2,12 +2,14 @@ import { ArrowRight } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { readable } from '@/design/dust/Atmosphere'
+import { Patch } from '@/design/dust/Patch'
 import { Button, cx } from '@/design/primitives'
 import { useAccount } from '@/features/account/account'
 import { InstrumentIcon } from '@/features/people/InstrumentIcon'
 import { lastSetlist } from '@/features/setlist/last'
+import { useMedia } from '@/lib/useMedia'
 import { Device, InTime, SongPage } from './Device'
-import { ease, passing, ROOMY, useMedia, useScroll } from './scroll'
+import { ease, passing, ROOMY, useScroll } from './scroll'
 import { playerOf, type Player } from './story'
 import { loop } from './tune'
 
@@ -54,7 +56,10 @@ export function Hero() {
  * is explained. They come closer together as somebody scrolls.
  */
 function Stands() {
+  // On a phone there is no room for that, and nothing to work out while it is scrolled.
+  const roomy = useMedia(ROOMY)
   const row = useScroll<HTMLDivElement>(passing, (at) => {
+    if (!roomy) return
     const apart = 1 - ease(at, 0.05, 0.52)
     row.current?.style.setProperty('--apart', apart.toFixed(4))
   })
@@ -66,7 +71,8 @@ function Stands() {
   }, [])
 
   return (
-    <div ref={row} className="pt-14 sm:pt-[7vh]">
+    <div ref={row} className="relative pt-14 sm:pt-[7vh]">
+      <Patch heat={0.66} spread={1} density={0.42} blob={[0.72, 0.42, 0.74, 0.5]} className="-top-[150px] h-[320px]" />
       <InTime head={loop}>
         <div
           ref={shelf}

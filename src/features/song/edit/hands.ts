@@ -100,9 +100,9 @@ export const copy = (bars: ChartBar[]) => {
  * With a keyboard: type a chord and it goes into the bar, arrows walk from bar
  * to bar, and the usual shortcuts do the usual things.
  */
-export function useEditKeys(session: EditSession | null, picked: Picked | null, pick: (picked: Picked | null) => void, score: Score): void {
-  const latest = useRef({ picked, score })
-  latest.current = { picked, score }
+export function useEditKeys(session: EditSession | null, picked: Picked | null, pick: (picked: Picked | null) => void, score: Score, stepBack: (how: 'undo' | 'redo') => void): void {
+  const latest = useRef({ picked, score, stepBack })
+  latest.current = { picked, score, stepBack }
 
   useEffect(() => {
     if (!session) return
@@ -119,7 +119,7 @@ export function useEditKeys(session: EditSession | null, picked: Picked | null, 
 
       if (command && (key === 'z' || key === 'y')) {
         done()
-        return key === 'y' || event.shiftKey ? session.redo() : session.undo()
+        return latest.current.stepBack(key === 'y' || event.shiftKey ? 'redo' : 'undo')
       }
       if (event.key === 'Escape' && picked) {
         done()

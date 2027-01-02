@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { reducedMotion } from '@/design/dust/clock'
+import { useMedia } from '@/lib/useMedia'
 
 /**
  * What moves with the scroll. The page itself always scrolls the way the phone
@@ -130,17 +131,6 @@ export function useSeen<T extends HTMLElement>(margin = '0px', once = false): [R
   return [ref, seen]
 }
 
-export function useMedia(query: string): boolean {
-  const listen = useCallback(
-    (tell: () => void) => {
-      const media = window.matchMedia(query)
-      media.addEventListener('change', tell)
-      return () => media.removeEventListener('change', tell)
-    },
-    [query],
-  )
-  return useSyncExternalStore(listen, () => window.matchMedia(query).matches)
-}
 /** Anything that is not a phone held upright. */
 export const ROOMY = '(min-width: 640px)'
 /**

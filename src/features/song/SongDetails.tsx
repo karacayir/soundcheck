@@ -1,10 +1,11 @@
 import { ArrowDownLeft, ArrowUpRight, Plus, Trash2 } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useContent } from '@/content'
 import type { SetlistItem, Song } from '@/content/types'
-import { Gleam } from '@/design/dust/Gleam'
+import { Ember, Seam, useEmber } from '@/design/dust/Embers'
 import { Callout, Chip, SectionHead, cx } from '@/design/primitives'
 import { GrowingText } from '@/features/score/GrowingText'
+import { useTyped } from '@/lib/useTyped'
 import type { Marks } from './changes'
 import { setNote, type SongDoc } from './doc'
 
@@ -49,10 +50,12 @@ export function SongDetails({
           <div className="flex flex-col gap-2.5">
             {cues.map((cue) => (
               <Callout key={cue.index}>
-                {marks?.cues.has(cue.index) && <span className="sc-label mb-1 block !text-accent">changed</span>}
-                {change ? <SongNote text={cue.text} onChange={(next) => change((doc) => setNote(doc, {}, next, cue.index), `cue ${cue.index}`)} /> : cue.text}
+                <Ember text={cue.text} changed={marks?.cues.has(cue.index)} words className="!block">
+                  {change ? <SongNote text={cue.text} onChange={(next) => change((doc) => setNote(doc, {}, next, cue.index), `cue ${cue.index}`)} /> : cue.text}
+                </Ember>
               </Callout>
             ))}
+            {marks?.was.cues !== undefined && <Seam className="w-28" />}
             {change && (
               <button
                 type="button"
@@ -71,12 +74,12 @@ export function SongDetails({
           <SectionHead title="Transitions">How this song joins the ones either side of it.</SectionHead>
           <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
             {(song.transitions.in || change) && (
-              <TransitionCard icon="in" direction="Coming in" changed={marks?.was.transitionIn !== undefined}>
+              <TransitionCard icon="in" direction="Coming in" text={song.transitions.in ?? ''} changed={marks?.was.transitionIn !== undefined}>
                 {text('transitionIn', 'Coming in', 'How it begins', song.transitions.in)}
               </TransitionCard>
             )}
             {(song.transitions.out || change) && (
-              <TransitionCard icon="out" direction="Going out" changed={marks?.was.transitionOut !== undefined}>
+              <TransitionCard icon="out" direction="Going out" text={song.transitions.out ?? ''} changed={marks?.was.transitionOut !== undefined}>
                 {text('transitionOut', 'Going out', 'How it ends', song.transitions.out)}
               </TransitionCard>
             )}
@@ -87,9 +90,10 @@ export function SongDetails({
       {(song.notes || change) && (
         <section>
           <SectionHead title="Notes" />
-          <div className={cx('relative text-[15px] leading-relaxed whitespace-pre-wrap text-ink-2', change && 'sc-card p-4')}>
-            <Gleam on={marks?.was.notes !== undefined} round={22} />
-            {text('notes', 'Notes', 'Anything else the band should know', song.notes)}
+          <div className={cx('text-[15px] leading-relaxed whitespace-pre-wrap text-ink-2', change && 'sc-card p-4')}>
+            <Ember text={song.notes ?? ''} changed={marks?.was.notes !== undefined} words className="!block">
+              {text('notes', 'Notes', 'Anything else the band should know', song.notes)}
+            </Ember>
           </div>
         </section>
       )}
@@ -117,8 +121,7 @@ export function SongDetails({
 
 /** It may be empty while somebody types. Left empty, it is taken away. */
 function SongNote({ text, onChange }: { text: string; onChange: (text: string) => void }) {
-  const [typed, setTyped] = useState(text)
-  useEffect(() => setTyped(text), [text])
+  const [typed, setTyped] = useTyped(text)
   return (
     <GrowingText
       aria-label="Note for the whole song"
@@ -135,15 +138,17 @@ function SongNote({ text, onChange }: { text: string; onChange: (text: string) =
   )
 }
 
-function TransitionCard({ icon, direction, changed, children }: { icon: 'in' | 'out'; direction: string; changed: boolean; children: ReactNode }) {
+function TransitionCard({ icon, direction, text, changed, children }: { icon: 'in' | 'out'; direction: string; text: string; changed: boolean; children: ReactNode }) {
   const Icon = icon === 'in' ? ArrowDownLeft : ArrowUpRight
+  const ref = useEmber<HTMLDivElement>(text, { changed, words: true })
   return (
-    <div className="sc-card relative p-4">
-      <Gleam on={changed} round={22} />
+    <div className="sc-card p-4">
       <div className="sc-label mb-1.5 flex items-center gap-1.5">
         <Icon size={13} strokeWidth={2.25} /> {direction}
       </div>
-      <div className="text-[15px] leading-snug">{children}</div>
+      <div ref={ref} data-ember={changed || undefined} className={cx('text-[15px] leading-snug transition-colors duration-500', changed && 'text-accent')}>
+        {children}
+      </div>
     </div>
   )
 }

@@ -257,7 +257,7 @@ The app says so in the settings. It only has to run again to add a name.
 | Chart parsing | [`src/features/music/chart.ts`](src/features/music/chart.ts) | `"\| Am \| C F \|"` → bars. |
 | The score | [`src/features/music/score.ts`](src/features/music/score.ts) | Chart and words on one line of beats. Both ways of reading, and the follower, draw from it. |
 | Reading and following | [`src/features/score/`](src/features/score/) | The song as words with chords, or as chords with words. A tap on either goes there. `walk.ts` and `useConcert.ts`: going along with a live band. |
-| Editing | [`src/features/song/`](src/features/song/) | `doc.ts`: every change as a pure function. `changes.ts`: what is different, and the way back. `merge.ts`: two people at once. `edit/session.ts`: drafts, undo, saving, working offline. |
+| Editing | [`src/features/song/`](src/features/song/) | `doc.ts`: every change as a pure function. `changes.ts`: what is different, and the way back. `stories.ts`: the same in the words of a band. `merge.ts`: two people at once. `edit/session.ts`: drafts, undo, saving, working offline. |
 | Adding songs | [`src/features/adding/`](src/features/adding/) | `gather.ts` asks everybody at once, `compose.ts` makes a chart of what they say, `job.ts` keeps it going. See [`docs/ADDING.md`](docs/ADDING.md). |
 | The chat | [`src/features/talk/`](src/features/talk/) | `tools.ts`: everything it can do. `do.ts`: how that changes a song. `conversation.ts`: carries it out while the answer is still coming in. |
 | Running order | [`src/features/setlist/order.ts`](src/features/setlist/order.ts) | What moving a song changes, and the fewest numbers to store. `useReorder.ts`: the finger and the mouse. |
@@ -341,17 +341,29 @@ place, nothing starts by itself and everything is there at once.
 it comes from. Going to another one, the same grains drift there and take the new
 colour, which is all the transition there is. In the welcome they gather into the
 instrument that was picked. Nothing dust does ever covers a word or takes a tap: on a
-page where the cloud stays behind what is read, it parts around the words, wherever
-they are scrolled to. With room beside a text it keeps away from all of it, and on a
-phone it flows around the lines, or there would be none left to see. It beats with the
-song that is on the page, and where somebody picks or taps a tempo, it takes its colour.
+page where the cloud stays behind what is read, it keeps away from the words, wherever
+they are scrolled to. It beats with the song that is on the page, and where somebody
+picks or taps a tempo, it takes its colour.
 
-**What was changed has a line of dust around it.** A fine one, with a light that slowly
-goes round ([`Gleam`](src/design/dust/Gleam.tsx)), and the new chords come in orange and
-cool down. Bars next to each other share a line, and so does a whole section: a chorus
-that went up a half step is one change to whoever reads it, and not eight. When it is
-saved or taken back, the line blows away. It is drawn twice as fine where the screen can
-show it, it rests like all dust does, and without WebGL it is a plain border.
+**A phone gets less of it, and never pays for it with the scroll.** The same dust on a
+small screen is more dust, and it is under every word. So on anything that is held in a
+hand no cloud stays behind a page that moves. Each chapter of the landing page has
+[a little of its own](src/design/dust/Patch.tsx) beside its title, which belongs to that
+place and is scrolled away like a picture. While a finger scrolls, nothing that only
+drifts is drawn, and nothing asks the browser where anything is.
+
+**What changes falls into grains, and the same grains become what it is now.** They are
+taken out of the letters on the page ([`grains.ts`](src/design/dust/grains.ts)), so a
+chord, a word, a title or a whole section goes through it in the same way, whoever did
+it: a tap, a letter, a drag, the chat, undo. What is new stays orange and lets go of a
+grain now and then, until it is saved. Then it cools down, one bar after the other. What
+was taken out leaves a line of grain in its place. Only what really is different does
+any of this: a bar that moves up because another one is gone is still the same bar
+([`identity.ts`](src/features/score/identity.ts)). When somebody does it with their own
+hands it is over in half a second, and never in the way of the next tap. Next to it the
+app says what happened the way a band would ("Last chorus and outro: up a half step",
+[`stories.ts`](src/features/song/stories.ts)), and "Before" shows the page as it was, for
+as long as it is held. With less movement only the colour is left, and that says it too.
 
 **Dust settles.** It moves while someone is touching the app and comes to rest
 a few seconds later, after which nothing is drawn at all until the next touch

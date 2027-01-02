@@ -75,7 +75,7 @@ function Paste() {
         <Fit across={400} className="h-[250px] rounded-lg [--sc-card:var(--sc-night)] sm:h-[240px] [mask-image:linear-gradient(to_bottom,#000_82%,transparent)]">
           <div data-made className="flex flex-col gap-2">
             {score.sections.map((section) => (
-              <ChordsSection key={section.id} section={section} perBar={score.perBar} words now={null} line={null} picked={null} marked={null} actions={UNTOUCHED} />
+              <ChordsSection key={section.id} section={section} perBar={score.perBar} words now={null} line={null} picked={null} marks={null} actions={UNTOUCHED} />
             ))}
           </div>
         </Fit>
