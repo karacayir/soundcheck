@@ -15,6 +15,23 @@ const SLOWLY_MS = 30
 const CHEAP_MS = 8
 const SHARE = 3
 
+/**
+ * While a finger moves the page, a phone has enough to do with moving it. What
+ * only drifts waits that long, and nobody can tell: everything is moving anyway.
+ * A mouse is not a finger, and a computer has the time.
+ */
+const SCROLLED_MS = 160
+let scrolled = -Infinity
+let touch: MediaQueryList | undefined
+/** Held in a hand, and touched. It is asked in every frame, so the browser is only asked once. */
+export const onTouch = (): boolean => (touch ??= window.matchMedia?.('(hover: none) and (pointer: coarse)'))?.matches ?? false
+export const scrolling = (): boolean => performance.now() - scrolled < SCROLLED_MS
+/** Until when something else is drawn that everybody looks at. */
+let busy = -Infinity
+/** Other dust on a phone waits for this, as it does for a finger. */
+export const goesFirst = (until: number): void => void (busy = Math.max(busy, until))
+if (typeof window !== 'undefined') window.addEventListener('scroll', () => (scrolled = performance.now()), { capture: true, passive: true })
+
 export interface Drifter {
   draw: (time: number, now: number) => void
   /** True while this one must keep moving whatever the user is doing. `slowly` if half as often is enough. */
@@ -50,7 +67,8 @@ class DustClock {
   add(drifter: Drifter): () => void {
     const own: Drawn = { at: 0, takes: 0 }
     this.drifters.set(drifter, own)
-    this.draw(drifter, own, performance.now())
+    // What comes in with the scroll has been drawn already, and can wait for the finger.
+    if (!this.rests()) this.draw(drifter, own, performance.now())
     this.wake()
     return () => this.drifters.delete(drifter)
   }
@@ -65,6 +83,10 @@ class DustClock {
   /** Once, for somebody who wants nothing to move: what there is to see has changed. */
   show(): void {
     for (const drifter of this.drifters.keys()) drifter.draw(this.time, performance.now())
+  }
+
+  private rests(): boolean {
+    return (scrolling() || performance.now() < busy) && onTouch()
   }
 
   private draw(drifter: Drifter, own: Drawn, now: number): void {
@@ -82,7 +104,9 @@ class DustClock {
     const still = reducedMotion()
     const target = !still && now - this.touched < SETTLE_AFTER_MS ? 1 : 0
     this.speed += (target - this.speed) * (1 - Math.exp(-dt / SETTLE_TAU_MS))
-    this.time += (dt / 1000) * this.speed
+    const rests = this.rests()
+    // What is not drawn while the page is scrolled goes on afterwards from where it was.
+    if (!rests) this.time += (dt / 1000) * this.speed
 
     // Every frame that the screen can show. It is the grain that is coarse, never the movement.
     const ambient = this.speed > 0.01
@@ -94,6 +118,8 @@ class DustClock {
       const isLive = !still && (drifter.live?.() ?? false)
       live ||= isLive !== false
       if (!isLive && !ambient) continue
+      // What plays along with the music goes on, and everything else waits.
+      if (rests && isLive !== true) continue
       const every = isLive === 'slowly' && !ambient ? Math.max(often, SLOWLY_MS) : often
       if (now - own.at >= every) this.draw(drifter, own, now)
     }

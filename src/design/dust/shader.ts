@@ -6,7 +6,7 @@
  * through light and not as television static.
  */
 /** What is drawn. Each is a program of its own, because some machines work out every branch of a shader, used or not. */
-export type Mode = 'aura' | 'river' | 'beat' | 'edge' | 'tap'
+export type Mode = 'aura' | 'river' | 'beat' | 'tap'
 
 /** Used by both: the corners decide where a cloud is, the pixels what a grain looks like. */
 const COMMON = `
@@ -48,7 +48,6 @@ const CORNER: Record<Mode, string> = {
   aura: 'cloud(uv * uSize, uv)',
   river: 'vec2(0.0)',
   beat: 'vec2(fbm(vec2(uv.x * uSize.x / 90.0, (1.0 - uv.y) * 2.2 - uTime * 0.5)))',
-  edge: 'vec2(0.0)',
   tap: 'vec2(0.0)',
 }
 
@@ -100,29 +99,6 @@ vec4 colour(vec2 cell, vec2 uv) {
   // It twinkles: some of the grains are only there for a moment.
   density *= 0.62 + 0.38 * hash(cell + floor(uTime * 14.0));
   return grain(cell, density * uDensity, uHeat + (n - 0.5) * uSpread * 2.0);
-}`,
-  // Around a box with round corners. Two places where it is brighter go around, one behind the other.
-  edge: `
-vec4 colour(vec2 cell, vec2 uv) {
-  float px = uEdge.z;
-  vec2 p = (cell + 0.5 - uSize * 0.5) * px;
-  vec2 box = uSize * 0.5 * px - uEdge.x;
-  float r = min(uEdge.y, min(box.x, box.y));
-  vec2 q = abs(p) - box + r;
-  float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-  // Most of it is the inside, where there is nothing.
-  if (d < -8.0) return vec4(0.0);
-  vec2 side = box - abs(p);
-  float s = side.y < side.x
-    ? (p.y > 0.0 ? box.x + p.x : 3.0 * box.x + 2.0 * box.y - p.x)
-    : (p.x > 0.0 ? 2.0 * box.x + box.y - p.y : 4.0 * box.x + 3.0 * box.y + p.y);
-  float at = s / (4.0 * (box.x + box.y));
-  float n = fbm(p / 34.0 + vec2(uTime * 0.16, -uTime * 0.11));
-  float bright = pow(0.5 + 0.5 * cos(6.2831853 * (2.0 * at - uEdge.w)), 3.0);
-  float here = smoothstep(0.0, 0.16, uDrawn.x * 1.16 - min(at, 1.0 - at) * 2.0);
-  float wide = d < 0.0 ? 1.0 : 0.9 + (0.9 + 2.8 * bright) * n + 9.0 * uDrawn.y;
-  float density = exp(-d * d / (wide * wide)) * (0.15 + 0.23 * n + 0.44 * bright);
-  return grain(cell, density * here * (1.0 - uDrawn.y) * uDensity, uHeat + (n - 0.5) * uSpread * 2.0);
 }`,
 }
 
@@ -190,9 +166,7 @@ uniform vec4 uBeatAt;    // beat: where the last four landed, 0-1
 uniform vec4 uBeatForce; // beat: how much of each is left
 uniform float uProgress; // beat: how far through the song
 uniform float uMono;     // beat: 1 while counting in
-uniform vec4 uEdge;      // edge: room around the box, its corners, a cell in pixels, where it is brighter
 uniform vec4 uTaps[4];   // tap: where, how long ago in seconds, and how hard
-uniform vec2 uDrawn;     // edge: how much of it is there, and how much of it has blown away
 
 // Grains only ever take one of the three inks. Neighbours mix in the eye, so
 // blue into orange never turns to mud on the way.

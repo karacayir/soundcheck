@@ -4,6 +4,7 @@ import { justMade } from '@/features/adding/job'
 import { explain } from '@/lib/backend'
 import { useStore } from '@/lib/store'
 import { changesOf, marksOf } from '../changes'
+import { storiesOf } from '../stories'
 import { drafts, EditSession, type EditState } from './session'
 
 const nothing = () => () => {}
@@ -68,12 +69,14 @@ export function useSongEditing(song: string, allowed: boolean) {
   const draft = useStore(drafts, (all) => (allowed ? all[keyOf(song)] : undefined))
   const [before, after] = state ? [state.stored, state.doc] : [draft?.before, draft?.doc]
   const changes = useMemo(() => (before && after ? changesOf(before, after) : []), [before, after])
-  const marks = useMemo(() => (session ? marksOf(changes) : null), [session, changes])
+  /** The same, as somebody in the band would say it. */
+  const stories = useMemo(() => (after ? storiesOf(changes, after) : []), [changes, after])
+  const marks = useMemo(() => (session ? marksOf(changes, after!) : null), [session, changes, after])
   const theirs = state?.theirs
   /** What somebody else wants to have another way. */
-  const clashes = useMemo(() => (theirs && after ? changesOf(theirs, after) : []), [theirs, after])
+  const clashes = useMemo(() => (theirs && after ? storiesOf(changesOf(theirs, after), after) : []), [theirs, after])
 
-  return { session, state, opening, problem, start, stop, now, changes, marks, clashes, waiting: Boolean(draft?.wanted) }
+  return { session, state, opening, problem, start, stop, now, changes, stories, marks, clashes, waiting: Boolean(draft?.wanted) }
 }
 
 export type Editing = ReturnType<typeof useSongEditing>

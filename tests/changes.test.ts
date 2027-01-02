@@ -71,11 +71,33 @@ describe('what was changed', () => {
 
   it('marks the places on the page', () => {
     const after = setNote(setChord({ ...doc, tempo: 96 }, 'verse', 1, 0, 'Dm'), { at: 'verse', bar: 0 }, 'Watch')
-    const marks = marksOf(changesOf(doc, setWords(after, 'chorus', 'row away\nrow home')))
+    const marked = (after: SongDoc) => marksOf(changesOf(doc, after), after)
+    const marks = marked(setWords(after, 'chorus', 'row away\nrow home'))
     expect(marks.was).toEqual({ tempo: '100' })
-    expect([...marks.sections.get('verse')!.bars]).toEqual([1])
+    expect([...marks.sections.get('verse')!.bars]).toEqual([[1, [true]]])
     expect([...marks.sections.get('chorus')!.lines]).toEqual([1])
     expect([...marks.sections.get('verse')!.cues]).toEqual([1])
+
+    // All that is in a new part is new, and in another key every bar that has a chord is another one.
+    const more = addSection(doc, 'Chorus', 'verse')
+    const added = marked(setWords(more.doc, more.id, 'one\ntwo')).sections.get(more.id)!
+    expect([added.heading, added.bars.size, added.lines.size]).toEqual([true, 4, 2])
+    // Of two chords only the other one.
+    const two = setChord(doc, 'verse', 1, 2, 'G')
+    expect([...marksOf(changesOf(two, setChord(two, 'verse', 1, 2, 'C')), setChord(two, 'verse', 1, 2, 'C')).sections.get('verse')!.bars]).toEqual([[1, [false, true]]])
+    const higher = marked(setChord(transposeDoc(doc, 2), 'intro', 0, 0, 'N.C.'))
+    expect([[...higher.sections.get('intro')!.bars.keys()], higher.sections.get('chorus')!.bars.size, higher.sections.get('intro')!.heading]).toEqual([[1, 0], 4, false])
+  })
+
+  it('remembers where something was taken out', () => {
+    const marked = (after: SongDoc) => marksOf(changesOf(doc, after), after)
+    const gaps = (after: SongDoc, id: string) => marked(after).sections.get(id)!.gaps
+    expect([...gaps(deleteBars(doc, { section: 'verse', from: 1, to: 2 }), 'verse').bars]).toEqual([1])
+    expect([...gaps(deleteBars(doc, { section: 'verse', from: 3, to: 3 }), 'verse').bars]).toEqual([3])
+    expect([...gaps(setWords(doc, 'verse', 'nobody rows them home'), 'verse').lines]).toEqual([0])
+    expect(marked(removeSection(doc, 'verse')).gone).toEqual([{ id: 'verse', label: 'Verse', after: 'intro' }])
+    // Two next to each other, from the beginning.
+    expect(marked(removeSection(removeSection(doc, 'intro'), 'verse')).gone.map(({ label, after }) => [label, after])).toEqual([['Intro', null], ['Verse', null]])
   })
 })
 

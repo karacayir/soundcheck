@@ -1,4 +1,4 @@
-import { ClipboardPaste, Copy, Eraser, MessageSquarePlus, Piano as PianoIcon, Trash2, X } from 'lucide-react'
+import { ClipboardPaste, Copy, Eraser, MessageSquarePlus, Piano as PianoIcon, Trash2, Undo2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cx, IconButton } from '@/design/primitives'
 import { NO_CHORD } from '@/features/music/chart'
@@ -9,6 +9,8 @@ import type { Picked } from '@/features/score/types'
 import {
   clearBars, copyBars, deleteBars, insertBars, moveChord, readBars, removeChord, setChord, setNote, toggleSame, writeBars, type SongDoc,
 } from '../doc'
+import type { Change as Changed } from '../changes'
+import { pretty, without } from '../stories'
 import { startDrag } from './drag'
 import { copied, copy } from './hands'
 import { Piano } from './Piano'
@@ -37,6 +39,7 @@ export function ChordPad({
   pick,
   change,
   hear,
+  changes,
 }: {
   doc: SongDoc
   score: Score
@@ -44,6 +47,8 @@ export function ChordPad({
   pick: (picked: Picked | null) => void
   change: Change
   hear: (symbol: string) => void
+  /** Everything that is not saved yet. */
+  changes: Changed[]
 }) {
   const [building, setBuilding] = useState(false)
   const [bass, setBass] = useState(false)
@@ -71,6 +76,10 @@ export function ChordPad({
   const chord = bar.chords.find((c) => Math.abs(c.beat - picked.beat) < 0.01)
   const parts = chord ? chordParts(chord.symbol) : null
   const notes = chord ? notesOf(chord.symbol) : null
+
+  // What was written here before, one tap away.
+  const others = changes.filter(({ where, was }) => was && where.kind === 'bar' && where.section === picked.section && where.bar >= picked.from && where.bar <= picked.to)
+  const was = others.length > 1 ? 'how it was' : pretty(others[0]?.before ?? '')
 
   /** Filling empty bars walks on to the next one. Changing a chord stays, to hear and change again. */
   const put = (symbol: string) => {
@@ -238,6 +247,11 @@ export function ChordPad({
       )}
 
       <div className="sc-scroll-x -mx-3 flex gap-1.5 overflow-x-auto px-3">
+        {others.length > 0 && (
+          <Tool label={`Back to ${was}`} onClick={() => change((d) => without(d, { changes: others }))}>
+            <Undo2 size={14} strokeWidth={2.1} /> {was}
+          </Tool>
+        )}
         {single && (
           <Tool label="Any chord" active={building} onClick={() => setBuilding((b) => !b)}>
             <PianoIcon size={15} /> Any chord

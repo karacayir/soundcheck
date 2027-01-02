@@ -79,7 +79,7 @@ test.describe('what happens by itself', () => {
     await page.goto('/')
     const scene = page.locator('#filling')
     const step = scene.locator('[aria-current="step"]')
-    const chord = scene.locator('[data-bar="verse-1:0"] > *').first()
+    const chord = scene.locator('[data-bar="verse-1:0"] [data-piece]').first()
     await expect(chord).toHaveCSS('opacity', '0')
     await expect(step).toHaveText('Type the title.')
 
@@ -148,7 +148,7 @@ test.describe('what happens by itself', () => {
     const talk = page.locator('#changes [data-phase]')
     await talk.scrollIntoViewIfNeeded()
     await expect(talk).toHaveAttribute('data-phase', 'told')
-    await expect(talk.getByText('12 changes, not saved yet')).toBeVisible()
+    await expect(talk.getByText('Last chorus and outro: up a half step')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Pause the example' })).toHaveCount(0)
   })
 })
@@ -193,9 +193,10 @@ test.describe('what can be played with', () => {
     await expect(talk).toHaveAttribute('data-phase', 'typing')
     await talk.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 120))
     await expect(talk).toHaveAttribute('data-phase', 'told', { timeout: 40_000 })
-    await expect(talk.getByText('12 changes, not saved yet')).toBeVisible()
+    await expect(talk.getByText('Last chorus and outro: up a half step')).toBeVisible()
     await expect(talk.locator('[data-bar="chorus-3:0"]')).toContainText('A♭')
-    await expect(talk.locator('[data-gleam="on"]')).toHaveCount(2)
+    // Every chord that is another one, and nothing else.
+    await expect(talk.locator('[data-ember]')).toHaveCount(12)
 
     // Whoever wants to read it can hold it.
     await page.getByRole('button', { name: 'Pause the example' }).click()
@@ -204,12 +205,18 @@ test.describe('what can be played with', () => {
     await expect(talk).toHaveAttribute('data-phase', 'told')
     await page.getByRole('button', { name: 'Go on with the example' }).click()
     await expect(talk).toHaveAttribute('data-phase', 'saved', { timeout: 20_000 })
-    await expect(talk.locator('[data-gleam]')).toHaveCount(0)
+    await expect(talk.locator('[data-ember]')).toHaveCount(0)
     await expect(talk.getByText('Saved. The whole band has it now.')).toBeVisible()
 
     // The next thing is said to what was just saved.
     await expect(talk).toHaveAttribute('data-turn', '1', { timeout: 20_000 })
     await expect(talk.locator('[data-bar="chorus-3:0"]')).toContainText('A♭')
+  })
+
+  test('on a phone no cloud stands still behind the page, and each chapter has a little of its own', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.locator('[data-patch]')).toHaveCount(11)
+    await expect(page.locator('canvas.fixed')).toHaveCount(0)
   })
 
   test('the keyboard gets to the band without every bar on the way', async ({ page }) => {

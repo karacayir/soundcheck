@@ -133,7 +133,7 @@ export function Sheet({ look, score, actions = UNTOUCHED }: { look: Look; score:
               now: now.section === section.id ? now : null,
               line: i === lineSection ? now.line : null,
               picked: null,
-              marked: null,
+              marks: null,
               actions,
             }
             return view === 'words' ? (

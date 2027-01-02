@@ -1,8 +1,10 @@
 import { Plus } from 'lucide-react'
 import { memo, useEffect, useRef } from 'react'
+import { Seam } from '@/design/dust/Embers'
 import { cx } from '@/design/primitives'
 import { isLoud } from '@/features/audio/arrange'
 import type { Score, ScoreSection } from '@/features/music/score'
+import type { Marks } from '@/features/song/changes'
 import { startDrag } from '@/features/song/edit/drag'
 import type { Picked, ScoreActions } from './types'
 import type { Now } from './useNow'
@@ -27,17 +29,20 @@ export const SongMap = memo(function SongMap({
   now,
   picked,
   actions,
+  marks = null,
   onMove,
 }: {
   score: Score
   now: Now
   picked: Picked | null
   actions: ScoreActions
+  /** What was changed and is not saved yet. */
+  marks?: Marks | null
   onMove?: ((section: string, to: number) => void) | undefined
 }) {
   const { edit } = actions
   if (!score.bars && !edit) return null
-  return edit ? <Pieces score={score} now={now} picked={picked} actions={actions} onMove={onMove} /> : <Skyline score={score} now={now} actions={actions} />
+  return edit ? <Pieces score={score} now={now} picked={picked} actions={actions} marks={marks} onMove={onMove} /> : <Skyline score={score} now={now} actions={actions} />
 })
 
 function Skyline({ score, now, actions }: { score: Score; now: Now; actions: ScoreActions }) {
@@ -118,12 +123,14 @@ function Pieces({
   now,
   picked,
   actions,
+  marks,
   onMove,
 }: {
   score: Score
   now: Now
   picked: Picked | null
   actions: ScoreActions
+  marks: Marks | null
   onMove?: ((section: string, to: number) => void) | undefined
 }) {
   const edit = actions.edit!
@@ -167,6 +174,8 @@ function Pieces({
         >
           {s.label}
           {s.repeat > 1 && <span className="sc-num text-[11px] opacity-60">×{s.repeat}</span>}
+          {/* Also what nobody can see right now has its place. */}
+          {marks?.sections.has(s.id) && <Seam className="absolute inset-x-2.5 bottom-[3px]" />}
         </button>
       ))}
       <button

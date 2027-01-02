@@ -1,16 +1,18 @@
 import { PenLine, Search } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { readable } from '@/design/dust/Atmosphere'
-import { Gleam, KeepsGleaming } from '@/design/dust/Gleam'
+import { Embers } from '@/design/dust/Embers'
+import type { Grains } from '@/design/dust/grains'
 import { Chip, cx, Num } from '@/design/primitives'
 import { PlayheadContext } from '@/features/audio/playhead'
 import { MoreRow, NewRow, SongRow } from '@/features/adding/rows'
 import { ChordsSection } from '@/features/score/ChordsSection'
 import { SongMap } from '@/features/score/SongMap'
 import { useNow } from '@/features/score/useNow'
+import { useMedia } from '@/lib/useMedia'
 import { Device, UNTOUCHED } from './Device'
 import { Loop, RESTING } from './playheads'
-import { ease, ROOMY, useCalm, useMedia, useSeen } from './scroll'
+import { ease, ROOMY, useCalm, useSeen } from './scroll'
 import { SCORE, SONG } from './story'
 
 const TYPED = 'two streets over'
@@ -52,9 +54,10 @@ export function Filling() {
   const ways = useRef<Array<HTMLSpanElement | null>>([])
   /** Everything that comes in, with its moment. */
   const parts = useRef<Array<{ el: HTMLElement; at: number }>>([])
+  const grains = useRef<Grains>(null)
   const [again, setAgain] = useState(0)
 
-  const show = (ms: number) => {
+  const show = (ms: number, goes = false) => {
     if (ms >= ALL_MS && time.current < ALL_MS) shown.rewind()
     time.current = ms
     setStep(STEPS.findLastIndex(({ from }) => ms >= from))
@@ -67,7 +70,13 @@ export function Filling() {
       const until = STEPS[i + 1]?.from ?? ALL_MS
       if (el) el.style.transform = `scaleX(${Math.min(1, Math.max(0, (ms - STEPS[i]!.from) / (until - STEPS[i]!.from)))})`
     })
-    for (const { el, at } of parts.current) el.toggleAttribute('data-in', ms >= at)
+    for (const { el, at } of parts.current) {
+      const [was, is] = [el.hasAttribute('data-in'), ms >= at]
+      if (was === is) continue
+      el.toggleAttribute('data-in', is)
+      // The chords come out of the air, one grain after the other.
+      if (is && goes && el.dataset['part'] === 'chord') grains.current?.write(el)
+    }
   }
 
   // The parts are found on the chart itself, so that it can change without this page knowing.
@@ -81,7 +90,7 @@ export function Filling() {
       ...spread('[data-row] > :not(:first-child) > button', 'word', 3300, 230),
       ...spread('[aria-label="Song map"] > button', 'map', 5750, 90),
       ...spread('[data-fact]', 'fact', 6500, 200),
-      ...spread('[data-bar] > span', 'chord', 8100, 190),
+      ...spread('[data-bar] [data-piece]', 'chord', 8100, 190),
     ]
     show(calm ? ALL_MS : time.current)
   }, [calm, roomy])
@@ -93,7 +102,7 @@ export function Filling() {
     let last = performance.now()
     const frame = (now: number) => {
       // A slow phone keeps up with the clock. Somebody who was in another tab did not miss anything.
-      show(Math.min(ALL_MS, time.current + Math.min(250, Math.max(0, now - last))))
+      show(Math.min(ALL_MS, time.current + Math.min(250, Math.max(0, now - last))), true)
       last = now
       if (time.current < ALL_MS) raf = requestAnimationFrame(frame)
     }
@@ -183,11 +192,11 @@ export function Filling() {
             </div>
 
             <div ref={chart} className={cx('px-6 pt-8 transition-opacity duration-700', stage === 'search' && 'opacity-0')}>
-              <KeepsGleaming value={stage === 'writing' && seen}>
+              <Embers on={stage === 'writing' && seen} version={0} grains={grains}>
                 <PlayheadContext value={stage === 'done' && seen && !calm ? shown : RESTING}>
-                  <Chart writing={stage === 'writing' && step === 3} done={stage === 'done'} tempo={tempo} />
+                  <Chart done={stage === 'done'} tempo={tempo} />
                 </PlayheadContext>
-              </KeepsGleaming>
+              </Embers>
             </div>
           </div>
         </Device>
@@ -196,7 +205,7 @@ export function Filling() {
   )
 }
 
-function Chart({ writing, done, tempo }: { writing: boolean; done: boolean; tempo: React.RefObject<HTMLSpanElement | null> }) {
+function Chart({ done, tempo }: { done: boolean; tempo: React.RefObject<HTMLSpanElement | null> }) {
   const now = useNow(SCORE)
   return (
     <div className="flex flex-col gap-3">
@@ -216,10 +225,7 @@ function Chart({ writing, done, tempo }: { writing: boolean; done: boolean; temp
         <SongMap score={SCORE} now={now} picked={null} actions={UNTOUCHED} />
       </div>
       {SHOWN.map((section) => (
-        <div key={section.id} className="relative">
-          <ChordsSection section={section} perBar={SCORE.perBar} words now={now.section === section.id ? now : null} line={now.line} picked={null} marked={null} actions={UNTOUCHED} />
-          <Gleam on={writing} round={22} />
-        </div>
+        <ChordsSection key={section.id} section={section} perBar={SCORE.perBar} words now={now.section === section.id ? now : null} line={now.line} picked={null} marks={null} actions={UNTOUCHED} />
       ))}
     </div>
   )

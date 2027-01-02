@@ -20,10 +20,11 @@ type Change = (how: (doc: SongDoc) => SongDoc, tag?: string) => void
 
 const KINDS = ['Intro', 'Verse', 'Pre-chorus', 'Chorus', 'Bridge', 'Solo', 'Break', 'Outro']
 
-export function PanelHead({ children, onClose, closeLabel = 'Done' }: { children: React.ReactNode; onClose: () => void; closeLabel?: string }) {
+export function PanelHead({ children, onClose, closeLabel = 'Done', beside }: { children: React.ReactNode; onClose: () => void; closeLabel?: string; /** Next to the way out. */ beside?: React.ReactNode }) {
   return (
     <div className="flex h-8 items-center gap-2">
       <span className="sc-label min-w-0 flex-1 truncate">{children}</span>
+      {beside}
       <IconButton size="sm" aria-label={closeLabel} onClick={onClose}>
         <X size={15} strokeWidth={2.25} />
       </IconButton>

@@ -147,6 +147,14 @@
     opacity: var(--sc-noise-opacity);
   }
 
+  /* On a phone it is finer than anybody can see, and it has to be painted again
+     for every piece of the page that is scrolled in. */
+  @media (max-width: 639px), ((hover: none) and (pointer: coarse)) {
+    body::before {
+      content: none;
+    }
+  }
+
   button,
   a {
     -webkit-tap-highlight-color: transparent;
@@ -303,11 +311,6 @@
   .sc-menu {
     transform-origin: top right;
     animation: sc-menu 140ms var(--ease-smooth);
-  }
-
-  /* A chord that was just changed: it comes up in orange, and then cools down. */
-  .sc-fresh {
-    animation: sc-fresh 1500ms var(--ease-smooth);
   }
 
   /* Things that can be held and carried. A long press must not select text or
@@ -539,12 +542,13 @@
       transform 900ms var(--ease-smooth);
   }
 
+  /* Out of grains, and then it cools down. */
   [data-part='chord'] {
     color: var(--sc-accent);
+    transform: none;
     transition:
       opacity 500ms ease-out,
-      transform 900ms var(--ease-smooth),
-      color 1600ms ease-in 300ms;
+      color 1600ms ease-in 900ms;
   }
 
   [data-part][data-in] {
@@ -635,19 +639,6 @@
   from {
     opacity: 0;
     transform: translateY(-4px) scale(0.97);
-  }
-}
-
-@keyframes sc-fresh {
-  from {
-    opacity: 0;
-    transform: translateY(0.45em);
-    color: var(--sc-accent);
-  }
-  40% {
-    opacity: 1;
-    transform: none;
-    color: var(--sc-accent);
   }
 }
 

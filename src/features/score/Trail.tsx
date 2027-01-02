@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { dustClock, reducedMotion } from '@/design/dust/clock'
+import { dustClock, onTouch, reducedMotion } from '@/design/dust/clock'
 import { rgb } from '@/design/palette'
+import { engine } from '@/features/audio/engine'
 import { usePlayhead } from '@/features/audio/playhead'
 
 /** Coarser than the cloud on a page: this one is read from a music stand. */
@@ -106,7 +107,11 @@ function Dust({ on, beats, className }: { on: boolean; beats: number; className:
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(canvas)
-    const leave = dustClock().add({ draw, live: () => true })
+    const leave = dustClock().add({
+      draw,
+      // In a demonstration that nobody hears, a finger that scrolls goes first.
+      live: () => engine.playing || !onTouch() || 'slowly',
+    })
     return () => {
       leave()
       observer.disconnect()

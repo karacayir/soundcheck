@@ -111,23 +111,142 @@ test('what is changed on the page is marked, and goes to the band when it is sav
   await bar(page, 'intro', 1).click()
   await page.locator('[data-type-chord]').fill('| Dm | G C |')
   await page.keyboard.press('Enter')
-  await expect(status(page)).toHaveText('5 changes')
+  // What stands next to each other is one thing, and told as one.
+  await expect(status(page)).toHaveText('3 changes')
+  await expect(page.locator('[data-bar] [data-ember]')).toHaveCount(3)
+  await page.getByRole('button', { name: /3 changes/ }).click()
+  await expect(page.getByRole('button', { name: /^Intro, bars 1–3 other chords/ })).toContainText('→ G Dm G C')
 
   // One of them was a mistake.
-  await page.getByRole('button', { name: /5 changes/ }).click()
-  await expect(page.getByRole('button', { name: /Intro, bar 2/ }).first()).toContainText('G → Dm')
-  await page.getByRole('button', { name: 'Take back: Intro, bar 2' }).click()
+  await bar(page, 'intro', 1).click()
+  await page.getByRole('button', { name: 'Back to G' }).click()
   await expect(bar(page, 'intro', 1)).toHaveAccessibleName('Bar 2, G')
+  await expect(status(page)).toHaveText('4 changes')
   expect(db.saves).toBe(0)
 
   await save(page)
   expect(db.song).toMatchObject({ title: 'Better Title', tempo: 120, meter: '4/4' })
   expect(symbols(0)).toEqual(['G', 'G', 'G C', 'C/A'])
-  await expect(page.locator('[data-gleam]')).toHaveCount(0)
+  await expect(page.locator('[data-ember]')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Done', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Better Title')
   await expect(page.getByRole('button', { name: 'Edit song' })).toBeVisible()
+})
+
+test('it can be looked at as it was, without changing anything', async ({ page, context }) => {
+  const { db } = await edit(page, context)
+  await bar(page, 'intro', 0).click()
+  await page.getByRole('button', { name: 'Put G here' }).click()
+  await page.getByRole('button', { name: 'Faster' }).click()
+  await page.keyboard.press('Escape')
+  const before = page.getByRole('button', { name: 'Before', exact: true })
+
+  // For as long as it is held.
+  const at = await middle(before)
+  await page.mouse.move(at.x, at.y)
+  await page.mouse.down()
+  await expect(bar(page, 'intro', 0)).toHaveAccessibleName('Bar 1, F')
+  await expect(page.locator('header')).toContainText('119')
+  await expect(status(page)).toHaveText('As it was')
+  await expect(page.locator('[data-ember]')).toHaveCount(0)
+  await page.waitForTimeout(400)
+  await page.mouse.up()
+  await expect(bar(page, 'intro', 0)).toHaveAccessibleName('Bar 1, G, changed')
+
+  // Or from one tap to the next one, wherever that is. It only shows, and is not picked.
+  await before.click()
+  await expect(bar(page, 'intro', 0)).toHaveAccessibleName('Bar 1, F')
+  await bar(page, 'intro', 0).evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  const there = await middle(bar(page, 'intro', 0))
+  await page.mouse.click(there.x, there.y)
+  await expect(bar(page, 'intro', 0)).toHaveAccessibleName('Bar 1, G, changed')
+  await expect(bar(page, 'intro', 0)).toHaveAttribute('aria-pressed', 'false')
+
+  // The keyboard can do that too, and the music stays out of it.
+  await before.focus()
+  await page.keyboard.press(' ')
+  await expect(bar(page, 'intro', 0)).toHaveAccessibleName('Bar 1, F')
+  await page.keyboard.press(' ')
+  await expect(bar(page, 'intro', 0)).toHaveAccessibleName('Bar 1, G, changed')
+  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible()
+  expect(db.saves).toBe(0)
+  await save(page)
+  await expect(before).toHaveCount(0)
+})
+
+test('what was taken out leaves a mark in its place, until it is saved', async ({ page, context }) => {
+  const { chart } = await edit(page, context)
+  const ids = chart().sections.map((section) => section.id)
+  await bar(page, 'intro', 1).click()
+  await page.getByRole('button', { name: 'Delete this bar' }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-section="intro"] [data-seam]')).toHaveCount(1)
+  // What moved up is not something else.
+  await expect(page.locator('[data-ember]')).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Change A', exact: true }).click()
+  await page.locator('[data-dock]').getByRole('button', { name: 'Delete this section' }).click()
+  const mark = page.locator('[data-gone="a"]')
+  await expect(mark).toHaveText('A taken out')
+  await expect(page.locator('[data-section="a"]')).toHaveCount(0)
+  await mark.click()
+  await expect(page.locator('[data-section="a"]')).toBeVisible()
+  await expect(mark).toHaveText('A as it was')
+  await mark.click()
+  await expect(page.locator('[data-section="a"]')).toHaveCount(0)
+  await expect(status(page)).toHaveText('2 changes')
+
+  await save(page)
+  await expect(page.locator('[data-gone], [data-seam]')).toHaveCount(0)
+  expect(chart().sections.map((section) => section.id)).toEqual(ids.filter((id) => id !== 'a'))
+  expect(chart().sections[0]!.bars).toHaveLength(3)
+})
+
+test('the grains come for what is changed by hand, and leave nothing behind', async ({ page, context }) => {
+  const broken: string[] = []
+  page.on('pageerror', (error) => broken.push(error.message))
+  await edit(page, context)
+  const grains = page.locator('main canvas[class*="z-20"]')
+  await expect(grains).toBeHidden()
+  await bar(page, 'intro', 0).click()
+  await page.getByRole('button', { name: 'Put G here' }).click()
+  await expect(grains).toBeVisible()
+  await expect(bar(page, 'intro', 0)).toContainText('G')
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(bar(page, 'intro', 0)).toHaveAccessibleName('Bar 1, F')
+  await expect(grains).toBeHidden({ timeout: 10_000 })
+
+  // Out of a place where nothing was written, they come out of the air.
+  const artist = page.getByLabel('Artist', { exact: true })
+  await artist.fill('')
+  await artist.blur()
+  await expect(status(page)).toHaveText('1 change')
+  await expect(grains).toBeHidden({ timeout: 10_000 })
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(grains).toBeVisible()
+  await expect(artist).toHaveValue('Somebody')
+  await expect(grains).toBeHidden({ timeout: 10_000 })
+  // The title keeps what is typed for itself, and still has the old one in time to form anew.
+  const title = page.getByLabel('Title', { exact: true })
+  await title.fill('Another Name')
+  await title.blur()
+  const forms = await title.evaluate(async (el) => {
+    document.querySelector<HTMLElement>('button[aria-label="Undo"]')!.click()
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    return el.getAnimations().length
+  })
+  expect(forms).toBeGreaterThan(0)
+  await expect(title).toHaveValue('First Song')
+  await expect(grains).toBeHidden({ timeout: 10_000 })
+  expect(broken).toEqual([])
+
+  // Not for somebody who wants nothing to move. What is different can still be seen.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.getByRole('button', { name: 'Put G here' }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-bar] [data-ember]')).toHaveText('G')
+  await expect(grains).toBeHidden()
 })
 
 test('the key of the band takes the chords along, or only corrects the name', async ({ page, context }) => {

@@ -1,8 +1,4 @@
 import type { ScoreChord, ScoreLine } from '@/features/music/score'
-import type { SectionMarks } from '@/features/song/changes'
-
-/** What was changed in a section and is not saved yet. */
-export type Marked = SectionMarks | null | undefined
 
 /** What somebody has in their hands while editing. */
 export type Picked =
